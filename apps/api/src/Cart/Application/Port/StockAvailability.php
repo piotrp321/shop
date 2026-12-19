@@ -12,10 +12,13 @@ use App\Cart\Domain\VariantId;
  */
 interface StockAvailability
 {
+    /** The most variants of one of(). */
+    public const int MAX_STOCKED_VARIANTS = 4800;
+
     /**
      * One read for all the variants; every variant has an answer (none stored: no unit, out of stock).
      *
-     * @param list<VariantId> $ids 0 to 4800 distinct ids (the lines of a cart, or the variants of a page of the list)
+     * @param list<VariantId> $ids 0 to MAX_STOCKED_VARIANTS distinct ids (the lines of a cart, or the variants of a page of the list)
      *
      * @return list<VariantAvailability>
      */

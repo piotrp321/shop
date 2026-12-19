@@ -10,6 +10,7 @@ use App\Cart\Application\Port\ProductCatalog;
 use App\Cart\Application\Port\ProductVariants;
 use App\Cart\Application\Port\StockAvailability;
 use App\Cart\Application\Port\VariantAvailability;
+use App\Cart\Application\Port\VariantLabel;
 use App\Cart\Application\View\FromPromotionView;
 use App\Cart\Application\View\ProductOfferView;
 use App\Cart\Application\View\VariantOfferView;
@@ -18,6 +19,7 @@ use App\Cart\Domain\Currency;
 use App\Cart\Domain\ProductId;
 use App\Cart\Domain\ProductOfferSummary;
 use App\Cart\Domain\StockLevel;
+use App\Cart\Domain\VariantId;
 use App\Cart\Domain\VariantOffer;
 use App\Cart\Domain\VariantPromotion;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -33,9 +35,12 @@ final readonly class GetProductOffersHandler
     }
 
     /**
-     * The variants of all the products with one call to Catalog, then their prices and their stock with one call to
-     * each of Pricing and Inventory (none without variants). No lock: the offers are a read for the list, an addition
-     * to the cart checks again. One offer per requested product, in the order of the request, a repeated id once.
+     * The variants of the products from Catalog, then their prices and their stock from Pricing and Inventory (none
+     * without variants), each in as few calls as the limits of the ports allow: a page of the store is one call to
+     * each, a batch of the search index one call to Catalog per ProductCatalog::MAX_PRODUCTS products and one to each
+     * of the others per group of whole products of up to 4800 variants. A product is never split between two calls:
+     * each call reads its own moment (the clock of the promotions, the stock), and the summary of a product must come
+     * from one. No lock: the offers are a read for the list, an addition to the cart checks again. One offer per requested product, in the order of the request, a repeated id once.
      *
      * @return list<ProductOfferView>
      *
@@ -44,7 +49,7 @@ final readonly class GetProductOffersHandler
     public function __invoke(GetProductOffers $query): array
     {
         $count = \count($query->productIds);
-        if ($count < 1 || $count > GetProductOffers::MAX_PRODUCTS) {
+        if ($count < 1 || $count > GetProductOffers::MAX_BATCH_PRODUCTS) {
             throw InvalidProductOffersQuery::productCountOutOfRange();
         }
 
@@ -58,22 +63,31 @@ final readonly class GetProductOffersHandler
             $ids[$id->toString()] = $id;
         }
 
+        // Whole products per group: a product has at most 100 variants (Catalog), far below the limit of a group.
+        $limit = min(CartPrices::MAX_PRICED_VARIANTS, StockAvailability::MAX_STOCKED_VARIANTS);
         $byProduct = [];
-        $variantIds = [];
-        foreach ($this->catalog->variantsOf(array_values($ids), $query->includeDrafts) as $list) {
-            $byProduct[$list->productId->toString()] = $list;
-            foreach ($list->variants as $variant) {
-                $variantIds[] = $variant->variantId;
+        $groups = [[]];
+        foreach (array_chunk(array_values($ids), ProductCatalog::MAX_PRODUCTS) as $chunk) {
+            foreach ($this->catalog->variantsOf($chunk, $query->includeDrafts) as $list) {
+                $byProduct[$list->productId->toString()] = $list;
+                $variantIds = array_map(static fn (VariantLabel $variant): VariantId => $variant->variantId, $list->variants);
+                if (\count($groups[array_key_last($groups)]) + \count($variantIds) > $limit) {
+                    $groups[] = [];
+                }
+                array_push($groups[array_key_last($groups)], ...$variantIds);
             }
         }
 
         $prices = [];
         $stock = [];
-        if ([] !== $variantIds) {
-            foreach ($this->prices->current($variantIds, $query->withLowestPriorPrice) as $price) {
+        foreach ($groups as $group) {
+            if ([] === $group) {
+                continue;
+            }
+            foreach ($this->prices->current($group, $query->withLowestPriorPrice) as $price) {
                 $prices[$price->variantId->toString()] = $price;
             }
-            foreach ($this->stock->of($variantIds) as $one) {
+            foreach ($this->stock->of($group) as $one) {
                 $stock[$one->variantId->toString()] = $one;
             }
         }

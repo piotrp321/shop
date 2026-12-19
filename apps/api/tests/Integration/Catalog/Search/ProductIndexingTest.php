@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Cart\Infrastructure\Catalog\QueryBusProductOfferFacts;
+use App\Catalog\Application\Command\SettleCategoryReindexBatch;
 use App\Catalog\Application\Port\ProductSearchSource;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
@@ -13,7 +14,9 @@ use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchFacets;
 use App\Catalog\Application\Search\SearchResult;
+use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Product\ProductStatus;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DbalCategoryReindexRuns;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
@@ -27,6 +30,7 @@ use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductRatings;
+use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use Doctrine\ORM\EntityManagerInterface;
 use Elastic\Elasticsearch\Exception\ClientResponseException;
@@ -45,6 +49,8 @@ final class ProductIndexingTest extends KernelTestCase
 {
     use Factories;
     use UsesTemporarySearchAlias;
+
+    private const string NO_RUN = '00000000-0000-4000-8000-000000000999';
 
     private FixedCatalogClock $clock;
 
@@ -224,7 +230,7 @@ final class ProductIndexingTest extends KernelTestCase
         $this->setGross($first, 3_900);
         $spy = new SpyStorefrontCatalogCache();
 
-        new ProductRefreshIndexer($this->indexing(), $spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$first, $second], 'run', 3));
+        $this->refreshIndexer($spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$first, $second], self::NO_RUN, 3));
 
         self::assertSame(3_900, $this->stored($first)['from_gross']);
         self::assertSame(6_000, $this->stored($second)['from_gross']);
@@ -235,11 +241,11 @@ final class ProductIndexingTest extends KernelTestCase
     {
         $productId = $this->productPricedAt(4_900, 'Pierwszy');
         $spy = new SpyStorefrontCatalogCache();
-        $indexer = new ProductRefreshIndexer($this->indexing(), $spy);
+        $indexer = $this->refreshIndexer($spy);
 
         foreach ([[], array_fill(0, ProductRefreshIndexer::MAX_IDS + 1, $productId)] as $ids) {
             try {
-                $indexer->index(new IndexDocuments(ProductRefreshIndexer::TYPE, $ids, 'run', 0));
+                $indexer->index(new IndexDocuments(ProductRefreshIndexer::TYPE, $ids, self::NO_RUN, 0));
                 self::fail('A batch outside 1 to 500 ids must be refused.');
             } catch (UnrecoverableMessageHandlingException) {
             }
@@ -256,10 +262,60 @@ final class ProductIndexingTest extends KernelTestCase
         $gone = (string) Uuid::v4();
         $spy = new SpyStorefrontCatalogCache();
 
-        new ProductRefreshIndexer($this->indexing(), $spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId, $gone], 'run', 0));
+        $this->refreshIndexer($spy)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId, $gone], self::NO_RUN, 0));
 
         self::assertSame(4_900, $this->stored($productId)['from_gross']);
         self::assertSame([[[$productId, $gone], []]], $spy->products);
+    }
+
+    public function testABatchOfAReindexingRunIsWrittenCountedAndLeavesThePagesToTheEndOfTheRun(): void
+    {
+        $productId = $this->productPricedAt(4_900, 'Pierwszy');
+        $runId = $this->startRun(priceRefresh: false);
+        $spy = new SpyStorefrontCatalogCache();
+        $bus = new RecordingMessageBus();
+
+        $this->refreshIndexer($spy, $bus)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId], $runId, 7));
+
+        self::assertSame(4_900, $this->stored($productId)['from_gross']);
+        self::assertSame([], $spy->products, 'the pages of the subtree are dropped once, by the invalidation of the catalog that ends the run');
+        self::assertEquals([new SettleCategoryReindexBatch($runId, 7)], $bus->dispatched);
+    }
+
+    public function testABatchOfAPriceRefreshInvalidatesItsPagesAndIsCounted(): void
+    {
+        $productId = $this->productPricedAt(4_900, 'Pierwszy');
+        $runId = $this->startRun(priceRefresh: true);
+        $spy = new SpyStorefrontCatalogCache();
+        $bus = new RecordingMessageBus();
+
+        $this->refreshIndexer($spy, $bus)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId], $runId, 0));
+
+        self::assertSame([[[$productId], []]], $spy->products);
+        self::assertEquals([new SettleCategoryReindexBatch($runId, 0)], $bus->dispatched);
+    }
+
+    public function testABatchOfARunTheDatabaseNoLongerHasCountsNothing(): void
+    {
+        $productId = $this->productPricedAt(4_900, 'Pierwszy');
+        $bus = new RecordingMessageBus();
+
+        $this->refreshIndexer(new SpyStorefrontCatalogCache(), $bus)->index(new IndexDocuments(ProductRefreshIndexer::TYPE, [$productId], self::NO_RUN, 0));
+
+        self::assertSame([], $bus->dispatched);
+    }
+
+    private function startRun(bool $priceRefresh): string
+    {
+        $runs = new DbalCategoryReindexRuns($this->entityManager()->getConnection());
+        $categoryId = CategoryId::fromString((string) Uuid::v4());
+
+        return $priceRefresh ? $runs->startPriceRefresh($categoryId) : $runs->start($categoryId);
+    }
+
+    private function refreshIndexer(SpyStorefrontCatalogCache $cache, ?RecordingMessageBus $bus = null): ProductRefreshIndexer
+    {
+        return new ProductRefreshIndexer($this->indexing(), $cache, new DbalCategoryReindexRuns($this->entityManager()->getConnection()), $bus ?? new RecordingMessageBus());
     }
 
     private function setGross(string $productId, int $gross): void

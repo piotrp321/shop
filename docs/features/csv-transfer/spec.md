@@ -41,8 +41,8 @@ Plan prac: `plan.md`.
 
 - **Format pliku.** UTF-8 z BOM, `;`, CRLF i ochrona przed formułami są w `CsvFormat`, a strumieniowy odczyt
   z numerami wierszy w `CsvFile`: jeden mechanizm formatu (reguły F1–F4 niżej).
-- **Transport `jobs`.** Ma go tylko łańcuch reindeksacji kategorii (`ReindexCategoryBatch`, partie po 500 produktów,
-  zdarzenie rzadkie).
+- **Transport `jobs`.** Ma go tylko krok skanu reindeksacji kategorii (`ReindexCategoryBatch`: do 5000 produktów na krok,
+  zapis paczek idzie na `indexing`; zdarzenie rzadkie).
   - Konsumuje go `worker-jobs` (W1: osobny Deployment, prod 2 repliki, lokalnie 1), osobno od `worker-payments`
     (`payment_simulator`) i `worker-scheduled` (`scheduled`, `promotions`).
   - `docs/features/async-indexing/spec.md` celowo nie dał minutowej finalizacji przebudowy na `jobs`, bo wstrzymałaby

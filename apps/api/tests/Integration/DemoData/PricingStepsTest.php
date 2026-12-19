@@ -178,11 +178,14 @@ final class PricingStepsTest extends KernelTestCase
         }
 
         $codeIds = array_map($this->text(...), $this->connection()->fetchFirstColumn('SELECT id FROM pricing_discount_code ORDER BY id'));
-        self::assertCount(\count(new DiscountCodePlan(self::NAMESPACE, self::anchor())->codes()), $codeIds);
+        $plan = new DiscountCodePlan(self::NAMESPACE, self::anchor())->codes();
+        self::assertCount(\count($plan), $codeIds);
+        // Every code has ended but the last one of the plan, active past the anchor (docs/features/demo-data/spec.md, P8).
+        $active = $plan[\count($plan) - 1]->id;
         foreach ($codeIds as $id) {
             $code = $codes->find(DiscountCodeId::fromString($id));
             self::assertNotNull($code, $id);
-            self::assertSame(DiscountCodeStatus::Expired, $code->status(self::anchor()));
+            self::assertSame($id === $active ? DiscountCodeStatus::Active : DiscountCodeStatus::Expired, $code->status(self::anchor()), $id);
         }
     }
 

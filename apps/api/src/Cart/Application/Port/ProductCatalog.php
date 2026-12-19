@@ -12,6 +12,9 @@ use App\Cart\Domain\VariantId;
  */
 interface ProductCatalog
 {
+    /** The most products of one variantsOf(). */
+    public const int MAX_PRODUCTS = 100;
+
     /**
      * One read for all the variants; a variant Catalog does not know is left out.
      *
@@ -24,7 +27,7 @@ interface ProductCatalog
     /**
      * One read for all the products; a product Catalog does not know is left out.
      *
-     * @param list<ProductId> $ids           0 to 100 distinct ids
+     * @param list<ProductId> $ids           0 to MAX_PRODUCTS distinct ids
      * @param bool            $includeDrafts the variants of drafts too; otherwise a draft is left out
      *
      * @return list<ProductVariants>

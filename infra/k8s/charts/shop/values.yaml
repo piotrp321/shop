@@ -157,6 +157,13 @@ orderExpiry:
   schedule: "2-59/5 * * * *"
   timeZone: Europe/Warsaw
 
+# The CronJob demo-traffic (docs/features/demo-traffic/spec.md, W8): every five minutes demo-traffic:run simulates the customers and
+# the staff on the demo data. Off by default; the profile prod switches it on.
+demoTraffic:
+  enabled: false
+  schedule: "4-59/5 * * * *"
+  timeZone: Europe/Warsaw
+
 # The demo data generator (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"; docs/features/demo-data/spec.md,
 # "k3d"): the suspended CronJob demo-data, whose Jobs run files/scripts/demo-data.sh, which runs bin/generate-demo and so DELETES the
 # data of every module. The profiles prod, ci and load switch it on; with the images of a release (image.requireDigests) the schema
