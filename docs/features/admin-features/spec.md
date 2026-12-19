@@ -339,23 +339,28 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   purge i rewalidacja tagu `catalog` (drzewo, mega menu, okruszki, listingi; zmiana drzewa jest rzadka, więc pełne
   unieważnienie zamiast tagów kategorii).
 - Zmiana nazwy i przeniesienie zmieniają `category_names` i `category_ancestor_ids` w dokumentach ES produktów
-  poddrzewa. Reindeksację prowadzi **łańcuch partii** na transporcie `jobs` (minimalna infrastruktura zadań w tle, którą
-  może wykorzystać część 2):
-  - przebieg `catalog_category_reindex (id, category_id, cursor uuid null, next_batch int, finished_at)` zakłada
-    odbiorca `CategoryTreeChanged`, razem z wiadomością pierwszej partii (`ReindexCategoryBatch {runId, batch}`);
-  - handler w jednej transakcji `command.bus`: blokuje wiersz przebiegu (`SELECT … FOR UPDATE`), porównuje `batch`
-    z `next_batch` (inny albo przebieg zakończony: koniec bez zmian), pobiera identyfikatory 500 kolejnych produktów
+  poddrzewa. Reindeksację prowadzi **łańcuch kroków** na transporcie `jobs` (minimalna infrastruktura zadań w tle, którą
+  może wykorzystać część 2), a paczki zapisuje równolegle `worker-indexing` (szczegóły: `docs/features/async-indexing/spec.md`,
+  „Reindeks kategorii”):
+  - przebieg `catalog_category_reindex (id, category_id, cursor uuid null, next_batch int, finished_at, total_batches,
+    done_batches)` zakłada odbiorca `CategoryTreeChanged`, razem z wiadomością pierwszego kroku
+    (`ReindexCategoryBatch {runId, batch}`); rozliczone paczki to wiersze `catalog_category_reindex_batch (run_id, batch)`;
+  - handler kroku w jednej transakcji `command.bus`: blokuje wiersz przebiegu (`SELECT … FOR UPDATE`), porównuje `batch`
+    z `next_batch` (inny albo przebieg zakończony: koniec bez zmian), pobiera identyfikatory do 5000 kolejnych produktów
     z indeksu wyszukiwania (zapytanie `term category_ancestor_ids = <kategoria>`, sort po `id`, `search_after` =
-    `cursor`: dokumenty poddrzewa zawierają kategorię także przed zmianą, a koszt partii nie zależy od rozmiaru
-    katalogu, bez nowych indeksów SQL), przebudowuje ich dokumenty istniejącym `ProductIndexing::reindexMany` (jeden odczyt produktów, jeden
-    odczyt ofert i jeden `_bulk` przez alias przebudowy i alias na partię; wersja zewnętrzna ES daje idempotencję), zapisuje `cursor` i `next_batch + 1` i wysyła wiadomość następnej partii; pusta partia ustawia
-    `finished_at` i unieważnia `catalog` jeszcze raz. Druga kopia tej samej partii czeka na blokadę i po niej widzi
-    nowy `next_batch`, więc nie przetwarza partii drugi raz ani nie wysyła drugiej wiadomości;
-  - partia trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym
+    `cursor`: dokumenty poddrzewa zawierają kategorię także przed zmianą, a koszt kroku nie zależy od rozmiaru
+    katalogu, bez nowych indeksów SQL) i wysyła je paczkami po 500 na transport `indexing`; paczkę zapisuje
+    `worker-indexing` istniejącym `ProductIndexing::reindexMany` (jeden odczyt produktów, jeden odczyt ofert i jeden
+    `_bulk` przez alias przebudowy i alias; wersja zewnętrzna ES daje idempotencję) i rozlicza raz. Pełny krok zapisuje
+    `cursor` i `next_batch + 1` i wysyła następny krok; krok z mniej niż 5000 produktami ustawia `total_batches`.
+    Przebieg kończy (`finished_at`) i unieważnia `catalog` jeszcze raz ostatni krok albo ostatnia rozliczona paczka.
+    Druga kopia tego samego kroku czeka na blokadę i po niej widzi nowy `next_batch`, więc nie wysyła następnego
+    kroku drugi raz (ostatni krok może powtórzyć się razem z paczkami o tych samych numerach: rozliczone raz);
+  - krok trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym
     odstępem, potem wiadomość trafia do `failed` z logiem `error`, przebieg zostaje bez `finished_at`, a stan indeksu
     naprawia `catalog:reindex` (zapisane w skillu `messaging`);
-  - `catalog:seed-demo` czyści `catalog_category_redirect`, `catalog_category_reindex` i kolejkę `jobs` (`DELETE FROM
-    messenger_messages WHERE queue_name IN ('outbox', 'jobs')`), jak inne seedy swoje kolejki;
+  - `catalog:seed-demo` czyści `catalog_category_redirect`, `catalog_category_reindex_batch`, `catalog_category_reindex`
+    i kolejkę `jobs` (`DELETE FROM messenger_messages WHERE queue_name IN ('outbox', 'jobs')`), jak inne seedy swoje kolejki;
   - transport `jobs` (Doctrine, `queue_name=jobs`) konsumuje `worker-jobs` w compose i chartcie (docs/features/csv-transfer/spec.md, W1); wzorzec
     łańcucha (blokada przebiegu, numer partii, kolejna wiadomość w tej samej transakcji) jest opisany
     w `apps/api/CLAUDE.md` jako sposób zadań wywołanych zmianą w domenie i wykonywanych przez workera (komendy
@@ -504,8 +509,9 @@ części 2 (ADMIN-TOOLS).
 8. Kategorie: utworzenie, edycja, przeniesienie (także przeciąganiem), kolejność i usunięcie pustej według sekcji 4;
    równoległe przeniesienia nie tworzą cyklu (test współbieżności); stary adres kategorii przekierowuje 308 na nowy,
    także po kolejnej zmianie; po zmianie drzewa sklep pokazuje nowe menu, a produkty poddrzewa są przeindeksowane.
-9. Łańcuch partii: dwie równoległe dostawy tej samej wiadomości partii przetwarzają ją raz i wysyłają jedną wiadomość
-   następnej partii (test współbieżności z dwoma procesami); ponowna dostawa po zakończeniu nic nie zmienia.
+9. Reindeks kategorii: ostatni krok i rozliczenia paczek, każde w osobnym procesie, kończą przebieg raz, a ta sama paczka
+   rozliczona dwa razy liczy się raz (test współbieżności z kilkoma procesami); ponowna dostawa po zakończeniu nic
+   nie zmienia.
 10. Lista i karta klienta z `customers.view` (403 bez niego), link z zamówienia do karty; model odczytu
     zgodny z zamówieniami po przebudowie i po kolejnych złożeniach (także powtórzonych) i płatnościach.
 11. Każda droga z „Modelu zagrożeń” ma swoje sprawdzenie.
@@ -554,7 +560,7 @@ klienta, RODO (usunięcie konta i anonimizacja).
 
 ## Ryzyka
 
-- **Reindeksacja po zmianie drzewa**: przeniesienie działu z milionami produktów reindeksuje je łańcuchem partii długo;
+- **Reindeksacja po zmianie drzewa**: przeniesienie działu z milionami produktów reindeksuje je paczkami równolegle, ale nadal minuty;
   do końca filtr kategorii w sklepie pokazuje stare przypisania. Akceptowane, bo zmiany drzewa są rzadkie.
 - **Trigram na zamówieniach**: częsty fragment (np. „gmail”) przy 50 mln zamówień daje duży skan bitmapy przed
   sortowaniem; zakres dat zawęża, licznik i strona ograniczają odpowiedź, nie skan.

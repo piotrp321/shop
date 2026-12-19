@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Application;
 
+use App\Catalog\Application\Command\CategoryReindexCompletion;
 use App\Catalog\Application\Command\CategoryReindexRun;
 use App\Catalog\Application\Command\ReindexCategoryBatch;
 use App\Catalog\Application\Command\ReindexCategoryBatchHandler;
@@ -25,9 +26,10 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 /**
- * One batch of the chain that reindexes a category subtree: the run is locked first, a batch other than the next one
- * or of a finished run changes nothing, a batch reindexes the next products of the subtree after the cursor, moves
- * the run on and sends the next batch, and the empty batch finishes the run and invalidates the catalog again.
+ * One step of the chain that reindexes a category subtree: the run is locked first, a step other than the next one or
+ * of a finished run changes nothing, a step sends the next products of the subtree after the cursor to the workers of
+ * the index in batches, moves the run on and sends the next step, and the last step sets the total of the batches and,
+ * when the workers counted them all, completes the run. The products with a parameter are written by the step itself.
  */
 final class ReindexCategoryBatchHandlerTest extends TestCase
 {
@@ -69,68 +71,75 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         $this->clock = new FixedCatalogClock();
     }
 
-    public function testABatchReindexesTheNextProductsOfTheSubtreeMovesTheRunOnAndSendsTheNextBatch(): void
+    public function testAStepSendsTheNextProductsOfTheSubtreeInBatchesAndMovesTheRunOn(): void
     {
         $this->handle(0);
 
-        self::assertSame([self::SUBTREE[0], self::SUBTREE[1]], $this->indexedIds());
-        self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[1], 1, false), $this->runs->runs[self::RUN]);
+        self::assertSame([[self::RUN, 0, [self::SUBTREE[0], self::SUBTREE[1]]], [self::RUN, 1, [self::SUBTREE[2]]]], $this->refreshBatches->sent);
+        self::assertSame([], $this->indexedIds(), 'the workers of the index write them, not the step');
+        self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false), $this->runs->runs[self::RUN]);
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
         self::assertSame(0, $this->cache->invalidations);
         self::assertSame('lock', $this->runs->calls[0], 'the run is locked before anything else');
     }
 
-    public function testABatchIsOneReadOfTheProductsAndTheirOffersAndOneWriteToTheIndex(): void
+    public function testTheLastStepSetsTheTotalOfTheBatchesAndLeavesTheRunToTheWorkersWhileBatchesAreMissing(): void
     {
         $this->handle(0);
 
-        $batch = [self::SUBTREE[0], self::SUBTREE[1]];
-        self::assertSame([$batch], $this->source->findManyCalls);
-        self::assertSame([$batch], $this->offers->asked);
-        self::assertSame([$batch], $this->indexer->writes);
-        self::assertSame($this->indexer->indexed[0]->version, $this->indexer->indexed[1]->version, 'one version, taken before the reads');
-    }
-
-    public function testTheNextBatchContinuesAfterTheCursor(): void
-    {
-        $this->handle(0);
         $this->handle(1);
 
-        self::assertSame(\array_slice(self::SUBTREE, 0, 4), $this->indexedIds());
-        self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[3], 2, false), $this->runs->runs[self::RUN]);
-        self::assertSame([[self::RUN, 1], [self::RUN, 2]], $this->batches->sent);
+        // The numbers of the batches go on from the first step (two batches per step).
+        self::assertSame([[self::RUN, 2, [self::SUBTREE[3], self::SUBTREE[4]]]], \array_slice($this->refreshBatches->sent, 2));
+        self::assertSame(3, $this->runs->runs[self::RUN]->totalBatches);
+        self::assertFalse($this->runs->runs[self::RUN]->finished, 'the workers have not counted the batches');
+        self::assertSame([[self::RUN, 1]], $this->batches->sent, 'no further step');
+        self::assertSame(0, $this->cache->invalidations);
     }
 
-    public function testTheEmptyBatchFinishesTheRunAndInvalidatesTheCatalogAgainWithoutANextBatch(): void
+    public function testTheLastStepCompletesTheRunWhenTheWorkersCountedEveryBatchAlready(): void
     {
-        foreach ([0, 1, 2, 3] as $batch) {
-            $this->handle($batch);
-        }
+        $this->subtrees = new InMemorySubtreeProductIds([self::CATEGORY => \array_slice(self::SUBTREE, 0, 3)]);
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false, null, false, null, 2);
 
-        self::assertSame(self::SUBTREE, $this->indexedIds(), 'every product of the subtree once, none outside it');
+        $this->handle(1);
+
+        self::assertSame([], $this->refreshBatches->sent);
+        self::assertSame(2, $this->runs->runs[self::RUN]->totalBatches);
         self::assertTrue($this->runs->runs[self::RUN]->finished);
         self::assertEquals($this->clock->now(), $this->runs->finishedAt[self::RUN]);
-        self::assertSame([[self::RUN, 1], [self::RUN, 2], [self::RUN, 3]], $this->batches->sent);
+        self::assertSame(1, $this->cache->invalidations, 'the catalog is invalidated again once the documents are written');
+        self::assertSame([], $this->batches->sent);
+    }
+
+    public function testASubtreeWithoutProductsCompletesInItsFirstStep(): void
+    {
+        $this->subtrees = new InMemorySubtreeProductIds([]);
+
+        $this->handle(0);
+
+        self::assertSame(0, $this->runs->runs[self::RUN]->totalBatches);
+        self::assertTrue($this->runs->runs[self::RUN]->finished);
         self::assertSame(1, $this->cache->invalidations);
     }
 
-    public function testAnotherCopyOfABatchAlreadyDoneChangesNothing(): void
+    public function testAnotherCopyOfAStepAlreadyDoneChangesNothing(): void
     {
         $this->handle(0);
         $before = $this->runs->runs[self::RUN];
 
         $this->handle(0);
 
-        self::assertCount(2, $this->indexer->indexed);
+        self::assertCount(2, $this->refreshBatches->sent);
         self::assertSame($before, $this->runs->runs[self::RUN]);
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
     }
 
-    public function testABatchAheadOfTheNextOneChangesNothing(): void
+    public function testAStepAheadOfTheNextOneChangesNothing(): void
     {
         $this->handle(1);
 
-        self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->refreshBatches->sent);
         self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, null, 0, false), $this->runs->runs[self::RUN]);
         self::assertSame([], $this->batches->sent);
     }
@@ -141,80 +150,33 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
         $this->handle(3);
 
-        self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->refreshBatches->sent);
         self::assertSame([], $this->batches->sent);
         self::assertSame(0, $this->cache->invalidations);
         self::assertSame([], $this->runs->finishedAt, 'the finish is not written again');
     }
 
-    public function testABatchOfARunThatDoesNotExistChangesNothing(): void
+    public function testAStepOfARunThatDoesNotExistChangesNothing(): void
     {
         $this->handler()(new ReindexCategoryBatch('00000000-0000-4000-8000-000000000999', 0));
 
-        self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->refreshBatches->sent);
         self::assertSame([], $this->batches->sent);
         self::assertSame(['lock'], $this->runs->calls);
     }
 
-    public function testAProductTheDatabaseNoLongerHasIsPassedOver(): void
-    {
-        $this->source = new InMemoryProductSearchSource([self::snapshot(self::SUBTREE[1])]);
-
-        $this->handle(0);
-
-        self::assertSame([self::SUBTREE[1]], $this->indexedIds());
-        self::assertSame([[self::SUBTREE[1]]], $this->offers->asked);
-        self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[1], 1, false), $this->runs->runs[self::RUN]);
-        self::assertSame([[self::RUN, 1]], $this->batches->sent);
-    }
-
-    public function testATransientFailureOfTheIndexIsLeftToTheRetriesBeforeTheRunMovesOn(): void
-    {
-        $this->indexer->willReturn(new SearchUnavailable('Elasticsearch is down.'));
-
-        try {
-            $this->handle(0);
-            self::fail('The failure of the index was swallowed.');
-        } catch (SearchUnavailable) {
-        }
-
-        self::assertNotContains('advance', $this->runs->calls);
-        self::assertSame([], $this->batches->sent);
-    }
-
-    public function testAFailureOfTheSearchOrTheOffersIsLeftToTheRetries(): void
+    public function testAFailureOfTheSearchIsLeftToTheRetriesBeforeTheRunMovesOn(): void
     {
         $this->subtrees->failure = new SearchUnavailable('Elasticsearch is down.');
+
         try {
             $this->handle(0);
             self::fail('The failure of the search was swallowed.');
         } catch (SearchUnavailable) {
         }
 
-        $this->subtrees->failure = null;
-        $this->offers->failure = new OfferFactsUnavailable('Reading the product offers failed.');
-        try {
-            $this->handle(0);
-            self::fail('The failure of the offers was swallowed.');
-        } catch (OfferFactsUnavailable) {
-        }
-
+        self::assertSame([], $this->refreshBatches->sent);
         self::assertNotContains('advance', $this->runs->calls);
-        self::assertSame([], $this->batches->sent);
-    }
-
-    public function testAPermanentFailureOfTheIndexGoesToFailedWithoutRetries(): void
-    {
-        $failure = new SearchIndexError('Mapping rejected.');
-        $this->indexer->willReturn($failure);
-
-        try {
-            $this->handle(0);
-            self::fail('The permanent failure was swallowed.');
-        } catch (UnrecoverableMessageHandlingException $e) {
-            self::assertSame($failure, $e->getPrevious());
-        }
-
         self::assertSame([], $this->batches->sent);
     }
 
@@ -230,7 +192,7 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
             self::assertSame($failure, $e->getPrevious());
         }
 
-        self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->refreshBatches->sent);
         self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, null, 0, false), $this->runs->runs[self::RUN]);
         self::assertSame([], $this->batches->sent);
         self::assertSame(0, $this->cache->invalidations);
@@ -238,12 +200,82 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
     public function testAFailedInvalidationAtTheEndIsThrownSoTheFinishIsRolledBackAndRetried(): void
     {
-        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[4], 3, false);
+        $this->subtrees = new InMemorySubtreeProductIds([self::CATEGORY => \array_slice(self::SUBTREE, 0, 3)]);
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false, null, false, null, 2);
         $this->cache->failure = new \RuntimeException('Varnish is down.');
 
         $this->expectExceptionObject($this->cache->failure);
 
-        $this->handle(3);
+        $this->handle(1);
+    }
+
+    public function testAParameterRunIsOneReadOfTheProductsAndTheirOffersAndOneWriteToTheIndex(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [self::SUBTREE[0] => ['kolor'], self::SUBTREE[1] => ['kolor']];
+
+        $this->handle(0);
+
+        $batch = [self::SUBTREE[0], self::SUBTREE[1]];
+        self::assertSame([$batch], $this->source->findManyCalls);
+        self::assertSame([$batch], $this->offers->asked);
+        self::assertSame([$batch], $this->indexer->writes);
+        self::assertSame($this->indexer->indexed[0]->version, $this->indexer->indexed[1]->version, 'one version, taken before the reads');
+        self::assertSame([], $this->refreshBatches->sent, 'a parameter run writes in its step');
+    }
+
+    public function testAParameterRunPassesOverAProductTheDatabaseNoLongerHas(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [self::SUBTREE[0] => ['kolor'], self::SUBTREE[1] => ['kolor']];
+        $this->source = new InMemoryProductSearchSource([self::snapshot(self::SUBTREE[1])]);
+
+        $this->handle(0);
+
+        self::assertSame([self::SUBTREE[1]], $this->indexedIds());
+        self::assertEquals(new CategoryReindexRun(self::RUN, null, self::SUBTREE[1], 1, false, 'kolor'), $this->runs->runs[self::RUN]);
+        self::assertSame([[self::RUN, 1]], $this->batches->sent);
+    }
+
+    public function testAParameterRunLeavesATransientFailureOfTheIndexOrOfTheOffersToTheRetriesBeforeItMovesOn(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [self::SUBTREE[0] => ['kolor']];
+
+        $this->indexer->willReturn(new SearchUnavailable('Elasticsearch is down.'));
+        try {
+            $this->handle(0);
+            self::fail('The failure of the index was swallowed.');
+        } catch (SearchUnavailable) {
+        }
+
+        $this->indexer->willReturn();
+        $this->offers->failure = new OfferFactsUnavailable('Reading the product offers failed.');
+        try {
+            $this->handle(0);
+            self::fail('The failure of the offers was swallowed.');
+        } catch (OfferFactsUnavailable) {
+        }
+
+        self::assertNotContains('advance', $this->runs->calls);
+        self::assertSame([], $this->batches->sent);
+    }
+
+    public function testAParameterRunSendsAPermanentFailureOfTheIndexToFailedWithoutRetries(): void
+    {
+        $this->startParameterRun();
+        $this->withParameter->keysById = [self::SUBTREE[0] => ['kolor']];
+        $failure = new SearchIndexError('Mapping rejected.');
+        $this->indexer->willReturn($failure);
+
+        try {
+            $this->handle(0);
+            self::fail('The permanent failure was swallowed.');
+        } catch (UnrecoverableMessageHandlingException $e) {
+            self::assertSame($failure, $e->getPrevious());
+        }
+
+        self::assertSame([], $this->batches->sent);
     }
 
     public function testAParameterRunReindexesOnlyTheScannedProductsWithTheParameterAndMovesTheCursorToTheLastScanned(): void
@@ -306,31 +338,26 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         self::assertSame(1, $this->cache->invalidations);
     }
 
-    public function testAPriceRefreshStepSendsTheProductsToTheIndexInBatchesAndMovesTheRunOn(): void
+    public function testAPriceRefreshStepSendsTheProductsToTheIndexLikeAnyOtherSubtreeRun(): void
     {
         $this->startPriceRefreshRun();
 
         $this->handle(0);
 
         self::assertSame([[self::RUN, 0, [self::SUBTREE[0], self::SUBTREE[1]]], [self::RUN, 1, [self::SUBTREE[2]]]], $this->refreshBatches->sent);
-        self::assertSame([], $this->indexedIds(), 'the workers of the index write them, not the step');
         self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false, null, true), $this->runs->runs[self::RUN]);
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
-        self::assertSame(0, $this->cache->invalidations);
     }
 
-    public function testTheLastPriceRefreshStepFinishesTheRunWithoutInvalidatingTheCatalog(): void
+    public function testAPriceRefreshFinishesWithoutInvalidatingTheCatalog(): void
     {
-        $this->startPriceRefreshRun();
-        $this->handle(0);
+        $this->runs->runs[self::RUN] = new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[2], 1, false, null, true, null, 2);
+        $this->subtrees = new InMemorySubtreeProductIds([self::CATEGORY => \array_slice(self::SUBTREE, 0, 3)]);
 
         $this->handle(1);
 
-        // The numbers of the batches go on from the first step (two batches per step).
-        self::assertSame([[self::RUN, 2, [self::SUBTREE[3], self::SUBTREE[4]]]], \array_slice($this->refreshBatches->sent, 2));
         self::assertTrue($this->runs->runs[self::RUN]->finished);
-        self::assertSame([[self::RUN, 1]], $this->batches->sent, 'no further step');
-        self::assertSame(0, $this->cache->invalidations, 'only the prices of these products changed');
+        self::assertSame(0, $this->cache->invalidations, 'only the prices of these products changed, their batches invalidated their pages');
     }
 
     public function testAPriceRefreshOfACategoryWithoutProductsFinishesInItsFirstStep(): void
@@ -341,6 +368,7 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
 
         self::assertSame([], $this->refreshBatches->sent);
         self::assertTrue($this->runs->runs[self::RUN]->finished);
+        self::assertSame(0, $this->cache->invalidations);
     }
 
     public function testAPriceRefreshStepOfAnotherBatchNumberChangesNothing(): void
@@ -377,8 +405,7 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
             new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock, new InMemoryProductRatings()),
             $this->batches,
             $this->refreshBatches,
-            $this->cache,
-            $this->clock,
+            new CategoryReindexCompletion($this->runs, $this->cache, $this->clock),
             2,
             3,
         );
