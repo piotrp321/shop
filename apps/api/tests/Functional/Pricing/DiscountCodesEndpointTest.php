@@ -85,9 +85,11 @@ final class DiscountCodesEndpointTest extends WebTestCase
 
     public function testARepeatedCreationReturnsTheFirstCode(): void
     {
-        $first = $this->send('POST', '/api/v1/admin/discount-codes', $this->body(), key: 'form-1');
+        // One body for both: body() reads the clock, and a body that differs under the same key is a conflict.
+        $body = $this->body();
+        $first = $this->send('POST', '/api/v1/admin/discount-codes', $body, key: 'form-1');
 
-        $again = $this->send('POST', '/api/v1/admin/discount-codes', $this->body(), key: 'form-1');
+        $again = $this->send('POST', '/api/v1/admin/discount-codes', $body, key: 'form-1');
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame($first, $again);
