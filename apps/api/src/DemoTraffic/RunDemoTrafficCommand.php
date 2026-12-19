@@ -21,8 +21,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'demo-traffic:run', description: 'Simulates the customers and the staff of the demo shop for one window (docs/features/demo-traffic/spec.md)')]
 final class RunDemoTrafficCommand extends Command
 {
-    /** The key of the advisory lock of the runs ("demotraf" in ASCII). */
-    private const int LOCK = 0x64656D6F74726166;
+    /** The key of the advisory lock of the runs ("demotraf" in ASCII); demo-traffic:hold takes it too. */
+    public const int LOCK = 0x64656D6F74726166;
 
     public function __construct(
         private readonly Connection $connection,
@@ -78,7 +78,8 @@ final class RunDemoTrafficCommand extends Command
             $output->writeln(\sprintf('%-15s done %d, refused %d, failed %d', $kind, $count['done'], $count['refused'], $count['failed']));
         }
 
-        return Command::SUCCESS;
+        // Each failure is in the log already (Attempts); the exit code fails the Job, so the alert CronJobFailed fires.
+        return 0 === $tally->failed() ? Command::SUCCESS : Command::FAILURE;
     }
 
     /**

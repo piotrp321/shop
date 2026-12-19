@@ -19,7 +19,7 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   awaria prawdziwego sklepu.
 - **D2. Nowy moduł `DemoTraffic`** w `apps/api/src`, płaski jak `PaymentSimulator`, z dostępem do komend wielu
   modułów (nowa granica w Deptracu).
-- **D3. Zamówienia symulatora mają `demo = true`.** Bez tego retencja 30 dni (`docs/features/privacy/spec.md`)
+- **D3. Zamówienia i zgłoszenia symulatora mają `demo = true`.** Bez tego retencja 30 dni (`docs/features/privacy/spec.md`)
   anonimizowałaby je jak dane prawdziwych osób.
 - **D4. Żaden e-mail nie idzie na zastrzeżone domeny** `example.com`, `example.net`, `example.org` (RFC 2606,
   z poddomenami). Kontakty generatora i symulatora mają takie adresy; bez blokady potwierdzenia i statusy zamówień szłyby
@@ -32,15 +32,19 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
 ## Wymagania
 
 - **W1. Rytm.** `bin/console demo-traffic:run --window=300` co 5 minut (CronJob) składa tyle zamówień, ile wylosuje
-  rozkład Poissona ze średnią równą liczbie zamówień sklepu w tym samym 5-minutowym oknie czterech poprzednich tygodni
-  (średnia z czterech). Rytm dnia, tygodnia i sezonu przechodzi z danych, a skala z profilu (`small`, `medium`,
-  `server`); po chwili odniesienia symulator naśladuje już także siebie, więc ruch trwa na poziomie ostatnich tygodni
-  generatora (bez wzrostu i sezonu kolejnych miesięcy). Pominięty przebieg nie jest nadrabiany: jego okno ruchu przepada
+  rozkład Poissona ze średnią równą liczbie zamówień generatora (UUID v5) w tym samym 5-minutowym oknie tygodnia
+  w czterech ostatnich pełnych tygodniach wygenerowanej historii (średnia z czterech; tygodnie liczone wstecz od teraz,
+  od pierwszego, który kończy się przed ostatnim zamówieniem generatora). Rytm dnia i tygodnia oraz skala profilu
+  (`small`, `medium`, `server`) przechodzą z danych; ruch trwa na poziomie ostatnich tygodni generatora (bez wzrostu
+  i sezonu kolejnych miesięcy). Zamówienia symulatora i prawdziwych odwiedzających się nie liczą: tempo z własnego
+  wyniku traciłoby na stałe każde odrzucone zamówienie i pominięty przebieg i wygasało. Pominięty przebieg nie jest nadrabiany: jego okno ruchu przepada
   (bez stanu w bazie). Limit `--max-orders` (200) i `--max-steps` (500 każdego rodzaju) chroni przed seryjnym
   nadrabianiem; `--orders=N` wymusza liczbę zamówień przy sprawdzeniu ręcznym.
 - **W2. Zamówienie.** Około 60% składa klient, 40% gość; kupujący to powracający klient albo gość wcześniejszego
   zamówienia demo z ostatnich 2 lat (losowa chwila, pierwsze zamówienie po niej): jego kontakt, adres, metoda dostawy
-  i dane do faktury. Klient tylko wygenerowany (UUID v5) i tylko z pustym koszykiem: koszyka, w którym ktoś coś zostawił,
+  i dane do faktury. Tylko zamówienie z adresem e-mail domen zastrzeżonych (D4) i niezmienione w panelu (bez wpisu
+  w `ordering_order_details_change`): dane wpisane przez kogoś do zamówienia demo mogą być prawdziwe, więc ich nie
+  kopiuje ani na nie nie pisze. Klient tylko wygenerowany (UUID v5) i tylko z pustym koszykiem: koszyka, w którym ktoś coś zostawił,
   symulator nie przejmuje. 1–4 linie (udziały 60/25/10/5) po 1–3 sztuki (80/15/5); 80% wariantów z linii zamówień
   ostatnich 30 dni (popularne sprzedają się częściej), 20% z całego katalogu. Około 10% z kodem rabatowym ważnym teraz;
   kod, którego koszyk nie przyjmuje, kupujący pomija. Metoda dostawy z wcześniejszego zamówienia, gdy koszyk ją
@@ -56,7 +60,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   terminie symulator nie robi: transakcja symulatora wygasa razem z terminem.
 - **W4. Obsługa.** Czy i kiedy krok nastąpi, wynika ze skrótu identyfikatora i celu kroku (bez stanu w bazie, każdy
   przebieg widzi tę samą decyzję); krok wykonuje pierwszy przebieg po terminie, komendą panelu albo sklepu, z wersją
-  z odczytu, jako pracownik, który obsługiwał ostatnie zamówienia demo:
+  z odczytu, jako wygenerowany pracownik (UUID v5), który obsługiwał ostatnie zamówienia demo; prawdziwe konto, które
+  zmieniło zamówienie demo w panelu, nigdy:
   - wysyłka 2 godziny–3 dni po opłaceniu, z planem kompletacji panelu (`GetPickingPlan`) i numerem przesyłki; około 2%
     opłaconych anuluje pracownik zamiast wysyłki; dostarczenie 1–4 dni po wysyłce;
   - około 10% dostarczonych zamówień dostaje zgłoszenie klienta 1–14 dni po dostarczeniu (tylko dostawy z ostatnich
@@ -84,14 +89,21 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   zmieniona suma, zajęty koszyk) to wynik `refused`, inny błąd `failed` z logiem błędu (Sentry); żadna nie przerywa
   pozostałych, a menedżer encji jest czyszczony po każdej (zamknięty przez błąd bazy jest wymieniany). Ponowienie
   przebiegu nie dubluje czynności: odczyt terminu sprawdza status, a zgłoszenie ma klucz idempotencji z identyfikatora
-  zamówienia. Symulator czyta i zmienia wyłącznie dane z `demo = true` (zamówienia, zgłoszenia) i opinie wygenerowanych
+  zamówienia; flagę dostaje tylko zgłoszenie złożone przez symulator, nigdy inne zgłoszenie tego zamówienia. Symulator
+  czyta i zmienia wyłącznie dane z `demo = true` (zamówienia, zgłoszenia) i opinie wygenerowanych
   klientów; danych prawdziwych odwiedzających nie dotyka.
 - **W8. Wyłącznik.** CronJob `demo-traffic` istnieje tylko z `demoTraffic.enabled` (profil `prod`); compose nie ma
   odpowiednika (jak `order-expiry`), lokalnie przebieg uruchamia się ręcznie:
-  `docker compose exec api bin/console demo-traffic:run --orders=20`. Nieudany Job zgłasza alert `CronJobFailed`.
+  `docker compose exec api bin/console demo-traffic:run --orders=20`. Przebieg z choć jedną czynnością `failed` kończy
+  się kodem błędu (każdy błąd jest już w logu), więc nieudany Job zgłasza alert `CronJobFailed`; odmowy reguł sklepu
+  (`refused`) są wynikiem ruchu i Joba nie psują.
 - **W9. Poczta (D4).** `ReservedDomainRecipients` (słuchacz `MessageEvent` Mailera) usuwa z koperty adresy domen
   zastrzeżonych i ich poddomen, a wiadomość bez odbiorcy odrzuca. Działa tylko z `MAIL_DROP_RESERVED_DOMAINS=1`, które
   chart ustawia razem z Brevo (`orderMail: brevo`); Mailpit lokalnie i w testach E2E dostaje wszystko.
+- **W10. Generowanie.** Symulator nie zmienia danych w czasie generowania: `bin/generate-demo` przed pierwszą zmianą
+  danych uruchamia w tle `demo-traffic:hold`, która czeka na koniec trwającego przebiegu, bierze jego blokadę doradczą
+  i trzyma ją do końca skryptu (każdy przebieg w tym czasie kończy się bez działania); proces, który padnie, zwalnia ją
+  z połączeniem.
 
 ## Odczyty i skala
 
@@ -99,7 +111,8 @@ Każdy odczyt terminów idzie indeksem statusu i czasu złożenia (`ordering_ord
 `ordering_return_request_status_submitted_idx`, `payment_payment_refund_pending_idx`,
 `review_product_review_status_submitted_idx`) i jest ograniczony do ostatnich 1–60 dni, więc nie rośnie z historią,
 tylko z dziennym ruchem. Wybór kupującego, wariantu i tekstów to losowa chwila i pierwszy wiersz po niej po indeksie
-czasu. Tempo (W1) to cztery zliczenia 5-minutowych okien po `ordering_order_placed_at_id_idx`.
+czasu. Tempo (W1) to ostatnie zamówienie generatora (ten indeks czytany od końca, przez zamówienia złożone od
+generowania, więc koszt rośnie z ruchem od generowania) i cztery zliczenia 5-minutowych okien po nim.
 
 Pomiar (2026-12-18, lokalny PostgreSQL, 900 tys. dostarczonych zamówień demo z 60 dni, czyli 15 tys. dziennie, więcej
 niż profil `server`; odczyt całego okna bez limitu): zgłoszenia 0,4 s, opinie 1,9 s (para klient–produkt z dostaw

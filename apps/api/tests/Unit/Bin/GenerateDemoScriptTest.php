@@ -50,6 +50,9 @@ final class GenerateDemoScriptTest extends TestCase
 
     protected function tearDown(): void
     {
+        if (file_exists($this->dir.'/bin/hold.pid')) {
+            posix_kill((int) file_get_contents($this->dir.'/bin/hold.pid'), \SIGKILL);
+        }
         foreach (file_exists($this->dir.'/bin/hung.log') ? explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log'))) : [] as $pid) {
             '' !== $pid && posix_kill((int) $pid, \SIGKILL);
         }
@@ -97,6 +100,42 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertIsInt($rebuild);
         self::assertGreaterThan(array_search('demo-data:orders '.$common.' --worker=1 --workers=2', $all, true), $rebuild);
         self::assertLessThan(array_search('catalog:sitemap:generate', $all, true), $rebuild);
+    }
+
+    public function testTheLockOfTheDemoTrafficIsHeldFromBeforeTheFirstChangeToTheEnd(): void
+    {
+        file_put_contents($this->dir.'/bin/console', <<<'SH'
+            #!/bin/sh
+            dir="$(dirname "$0")"
+            if [ "$*" = demo-traffic:hold ]; then
+                echo "$$" > "$dir/hold.pid"
+                sleep 1
+                echo held
+                exec sleep 60
+            fi
+            # Every step after the options and the photo pool runs only while the lock is held.
+            case "$*" in
+                *--list-parts*|*--preflight*) ;;
+                *) [ -s "$dir/hold.pid" ] && kill -0 "$(cat "$dir/hold.pid")" || echo "$*" >> "$dir/unheld.log" ;;
+            esac
+            echo "$*" >> "$dir/calls.log"
+            SH);
+
+        [$code] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
+
+        self::assertSame(0, $code);
+        self::assertFileDoesNotExist($this->dir.'/bin/unheld.log');
+        self::assertFalse(posix_kill((int) file_get_contents($this->dir.'/bin/hold.pid'), 0), 'The script stops the holder at its end.');
+
+        // A holder that dies before it holds the lock stops the script before anything is deleted.
+        unlink($this->dir.'/bin/calls.log');
+        unlink($this->dir.'/bin/hold.pid');
+        file_put_contents($this->dir.'/bin/console', str_replace('sleep 1', 'echo "no database" >&2; exit 1', (string) file_get_contents($this->dir.'/bin/console')));
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
+
+        self::assertSame(1, $code);
+        self::assertStringContainsString('no database', $stderr);
+        self::assertSame(['check', 'demo-data:photos'], $this->names());
     }
 
     public function testEveryStepLogsItsStartAndItsEndWithTheDurationAndAFailureItsCode(): void
@@ -457,6 +496,21 @@ final class GenerateDemoScriptTest extends TestCase
                     exit "\${FAKE_FAIL_CODE:-3}"
                 fi
                 SH);
+        }
+
+        // Every fake console holds the lock of the demo traffic like the real command: it prints `held` and waits to be
+        // stopped. Its call goes to a log of its own, so the lists of the steps stay those of the data.
+        $console = (string) file_get_contents($this->dir.'/bin/console');
+        if (!str_contains($console, 'demo-traffic:hold')) {
+            file_put_contents($this->dir.'/bin/console', preg_replace('/^#!\/bin\/sh\n/', <<<'SH'
+                #!/bin/sh
+                if [ "$*" = demo-traffic:hold ]; then
+                    echo "$$" > "$(dirname "$0")/hold.pid"
+                    echo held
+                    exec sleep 60
+                fi
+
+                SH, $console, 1));
         }
 
         $process = proc_open(

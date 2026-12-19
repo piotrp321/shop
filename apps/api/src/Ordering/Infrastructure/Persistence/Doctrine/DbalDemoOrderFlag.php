@@ -22,8 +22,8 @@ final readonly class DbalDemoOrderFlag implements DemoOrderFlag
         $this->connection->executeStatement('UPDATE ordering_order SET demo = true WHERE id = ? AND NOT demo', [$orderId]);
     }
 
-    public function markReturnRequests(string $orderId): void
+    public function markReturnRequest(string $requestId): void
     {
-        $this->connection->executeStatement('UPDATE ordering_return_request SET demo = true WHERE order_id = ? AND NOT demo', [$orderId]);
+        $this->connection->executeStatement('UPDATE ordering_return_request SET demo = true WHERE id = ? AND NOT demo', [$requestId]);
     }
 }

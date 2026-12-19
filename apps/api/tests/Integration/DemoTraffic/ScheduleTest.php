@@ -54,25 +54,27 @@ final class ScheduleTest extends KernelTestCase
     {
         $simulated = OrderingFixture::order($this->connection, paid: true);
         $real = OrderingFixture::order($this->connection, paid: true);
-        $simulatedRequest = $this->request($simulated);
-        $realRequest = $this->request($real);
+        // A visitor signed in as the demo customer asked first; the simulator's request is the second of the order.
+        $visitorRequest = $this->request($simulated, 1);
+        $simulatedRequest = $this->request($simulated, 2);
+        $realRequest = $this->request($real, 1);
         $flag = new DbalDemoOrderFlag($this->connection);
 
         $flag->mark($simulated);
-        $flag->markReturnRequests($simulated);
+        $flag->markReturnRequest($simulatedRequest);
         $flag->mark($simulated);
 
         self::assertSame([$simulated], $this->connection->fetchFirstColumn('SELECT id FROM ordering_order WHERE demo AND id IN (?, ?)', [$simulated, $real]));
-        self::assertSame([$simulatedRequest], $this->connection->fetchFirstColumn('SELECT id FROM ordering_return_request WHERE demo AND id IN (?, ?)', [$simulatedRequest, $realRequest]));
+        self::assertSame([$simulatedRequest], $this->connection->fetchFirstColumn('SELECT id FROM ordering_return_request WHERE demo AND id IN (?, ?, ?)', [$visitorRequest, $simulatedRequest, $realRequest]));
     }
 
-    private function request(string $orderId): string
+    private function request(string $orderId, int $sequence): string
     {
         $id = Uuid::v7()->toRfc4122();
         $this->connection->executeStatement(
             "INSERT INTO ordering_return_request (id, order_id, sequence, kind, description, lines, submitted_at, idempotency_key, request_fingerprint, status, version)
-             VALUES (?, ?, 1, 'withdrawal', NULL, ?, now(), ?, ?, 'submitted', 1)",
-            [$id, $orderId, '[{"variantId": "'.Uuid::v7()->toRfc4122().'", "quantity": 1}]', 'key-'.$id, str_repeat('a', 64)],
+             VALUES (?, ?, ?, 'withdrawal', NULL, ?, now(), ?, ?, 'submitted', 1)",
+            [$id, $orderId, $sequence, '[{"variantId": "'.Uuid::v7()->toRfc4122().'", "quantity": 1}]', 'key-'.$id, str_repeat('a', 64)],
         );
 
         return $id;

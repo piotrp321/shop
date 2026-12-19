@@ -14,6 +14,7 @@ use App\Ordering\Application\Command\RejectReturnRequest;
 use App\Ordering\Application\Command\RestockReturn;
 use App\Ordering\Application\Command\ReturnLine;
 use App\Ordering\Application\Command\SubmitReturnRequest;
+use App\Ordering\Application\Command\SubmittedReturnRequest;
 use App\Ordering\Application\OrderAccess;
 use App\Ordering\Application\Port\DemoOrderFlag;
 use App\Ordering\Application\Port\PickedQuantity;
@@ -182,7 +183,8 @@ final readonly class Desk
 
         // The request and its flag commit together: a run stopped between them would leave a request no step reads.
         $this->connection->transactional(function () use ($order, $reason, $returned, $now): void {
-            $this->buses->command(new SubmitReturnRequest(
+            /** @var SubmittedReturnRequest $submitted */
+            $submitted = $this->buses->command(new SubmitReturnRequest(
                 $order['id'],
                 'guest' === $order['owner_type'] ? OrderAccess::guest((string) $order['access_token']) : OrderAccess::customer((string) $order['customer_id']),
                 'demo-traffic:'.$order['id'],
@@ -191,7 +193,7 @@ final readonly class Desk
                 $this->market->requestDescription($reason, $now),
                 $returned,
             ));
-            $this->demoFlag->markReturnRequests($order['id']);
+            $this->demoFlag->markReturnRequest($submitted->request->id);
         });
     }
 

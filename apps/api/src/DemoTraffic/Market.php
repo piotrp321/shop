@@ -27,21 +27,33 @@ final readonly class Market
         'wrong_item' => 'W paczce był inny produkt niż ten, który zamówiłem.',
     ];
 
+    private const int WEEK_SECONDS = 604800;
+
     public function __construct(private Connection $connection)
     {
     }
 
     /**
-     * The expected number of orders in the window ending now: the mean of the same window of the four previous weeks
-     * (W1).
+     * The expected number of orders in the window ending now (W1): the mean of the same window of the week in the four
+     * latest weeks of the generated history, counting only the orders of the generator (UUID version 5). Never the
+     * orders of the simulator: a rate fed by its own result would keep every refused order and missed run for good and
+     * fade towards zero.
      */
     public function expectedOrders(\DateTimeImmutable $now, int $windowSeconds): float
     {
+        // The latest generated order: the index of the time read backwards, past the orders placed since the generation.
+        $last = $this->connection->fetchOne(
+            'SELECT placed_at FROM ordering_order WHERE demo AND substr(id::text, 15, 1) = \'5\' ORDER BY placed_at DESC, id DESC LIMIT 1',
+        );
+        if (!\is_string($last)) {
+            return 0.0;
+        }
+        $first = max(1, (int) ceil(($now->getTimestamp() - new \DateTimeImmutable($last)->getTimestamp()) / self::WEEK_SECONDS));
         $total = 0;
-        for ($week = 1; $week <= 4; ++$week) {
+        for ($week = $first; $week < $first + 4; ++$week) {
             $end = $now->modify("-{$week} weeks");
             $count = $this->connection->fetchOne(
-                'SELECT count(*) FROM ordering_order WHERE placed_at > ? AND placed_at <= ?',
+                'SELECT count(*) FROM ordering_order WHERE placed_at > ? AND placed_at <= ? AND demo AND substr(id::text, 15, 1) = \'5\'',
                 [$end->modify("-{$windowSeconds} seconds")->format(\DATE_ATOM), $end->format(\DATE_ATOM)],
             );
             $total += is_numeric($count) ? (int) $count : 0;
@@ -52,7 +64,9 @@ final readonly class Market
 
     /**
      * An earlier demo order of a customer or a guest, from the last two years: the buyer comes back with its contact
-     * data, address, delivery method and invoice details.
+     * data, address, delivery method and invoice details. Only an order with an address of the reserved example domains
+     * and never edited in the panel: data someone typed into a demo order may be real, and it is neither copied nor
+     * mailed to.
      *
      * @return array{id: string, owner_type: string, customer_id: ?string, email: string, full_name: string, phone: string, street: ?string, postal_code: ?string, city: ?string, delivery_method_id: ?string, billing_details: ?string}|null
      */
@@ -62,6 +76,8 @@ final readonly class Market
             'SELECT id, owner_type, customer_id, email, full_name, phone, street, postal_code, city, delivery_method_id, billing_details
             FROM ordering_order
             WHERE placed_at >= ? AND demo AND owner_type = ?'.($customer ? ' AND substr(customer_id, 15, 1) = \'5\'' : '').'
+              AND lower(split_part(email, \'@\', 2)) IN (\'example.com\', \'example.net\', \'example.org\')
+              AND NOT EXISTS (SELECT 1 FROM ordering_order_details_change d WHERE d.order_id = ordering_order.id)
             ORDER BY placed_at, id
             LIMIT 1',
             [self::randomMoment($now, 730), $customer ? 'customer' : 'guest'],
@@ -123,7 +139,8 @@ final readonly class Market
     }
 
     /**
-     * The staff members who handled the latest demo orders, for the actions of the staff.
+     * The generated staff members (UUID version 5) who handled the latest demo orders, for the actions of the staff:
+     * never a real account that touched a demo order in the panel.
      *
      * @return list<array{staff_id: string, staff_username: string}>
      */
@@ -134,7 +151,7 @@ final readonly class Market
             'SELECT DISTINCT c.staff_id, c.staff_username
             FROM ordering_order_status_change c
             WHERE c.order_id IN (SELECT o.id FROM ordering_order o WHERE o.status = \'delivered\' AND o.demo ORDER BY o.placed_at DESC LIMIT 50)
-              AND c.actor_type = \'staff\' AND c.staff_id IS NOT NULL AND c.staff_username IS NOT NULL',
+              AND c.actor_type = \'staff\' AND substr(c.staff_id, 15, 1) = \'5\' AND c.staff_username IS NOT NULL',
         );
     }
 

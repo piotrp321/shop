@@ -14,7 +14,8 @@
 # first, naming the empty ones (never a value); with them, it asks the photos step what it needs (`demo-data:photos --preflight`:
 # the manifest, the archive in the bucket) before anything is deleted.
 #
-# The steps, in order: a check of the options (nothing is changed), the order number sequence (moved past the whole range of
+# The steps, in order: a check of the options (nothing is changed), the lock of the demo traffic runs (held to the end, so the
+# simulator never writes during the run), the order number sequence (moved past the whole range of
 # the generator's orders at once, before the reset, which leaves it where it is: an order placed in the shop during or after the
 # run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
 # own tail: the index, the sitemap files and the caches are done by the end of this script, the stock, the read models and ANALYZE
@@ -125,6 +126,7 @@ workdir="$(mktemp -d)"
 parts_running=""
 parts_pids=""
 background=""
+hold_pid=""
 
 # Stops the parts that are still running (their process ids are in files of the work directory).
 stop_parts() {
@@ -210,6 +212,10 @@ stop_background() {
 }
 
 cleanup() {
+  if [ -n "$hold_pid" ]; then
+    kill "$hold_pid" 2>/dev/null || true
+    wait "$hold_pid" 2>/dev/null || true
+  fi
   if [ -n "$parts_running" ]; then
     stop_parts
   fi
@@ -283,6 +289,19 @@ timed "demo-data:products (check)" "$console" demo-data:products $common --list-
 # The photo pool must be loadable (variables, manifest, archive in the bucket) before the reset deletes the data.
 # shellcheck disable=SC2086
 timed "demo-data:photos (preflight)" "$console" demo-data:photos $common --preflight
+
+# No run of the demo traffic changes the data together with the script (docs/features/demo-traffic/spec.md, W10):
+# demo-traffic:hold waits for a run in progress, then holds the lock of the runs until the cleanup stops it.
+"$console" demo-traffic:hold >"$workdir/hold" 2>&1 &
+hold_pid=$!
+until grep -qx held "$workdir/hold"; do
+  if ! kill -0 "$hold_pid" 2>/dev/null; then
+    cat "$workdir/hold" >&2
+    echo "The lock of the demo traffic runs could not be taken." >&2
+    exit 1
+  fi
+  sleep 1
+done
 
 # The number sequence goes past the whole range of the generator's orders at once, before the reset (which leaves the sequence
 # where it is): the shop may take an order while the script runs, and the generator writes its numbers explicitly. The command

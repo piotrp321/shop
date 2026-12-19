@@ -18,10 +18,10 @@ interface DemoOrderFlag
     public function mark(string $orderId): void;
 
     /**
-     * Marks the return requests of the order as demo data, so the retention keeps their descriptions like the ones of
-     * the generator.
+     * Marks the return request as demo data, so the retention keeps its description like the ones of the generator;
+     * only the request the simulator submitted, never another request of the same order.
      *
-     * @param string $orderId a UUID
+     * @param string $requestId a UUID
      */
-    public function markReturnRequests(string $orderId): void;
+    public function markReturnRequest(string $requestId): void;
 }
