@@ -17,16 +17,19 @@ use App\Cart\Infrastructure\Persistence\Doctrine\Record\CartRecord;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\PersistentCollection;
+use Doctrine\ORM\Query;
 use Symfony\Component\Uid\Uuid;
 
 /**
  * Maps the Cart aggregate to and from its records, inside the transaction of command.bus.
  *
  * Every lock is a PESSIMISTIC_WRITE (SELECT … FOR UPDATE) of the cart row through the ORM, and the cart is read once
- * the lock is held. A record already in the identity map is refreshed under the lock, and so are its lines, after
- * the lock: Doctrine's own cascade of refresh would read (and lock) the lines before the cart row, against the order
- * of every other transaction. A customer cart is created with INSERT … ON CONFLICT DO NOTHING before the lock, so two
- * first changes of one customer end with one row and no unique violation (which would close the entity manager).
+ * the lock is held. A record already in the identity map is read again under the lock, with its lines, in one query
+ * after the lock: Doctrine's own cascade of refresh would read (and lock) the lines before the cart row, against the
+ * order of every other transaction. A customer cart is created with INSERT … ON CONFLICT DO NOTHING before the lock,
+ * so two first changes of one customer end with one row and no unique violation (which would close the entity
+ * manager).
  */
 final readonly class DoctrineCartRepository implements CartRepository
 {
@@ -106,7 +109,8 @@ final readonly class DoctrineCartRepository implements CartRepository
 
     /**
      * The lines are matched by variant: a line of a variant that stays is updated in place, so a line removed and
-     * one of the same variant added in one change never meet the unique index (Doctrine deletes after it inserts).
+     * one of the same variant added in one change never meet the unique index. The removed lines are deleted by one
+     * statement (the orphan removal of the ORM deletes them one by one) before the flush.
      */
     public function save(Cart $cart): void
     {
@@ -146,8 +150,37 @@ final readonly class DoctrineCartRepository implements CartRepository
             $lineRecord->addedAt = $line->addedAt();
             unset($stored[$variantId]);
         }
-        foreach ($stored as $removed) {
-            $record->lines->removeElement($removed);
+        $this->deleteLines($record, array_values($stored));
+    }
+
+    /**
+     * One DELETE of the removed lines of a managed cart; the records leave the collection without its orphan removal
+     * (the rows are gone) and the identity map. A line of a new cart is not stored yet and only leaves the collection.
+     *
+     * @param list<CartLineRecord> $removed
+     */
+    private function deleteLines(CartRecord $record, array $removed): void
+    {
+        if ([] === $removed) {
+            return;
+        }
+        if (!$this->entityManager->contains($record)) {
+            foreach ($removed as $line) {
+                $record->lines->removeElement($line);
+            }
+
+            return;
+        }
+
+        $this->entityManager->getConnection()->executeStatement(
+            'DELETE FROM cart_line WHERE id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => '{'.implode(',', array_map(static fn (CartLineRecord $line): string => $line->id, $removed)).'}'],
+        );
+        // Taken out past the collection, so no orphan removal deletes them a second time.
+        $lines = $record->lines instanceof PersistentCollection ? $record->lines->unwrap() : $record->lines;
+        foreach ($removed as $line) {
+            $lines->removeElement($line);
+            $this->entityManager->detach($line);
         }
     }
 
@@ -170,12 +203,13 @@ final readonly class DoctrineCartRepository implements CartRepository
             return null;
         }
 
-        // The refresh gives the record a new, uninitialized collection of lines, loaded from the rows as they are
-        // now; a line record already in the identity map would keep its old quantity, so each is refreshed too.
-        $this->entityManager->refresh($managed, LockMode::PESSIMISTIC_WRITE);
-        foreach ($managed->lines as $line) {
-            $this->entityManager->refresh($line);
-        }
+        // The cart and its lines as they are now, under the lock just taken, in one query: the refresh hint
+        // overwrites the record, the line records already in the identity map (which a plain load of the collection
+        // would keep with their old quantity) and the content of the collection.
+        $this->entityManager->createQuery('SELECT c, l FROM '.CartRecord::class.' c LEFT JOIN c.lines l WHERE c.id = :id')
+            ->setParameter('id', $id)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
 
         return $managed;
     }
