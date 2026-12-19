@@ -97,6 +97,9 @@ Opis każdego w specyfikacji funkcji; nowy dopisz tu z powodem.
   `review_product_rating` w transakcji zapisu opinii: dodanie oceny atomowym `INSERT … ON CONFLICT DO UPDATE`, odjęcie
   `UPDATE … - 1`; zmiana bez odczytu i wersji,
   więc równoległe moderacje opinii jednego produktu nie gubią zmian ani nie kończą się konfliktem; `docs/features/reviews/spec.md`),
+  symulator ruchu demo (`DemoTraffic`: odczyty terminów i wyboru zapytaniami SQL, zapis wyłącznie komendami szyn;
+  flagę `demo` zamówienia i zgłoszenia ustawia port Ordering `DemoOrderFlag` jednym `UPDATE`, bo agregat jej nie zna;
+  `docs/features/demo-traffic/spec.md`),
   klucze tworzenia w panelu (`AdminCreations`: `admin_creation_key` zajmowany `INSERT … ON CONFLICT DO NOTHING`
   w transakcji tworzenia, żeby równoległe ponowienie czekało na jej wynik; `docs/features/admin-idempotency/spec.md`).
 
@@ -117,6 +120,10 @@ Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persist
 - `PaymentSimulator`: płaski moduł z jedną warstwą Deptrac (tylko `Native`, `Vendor`, `Shared_Infrastructure`), poza
   `/api/v1` i OpenAPI; zależą od niego tylko adaptery demo Payment, wołające go w procesie, nie przez HTTP (blokowało
   wątki FrankenPHP).
+- `DemoTraffic`: płaski moduł z jedną warstwą Deptrac (`Native`, `Vendor`, `Shared_Domain`, `PaymentSimulator`,
+  warstwy Application Cart, Ordering, Payment, Inventory i Review, z Domain tylko `StaffTransition`); działa jak klienci
+  i pracownicy wyłącznie komendami i zapytaniami szyn, na danych z `demo = true`; nic od niego nie zależy
+  (`docs/features/demo-traffic/spec.md`).
 - `DemoData`: płaski moduł z jedną warstwą Deptrac (tylko `Native`, `Vendor`, `Shared_Infrastructure`, Domain Catalog,
   Pricing, Ordering); nic nie zależy od niego, nie używa agregatów ani repozytoriów (`DemoDataBoundaryTest`).
   Determinizm: liczby pseudolosowe tylko ze strumieni `Prng` z ziarna (nigdy `mt_rand` ani zegar), identyfikatory

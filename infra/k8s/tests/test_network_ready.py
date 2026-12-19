@@ -30,6 +30,7 @@ NETWORK = {
     "cart-purge-expired": {"postgres"},
     "transfers-purge": {"postgres", "garage"},
     "order-expiry": {"postgres", "keycloak"},
+    "demo-traffic": {"postgres"},
     "sitemap-generate": {"postgres", "garage", "varnish"},
     "reindex": {"postgres", "elasticsearch", "rabbitmq"},
     "demo-data": {"postgres", "elasticsearch", "garage", "keycloak"},

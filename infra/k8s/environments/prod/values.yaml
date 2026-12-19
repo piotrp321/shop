@@ -93,6 +93,10 @@ demoData:
   photosSecretName: demo-photos
   activeDeadlineSeconds: 86400
 
+# The demo traffic keeps the data of the generator alive after its anchor (docs/features/demo-traffic/spec.md).
+demoTraffic:
+  enabled: true
+
 # The alert rules (docs/features/deploy-ops/spec.md, O6): a PrometheusRule that the application monitoring forwards to its ruler; the
 # CRD comes with the application prometheus-crds, which Argo CD applies before the shop.
 alerts:

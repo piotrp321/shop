@@ -105,6 +105,9 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   `ordering:expire-overdue`, CronJob `order-expiry` w klastrze, `docs/features/async-reliability/spec.md`, W5), a koniec
   promocji przez wiadomość granicy (`docs/features/promotions/spec.md`), a generator wiadomości nie planuje. W danych
   są zamówienia opłacone i dalej oraz anulowane, promocje zakończone; aktywne promocje i kody z seeda działają jak dziś.
+  Wyjątek: ostatni kod rabatowy generatora trwa jeszcze 2–4 tygodnie po chwili odniesienia (kod nie ma wiadomości
+  granicy). Dane „w toku” po chwili odniesienia (zamówienia `new`, płatności, wysyłki, zgłoszenia) dokłada symulator
+  ruchu demo (`docs/features/demo-traffic/spec.md`).
 - **Zgłoszenie sekretu.** Rozdzielenie sekretu administratora Keycloaka od sekretu aplikacji: #485.
 - **P9. Konta w Keycloak są osobną operacją.** Kont nic nie czyta (API bierze tożsamość z tokenu, zamówienia mają kopię
   danych klienta, k6 się nie loguje), więc generowanie danych sklepu nie dotyka Keycloaka; konta uzgadnia osobne
@@ -162,7 +165,9 @@ flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (`docs/fe
 tylko dane z `demo = false`.
 
 - Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`.
-- Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
+- Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`)
+  i symulator ruchu demo zaraz po złożeniu zamówienia i zgłoszenia przez komendy (port Ordering `DemoOrderFlag`,
+  `docs/features/demo-traffic/spec.md`, D3). Każda inna droga zapisu, czyli
   kasa gościa i klienta, seed `bin/seed-demo` i testy obciążeniowe przez kasę, zapisuje `false`.
 - Żadne API HTTP, ani publiczne, ani panelu, nie ustawia ani nie zmienia flagi. Nie ma jej w żadnym schemacie żądania
   w `openapi.json` ani `openapi-admin.json`, domena zamówienia jej nie zna (nowy rekord ma `false`, zapis
@@ -283,14 +288,14 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   50), część klientów bez zamówień. 1–4 linie, ilości 1–3, tylko warianty produktów opublikowanych przed złożeniem
   (szkice nigdy). Popularność wariantów z rozkładu Pareto (20% produktów to około 80% sprzedaży). Cena jednostkowa
   linii to cena skuteczna wariantu w chwili złożenia; linia w okresie promocji katalogowej ma kopię promocji
-  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie przez `BasketQuote::allocate`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 4% `returned`
+  (`promotion_*`, `regular_unit_gross`); rabat kodu dzielony na linie przez `BasketQuote::allocate`. Statusy według wieku (P8): starsze niż 30 dni głównie `delivered`, około 9% `returned`
   (zwroty: punkt „Zwroty, zgłoszenia i wpłaty do zwrotu”), około 6% `cancelled` (nieopłacone po terminie, z historią
   `system` i zwolnionym użyciem kodu, albo anulowane przez pracownika; anulowanie po opłaceniu ma zwrot należny po
   14 dniach, rozliczony przez pracownika od godziny do 24 dni po anulowaniu, jeśli to przed chwilą odniesienia); ostatnie dni: `paid`, `shipped`, `delivered`. Token dostępu zamówienia gościa i klucze idempotencji
   zamówień i płatności są losowe (bezpieczny generator, nie z ziarna), bo ziarno jest publiczne, a złożenie zamówienia
   z tym samym kluczem idempotencji zwraca istniejące zamówienie.
-  Około 10% zamówień z kodem rabatowym: kilkanaście historycznych kodów tworzy generator (zakończone, okresy zgodne
-  z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
+  Około 10% zamówień z kodem rabatowym: kilkanaście historycznych kodów tworzy generator (zakończone poza ostatnim, P8; okresy
+  zgodne z datami zamówień), kody z seeda nie są używane. Kwoty linii, rabatów i sum spełniają reguły Ordering
   (`LineAmounts`, `CHECK` w tabeli). Opłacone zamówienie ma płatność (`demo-transfer` albo `demo-card`, `succeeded`,
   ta sama kwota); zamówienie anulowane przez pracownika po opłaceniu ma zwrot zgodny z `refund_check`.
   Zwrot po anulowaniu zostaje w zamówieniu, zwroty towaru są wierszami `ordering_order_return`; podsumowanie
@@ -379,7 +384,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      „Dokumenty”).
   10. opinie o produktach z dostarczonych zamówień klientów i oceny produktów z opublikowanych opinii: jedno przejście
      SQL po zamówieniach (`demo-data:reviews`, `docs/features/reviews/spec.md`, „Dane demo”).
-- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
+- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, blokada przebiegów ruchu demo do
+  końca skryptu (`docs/features/demo-traffic/spec.md`, W10), krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
   (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),

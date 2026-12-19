@@ -86,8 +86,11 @@ class OrderMailTest(unittest.TestCase):
                     self.assertEqual(MAILPIT_DSN, env["MAILER_DSN"], f"{case} {key}")
                     self.assertNotIn("BREVO_SMTP_LOGIN", names, f"{case} {key}")
                     self.assertNotIn("BREVO_SMTP_PASSWORD", names, f"{case} {key}")
+                    self.assertNotIn("MAIL_DROP_RESERVED_DOMAINS", names, f"{case} {key}")
                     continue
                 self.assertEqual(BREVO_DSN, env["MAILER_DSN"], f"{case} {key}")
+                # Real mail never goes to the domains reserved for examples (docs/features/demo-traffic/spec.md, D4).
+                self.assertEqual("1", env.get("MAIL_DROP_RESERVED_DOMAINS"), f"{case} {key}")
                 for variable in ("BREVO_SMTP_LOGIN", "BREVO_SMTP_PASSWORD"):
                     entry = entries[names.index(variable)]
                     self.assertEqual({"name": BREVO_SECRET[case], "key": variable}, secret_ref(entry), f"{case} {key} {variable}")

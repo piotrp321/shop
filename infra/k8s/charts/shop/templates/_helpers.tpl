@@ -473,5 +473,6 @@ The names (app.kubernetes.io/name) of the pods of the image of the api, as a JSO
 {{- define "shop.apiPods" -}}
 {{- $api := list "api" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "cart-purge-expired" "transfers-purge" "order-expiry" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
 {{- if .Values.image.digests.profiler }}{{- $api = append $api "api-profiler" }}{{- end }}
+{{- if .Values.demoTraffic.enabled }}{{- $api = append $api "demo-traffic" }}{{- end }}
 {{- toJson $api -}}
 {{- end }}
