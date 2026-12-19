@@ -78,18 +78,13 @@ final class ReindexProductOnPromotionChange implements BatchHandlerInterface
         }
 
         $productIds = array_values(array_unique(array_column($pending, 0)));
-        $failures = [];
-        $transient = null;
         try {
-            // ProductNotFound and Stale are handled too: there is nothing (newer) to write.
+            // ProductNotFound and Stale are handled too: there is nothing (newer) to write. Any failure of the batch
+            // (transient: SearchUnavailable, OfferFactsUnavailable, or a database error) retries every event.
             $failures = $this->indexing->reindexEach($productIds);
-        } catch (SearchUnavailable|OfferFactsUnavailable $e) {
-            $transient = $e;
-        }
-        // The product pages do not come from the index: a failed write must not keep their old prices.
-        $this->storefront->invalidateProducts($productIds);
-        if (null !== $transient) {
-            throw $transient;
+        } finally {
+            // The product pages do not come from the index: a failed write must not keep their old prices.
+            $this->storefront->invalidateProducts($productIds);
         }
 
         foreach ($pending as [$productId, $ack]) {

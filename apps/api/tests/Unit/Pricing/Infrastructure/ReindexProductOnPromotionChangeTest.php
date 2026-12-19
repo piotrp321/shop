@@ -78,6 +78,7 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
     {
         yield 'search index unavailable' => [static fn (self $test): \Throwable => $test->failIndex(new SearchUnavailable('Elasticsearch is down.'))];
         yield 'offer unavailable' => [static fn (self $test): \Throwable => $test->failOffers(new OfferFactsUnavailable('Connection lost.'))];
+        yield 'any other failure' => [static fn (self $test): \Throwable => $test->failIndex(new \RuntimeException('Connection to the database lost.'))];
     }
 
     /**

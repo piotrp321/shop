@@ -10,6 +10,7 @@ use App\Cart\Application\Port\StockAvailability;
 use App\Catalog\Application\Query\ListProductVariants;
 use App\Inventory\Application\Query\GetStockLevels;
 use App\Pricing\Application\Query\GetCurrentPrices;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,10 +19,19 @@ use PHPUnit\Framework\TestCase;
  */
 final class CartPortLimitsTest extends TestCase
 {
-    public function testEveryPortLimitIsTheLimitOfTheQueryThatAnswersIt(): void
+    /**
+     * @return iterable<string, array{int, int}>
+     */
+    public static function limits(): iterable
     {
-        self::assertSame(ListProductVariants::MAX_PRODUCTS, ProductCatalog::MAX_PRODUCTS);
-        self::assertSame(GetCurrentPrices::MAX_VARIANTS, CartPrices::MAX_PRICED_VARIANTS);
-        self::assertSame(GetStockLevels::MAX_VARIANTS, StockAvailability::MAX_STOCKED_VARIANTS);
+        yield 'catalog' => [ProductCatalog::MAX_PRODUCTS, ListProductVariants::MAX_PRODUCTS];
+        yield 'prices' => [CartPrices::MAX_PRICED_VARIANTS, GetCurrentPrices::MAX_VARIANTS];
+        yield 'stock' => [StockAvailability::MAX_STOCKED_VARIANTS, GetStockLevels::MAX_VARIANTS];
+    }
+
+    #[DataProvider('limits')]
+    public function testThePortLimitIsTheLimitOfTheQueryThatAnswersIt(int $port, int $query): void
+    {
+        self::assertSame($query, $port);
     }
 }

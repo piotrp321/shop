@@ -19,6 +19,7 @@ use App\Tests\Support\InMemory\InMemoryProductRatings;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCatalogCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Handler\Acknowledger;
@@ -73,9 +74,18 @@ final class RefreshProductOnRatingChangeTest extends TestCase
         self::assertSame([[[self::PRODUCT, self::OTHER_PRODUCT], []]], $this->storefront->products);
     }
 
-    public function testATransientFailureRetriesEveryEventOfTheBatchAfterThePagesAreInvalidated(): void
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function batchFailures(): iterable
     {
-        $failure = new SearchUnavailable('Elasticsearch is down.');
+        yield 'search index unavailable' => [new SearchUnavailable('Elasticsearch is down.')];
+        yield 'any other failure' => [new \RuntimeException('Connection to the database lost.')];
+    }
+
+    #[DataProvider('batchFailures')]
+    public function testAFailureOfTheBatchRetriesEveryEventAfterThePagesAreInvalidated(\Throwable $failure): void
+    {
         $this->indexer->willReturn($failure);
 
         $outcomes = $this->inOneBatch([self::ratingChange(self::PRODUCT), self::ratingChange(self::OTHER_PRODUCT)]);

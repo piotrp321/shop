@@ -71,16 +71,12 @@ final class RefreshProductOnRatingChange implements BatchHandlerInterface
         }
 
         $productIds = array_values(array_unique(array_column($pending, 0)));
-        $failures = [];
-        $transient = null;
         try {
+            // Any failure of the batch (transient: SearchUnavailable, OfferFactsUnavailable, or a database error)
+            // retries every event.
             $failures = $this->indexing->reindexEach($productIds);
-        } catch (SearchUnavailable|OfferFactsUnavailable $e) {
-            $transient = $e;
-        }
-        $this->storefront->invalidateProducts($productIds);
-        if (null !== $transient) {
-            throw $transient;
+        } finally {
+            $this->storefront->invalidateProducts($productIds);
         }
 
         foreach ($pending as [$productId, $ack]) {
