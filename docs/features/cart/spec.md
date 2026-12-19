@@ -196,11 +196,14 @@ Kafelek produktu na liście sklepu pokazuje cenę „od” i dostępność produ
 oraz pozwala wybrać wariant (decyzje D6–D8 i E1–E3 w `docs/features/variants/spec.md`). Liczy to Cart, bo tu jest reguła
 zakupu i porty do Catalog, Pricing i Inventory.
 
-- Zapytanie `GetProductOffers(productIds, withLowestPriorPrice)` (1–48 id; inaczej `InvalidProductOffersQuery`,
-  `InvalidInput`) w `Cart_Application`: warianty z `ProductCatalog::variantsOf` (Catalog `ListProductVariants`), ceny
-  skuteczne z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą) i stany z poziomem z `StockAvailability`
-  (Inventory `GetStockLevels`), po jednym wywołaniu każdego portu dla wszystkich wariantów strony (bez wariantów ceny
-  i stany nie są pytane). Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
+- Zapytanie `GetProductOffers(productIds, withLowestPriorPrice)` (1–1000 id, `MAX_BATCH_PRODUCTS`; inaczej
+  `InvalidProductOffersQuery`, `InvalidInput`; endpoint sklepu przyjmuje najwyżej 48, `MAX_PRODUCTS`) w
+  `Cart_Application`: warianty z `ProductCatalog::variantsOf` (Catalog `ListProductVariants`), ceny skuteczne
+  z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą) i stany z poziomem z `StockAvailability` (Inventory
+  `GetStockLevels`). Każdy port dostaje najwyżej tyle, ile przyjmuje zapytanie, które woła (100 produktów, 4800
+  wariantów; stałe portów pilnuje `CartPortLimitsTest`), więc strona sklepu to jedno wywołanie każdego portu, a paczka
+  indeksu 500 produktów kilka wywołań `variantsOf` i zwykle po jednym cen i stanów (bez wariantów ceny i stany nie są
+  pytane). Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
   endpointu ofert i `false` w `QueryBusProductOfferFacts` (indeks wyszukiwania dostaje cenę skuteczną bez Omnibusa;
   mapowanie indeksu bez zmian).
 - Wariant jest możliwy do kupienia, gdy `ProductOffer::purchasability(1)` = `Purchasable` (aktualna cena i
@@ -742,7 +745,7 @@ Każda linia z etykietą ma „Usuń”; zmniejszenie ilości jest zawsze możli
   ceny, brak wariantów możliwych do kupienia (`fromGross = null`, `out_of_stock`), najlepszy poziom, `fromPromotion`
   wariantu ceny „od” (także remis cen i tańszy wariant w promocji, którego nie da się kupić).
 - `GetProductOffersHandler`: oferta na każde żądane id w kolejności żądania, produkt nieznany, jedno wywołanie
-  każdego portu, 0, 49 i niepoprawne id, wariant w promocji (`regularGross`, `promotion`, `fromPromotion`) i flaga
+  każdego portu, 0, 1001 i niepoprawne id, podział wywołań portów według ich limitów, wariant w promocji (`regularGross`, `promotion`, `fromPromotion`) i flaga
   `withLowestPriorPrice` przekazana do `CartPrices`; `QueryBusProductOfferFacts` pyta bez flagi.
 
 ### Integracyjne (PostgreSQL)

@@ -266,8 +266,8 @@ to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytan
     produktów (poddrzewo może mieć miliony produktów).
 - `RefreshPromotionProducts`: promocja nieznana albo `ended`: bez skutku; inaczej jak granica. Usunięcie zaplanowanej
   promocji nic nie publikuje.
-- Konsumenci (transport `events`): `ReindexProductOnPromotionChange` i `InvalidateStorefrontOnPromotionChange` dla
-  `PromotionPricesChanged` (źródło `seed`: potwierdzenie bez skutku) oraz `RefreshCategoryOnPromotionChange` dla
+- Konsumenci (transport `events`): `ReindexProductOnPromotionChange` dla `PromotionPricesChanged` (wsadowo: reindeks
+  i unieważnienie cache sklepu produktów wsadu; źródło `seed`: potwierdzenie bez skutku) oraz `RefreshCategoryOnPromotionChange` dla
   `CategoryPromotionPricesChanged`: wysyła komendę `RefreshCategoryPrices(categoryId)`.
 - **Przebudowa cen poddrzewa kategorii (R9).** `RefreshCategoryPrices` (Catalog) w jednej transakcji zakłada przebieg
   `catalog_category_reindex` z `price_refresh = true` i wysyła jego pierwszy krok na transport `jobs`. Krok czyta z indeksu

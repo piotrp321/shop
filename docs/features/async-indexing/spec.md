@@ -604,9 +604,9 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
     `workers.indexing.rebuildReplicas` 24 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
-  - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
-    („Wsadowe odświeżanie produktów”). Promocję wariantów i produkt obsługuje się nadal po jednej wiadomości (para handlerów
-    reindeks + unieważnienie); promocja kategorii idzie paczkami `product-refresh`: każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
+  - Zmianę ceny, poziomu stanu, promocji wariantów i oceny obsługują wsadowo `RefreshProductOnPriceChange`,
+    `RefreshProductOnStockLevelChange`, `ReindexProductOnPromotionChange` i `RefreshProductOnRatingChange` („Wsadowe
+    odświeżanie produktów”). Produkt (`IndexProduct`) obsługuje się nadal po jednej wiadomości; promocja kategorii idzie paczkami `product-refresh`: każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE.
   - Unieważnienie idzie po zapisie do indeksu, ale bez czekania na jego odświeżenie (1 s): drugi PURGE po 30 s
     i okno listingów (30 s) usuwają stronę wyrenderowaną w tym oknie ze starą ceną. Dotyczy to także wsadu cen
     i stanów.
@@ -766,10 +766,12 @@ D8, D9, D10, D13 i D15.
 
 ### Wsadowe odświeżanie produktów
 
-- **Handlery.** `RefreshProductOnPriceChange` (Pricing, `VariantPriceChanged`) i `RefreshProductOnStockLevelChange`
-  (Inventory, `StockLevelChanged`) to handlery wsadowe Messengera (`BatchHandlerInterface`, trait
-  `BoundedWaitBatch`) na transporcie `events`, w `worker`. Nie ma nowej wiadomości, transportu ani workera, a outbox
-  zostaje bez zmian. Granice modułów jak dziś: Pricing i Inventory wołają API Catalog.
+- **Handlery.** `RefreshProductOnPriceChange` (Pricing, `VariantPriceChanged`), `RefreshProductOnStockLevelChange`
+  (Inventory, `StockLevelChanged`), `ReindexProductOnPromotionChange` (Pricing, `PromotionPricesChanged`) i
+  `RefreshProductOnRatingChange` (Review, `ProductRatingChanged`) to handlery wsadowe Messengera
+  (`BatchHandlerInterface`, trait `BoundedWaitBatch`) na transporcie `events`, w `worker`. Nie ma nowej wiadomości,
+  transportu ani workera, a outbox zostaje bez zmian. Granice modułów jak dziś: Pricing, Inventory i Review wołają API
+  Catalog.
 - **Opróżnianie wsadu** następuje, gdy spełni się którykolwiek warunek:
   - wsad ma 100 zdarzeń;
   - przy nowej wiadomości najstarsza wiadomość wsadu czeka co najmniej 1 s (od pierwszej wiadomości wsadu);
@@ -778,9 +780,10 @@ D8, D9, D10, D13 i D15.
   Najstarsze zdarzenie czeka więc najwyżej ok. 1 s od pierwszej wiadomości wsadu plus do ok. 1 s bezczynności workera
   przed opróżnieniem bezczynnym. Wymuszone opróżnienie po 30 s nie decyduje o opóźnieniu.
 - **Kroki wsadu:**
-  1. Zdarzenia `seed` (ceny i stany) oraz `tax_reconciliation` (ceny) są potwierdzane bez pracy.
-  2. Jedno zapytanie `GetVariants` (`query.bus`, jeden SQL, najwyżej 1000 identyfikatorów) zastępuje `GetVariant` na
-     zdarzenie. Wariant nieznany Catalog nie ma produktu do reindeksu ani stron do odświeżenia.
+  1. Zdarzenia `seed` (ceny, stany i promocje) oraz `tax_reconciliation` (ceny) są potwierdzane bez pracy.
+  2. Ceny i stany: jedno zapytanie `GetVariants` (`query.bus`, jeden SQL, najwyżej 1000 identyfikatorów) zastępuje
+     `GetVariant` na zdarzenie. Wariant nieznany Catalog nie ma produktu do reindeksu ani stron do odświeżenia.
+     Promocje i oceny niosą `productId`; zdarzenie z identyfikatorem innym niż UUID trafia samo do `failed`.
   3. Produkty bez powtórzeń zapisuje `ProductIndexing::reindexEach`: `reindexMany` (jedna wersja z zegara sprzed
      odczytu, jeden odczyt migawek i jedno wywołanie ofert, zapis `indexMany`, „Zapis wsadu”). Przy `SearchIndexError`
      całego wsadu `reindexEach` zapisuje produkty po jednym (`reindex`) i zwraca błędy trwałe produktów, które zawodzą
