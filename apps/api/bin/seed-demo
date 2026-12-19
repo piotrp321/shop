@@ -10,9 +10,14 @@
 #                models itself at its end, and keeps the files of the photos in the bucket: the catalog seed does not
 #                wait for the index and keeps the originals, and the script ends after the seeds. The search index is
 #                still reset (the alias points to an empty index until the generator rebuilds it).
+# Without --generator the script holds the lock of the demo traffic runs from its first change to its end (W10 of
+# docs/features/demo-traffic/spec.md); with it, bin/generate-demo holds it and the script checks that holder between its
+# seeds (DEMO_TRAFFIC_HOLD_PID).
 set -eu
 
 console="$(dirname "$0")/console"
+# shellcheck source=demo-traffic-hold.sh
+. "$(dirname "$0")/demo-traffic-hold.sh"
 
 generator=""
 force_reset=""
@@ -33,7 +38,15 @@ done
 # (before the stocks: the reservations they hold go with the stocks), of the invoices and of the reviews only remove them
 # (the demo orders, their documents and reviews come from bin/generate-demo); then the stocks and the roles and access of
 # the staff (backoffice; the generated staff members get theirs from bin/generate-demo). Each seed fails when a product has no price or stock pattern.
+if [ -z "$generator" ]; then
+  hold_file="$(mktemp)"
+  trap 'release_demo_traffic; rm -f "$hold_file"' EXIT
+  trap 'exit 130' INT TERM
+  hold_demo_traffic "$hold_file" || exit 1
+fi
+
 for seed in catalog content pricing delivery payment-simulator payment ordering invoicing review inventory backoffice; do
+  check_demo_traffic_hold
   extra=""
   if [ "$seed" = "catalog" ]; then
     extra="$generator"
@@ -41,6 +54,7 @@ for seed in catalog content pricing delivery payment-simulator payment ordering 
   # shellcheck disable=SC2086 # force_reset and extra are empty or one flag
   "$console" "$seed:seed-demo" $force_reset $extra
 done
+check_demo_traffic_hold
 
 if [ -n "$generator" ]; then
   exit 0
@@ -49,9 +63,12 @@ fi
 # The price and stock events of the seeds are acked without reindexing, so the search index is complete (prices and
 # availability) only after this step.
 "$console" catalog:reindex
+check_demo_traffic_hold
 
 # The sitemap files of the new catalog (the files of the old one name products that the reset deleted).
 "$console" catalog:sitemap:generate
+check_demo_traffic_hold
 
 # Then the catalog in both caches of the store.
 "$console" storefront:cache:purge-all
+check_demo_traffic_hold

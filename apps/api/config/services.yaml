@@ -7,6 +7,9 @@ parameters:
     app.avatar_upload.max_bytes: 10485760 # 10 MB
     # Seconds between the attempts of storefront:cache:purge-all (5 attempts).
     app.storefront_cache.retry_delay: 5.0
+    # Drop the recipients of the domains reserved for examples (ReservedDomainRecipients; docs/features/demo-traffic/spec.md,
+    # D4): on where the mail leaves the cluster (the chart sets it with orderMail brevo); Mailpit keeps them for the tests.
+    env(MAIL_DROP_RESERVED_DOMAINS): '0'
     # The delay of the second purge of tags in Varnish and the window of the grouped purges of the category listings
     # (docs/features/frontend-cache/spec.md, F8, F9).
     env(STOREFRONT_SECOND_PURGE_DELAY_MS): '30000'

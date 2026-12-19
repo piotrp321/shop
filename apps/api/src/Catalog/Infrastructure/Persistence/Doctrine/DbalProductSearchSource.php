@@ -14,9 +14,11 @@ use Doctrine\DBAL\ParameterType;
 
 final readonly class DbalProductSearchSource implements ProductSearchSource
 {
-    // One statement per page. The CTE applies LIMIT to catalog_product alone; categories, variants and category
-    // names are joined only to those rows, so LIMIT never counts joined rows. The main category is never in
-    // catalog_product_category.
+    // One statement per page. The CTE applies LIMIT to catalog_product alone; categories and variants are joined only
+    // to those rows, so LIMIT never counts joined rows. The main category is never in catalog_product_category. The
+    // names of the categories on the paths come from one more statement per page (CATEGORY_NAMES_SQL), not from a
+    // lateral join per product: the planner cannot use the key for "the main category OR an additional one", so such
+    // a join scanned the whole category table for every product.
     // {cursor} is replaced with one of the three constant fragments below, never with input. The cursor is a plain
     // "id > CAST(:after AS uuid)" so it stays an index condition under a generic (prepared, pooled) plan too; an
     // "IS NULL OR" form would not, and paging a large catalog would scan from the start on every page.
@@ -30,7 +32,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         )
         SELECT p.id, p.name, p.public_id, p.short_description, p.primary_category_id, p.images->0 AS main_image,
                main.path AS main_path, COALESCE(extra.ids, '[]') AS additional_ids, COALESCE(extra.paths, '[]') AS additional_paths,
-               p.variant_axes, COALESCE(variants.list, '[]') AS variants, COALESCE(names.list, '[]') AS category_names, p.status,
+               p.variant_axes, COALESCE(variants.list, '[]') AS variants, p.status,
                -- Microseconds since the epoch, exact (extract returns a numeric): the sort key of the admin list.
                CAST(extract(epoch FROM p.updated_at) * 1000000 AS bigint) AS updated_at_micros, p.version AS product_version,
                CAST(extract(epoch FROM p.first_published_at) * 1000000 AS bigint) AS first_published_at_micros,
@@ -49,20 +51,13 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             FROM catalog_product_variant v
             WHERE v.product_id = p.id
         ) variants ON true
-        -- The names of the categories on the paths of the product's categories (each once), by primary key.
-        LEFT JOIN LATERAL (
-            SELECT json_agg(a.name ORDER BY a.path) AS list
-            FROM catalog_category a
-            WHERE a.id IN (
-                SELECT CAST(ancestor AS uuid)
-                FROM catalog_category c
-                CROSS JOIN LATERAL unnest(string_to_array(trim(BOTH '/' FROM c.path), '/')) AS ancestor
-                WHERE c.id = p.primary_category_id
-                   OR c.id IN (SELECT pc.category_id FROM catalog_product_category pc WHERE pc.product_id = p.id)
-            )
-        ) names ON true
         ORDER BY p.id
         SQL;
+
+    // The names of the categories on the paths of the products of a page, by primary key, in the order of their paths
+    // (the collation of the column, as the documents always had them). The ids are validated UUIDs in a text array
+    // parameter, never concatenated into the statement.
+    private const string CATEGORY_NAMES_SQL = 'SELECT id, name FROM catalog_category WHERE id = ANY(CAST(:ids AS uuid[])) ORDER BY path';
 
     // The global list of filterable parameters is small (a list managed by hand) and read once per call, not per row.
     private const string FILTERABLE_SQL = 'SELECT name_key, name FROM catalog_filterable_parameter';
@@ -99,7 +94,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             ['id' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
         )->fetchAssociative();
 
-        return false === $row ? null : $this->toSnapshot($row, $this->filterableNames());
+        return false === $row ? null : $this->toSnapshots([$row])[0];
     }
 
     public function findMany(array $ids): array
@@ -115,9 +110,8 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             ['ids' => '{'.implode(',', $unique).'}', 'limit' => \count($unique)],
             ['ids' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
         )->fetchAllAssociative();
-        $filterable = [] === $rows ? [] : $this->filterableNames();
 
-        return array_map(fn (array $row): ProductSearchSnapshot => $this->toSnapshot($row, $filterable), $rows);
+        return $this->toSnapshots($rows);
     }
 
     public function idsAfter(?string $afterId, int $limit): array
@@ -164,13 +158,84 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
                 ['after' => ParameterType::STRING, 'limit' => ParameterType::INTEGER],
             )->fetchAllAssociative();
 
-        $filterable = [] === $rows ? [] : $this->filterableNames();
-        $snapshots = [];
+        return $this->toSnapshots($rows);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows rows of PAGE_SQL
+     *
+     * @return list<ProductSearchSnapshot> in the order of the rows; two more statements for any rows, none for none
+     */
+    private function toSnapshots(array $rows): array
+    {
+        if ([] === $rows) {
+            return [];
+        }
+        $paths = [];
         foreach ($rows as $row) {
-            $snapshots[] = $this->toSnapshot($row, $filterable);
+            \assert(\is_string($row['main_path']) && \is_string($row['additional_paths']));
+            /** @var list<string> $additionalPaths */
+            $additionalPaths = json_decode($row['additional_paths'], true, flags: \JSON_THROW_ON_ERROR);
+            $paths[] = [self::parsePath($row['main_path']), ...array_map(self::parsePath(...), $additionalPaths)];
+        }
+        $names = $this->categoryNames($paths);
+        $filterable = $this->filterableNames();
+        $snapshots = [];
+        foreach ($rows as $i => $row) {
+            $snapshots[] = $this->toSnapshot($row, $paths[$i], self::namesOnPaths($paths[$i], $names), $filterable);
         }
 
         return $snapshots;
+    }
+
+    /**
+     * @param list<list<list<string>>> $paths the paths of every product, each from the root to the category inclusive
+     *
+     * @return array<string, array{int, string}> the position in the order of the paths and the name of every category on
+     *                                           the paths, by its id; a category the table does not have is left out
+     */
+    private function categoryNames(array $paths): array
+    {
+        $ids = [];
+        foreach ($paths as $ofProduct) {
+            foreach ($ofProduct as $path) {
+                foreach ($path as $id) {
+                    if ('' !== $id) {
+                        $ids[strtolower($id)] = true;
+                    }
+                }
+            }
+        }
+
+        $names = [];
+        foreach ($this->connection->fetchAllNumeric(self::CATEGORY_NAMES_SQL, ['ids' => '{'.implode(',', array_keys($ids)).'}']) as $position => [$id, $name]) {
+            \assert(\is_string($id) && \is_string($name));
+            $names[$id] = [$position, $name];
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param list<list<string>>                $paths the paths of one product
+     * @param array<string, array{int, string}> $names {@see categoryNames()}
+     *
+     * @return list<string> the names of the categories on the paths, each once, in the order of their paths
+     */
+    private static function namesOnPaths(array $paths, array $names): array
+    {
+        $onPaths = [];
+        foreach ($paths as $path) {
+            foreach ($path as $id) {
+                $name = $names[strtolower($id)] ?? null;
+                if (null !== $name) {
+                    $onPaths[$name[0]] = $name[1];
+                }
+            }
+        }
+        ksort($onPaths);
+
+        return array_values($onPaths);
     }
 
     /**
@@ -189,14 +254,16 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
 
     /**
      * @param array<string, mixed>  $row
-     * @param array<string, string> $filterable the name of every filterable parameter by its comparison key
+     * @param list<list<string>>    $paths         the paths of the product, the main category first
+     * @param list<string>          $categoryNames the names of the categories on the paths
+     * @param array<string, string> $filterable    the name of every filterable parameter by its comparison key
      */
-    private function toSnapshot(array $row, array $filterable): ProductSearchSnapshot
+    private function toSnapshot(array $row, array $paths, array $categoryNames, array $filterable): ProductSearchSnapshot
     {
         \assert(\is_string($row['id']) && \is_string($row['name']) && \is_int($row['public_id']) && \is_string($row['short_description']));
         \assert(\is_string($row['primary_category_id']) && \is_string($row['main_path']));
-        \assert(\is_string($row['additional_ids']) && \is_string($row['additional_paths']));
-        \assert(\is_string($row['variant_axes']) && \is_string($row['variants']) && \is_string($row['category_names']));
+        \assert(\is_string($row['additional_ids']));
+        \assert(\is_string($row['variant_axes']) && \is_string($row['variants']));
         \assert(\is_string($row['status']) && \is_int($row['updated_at_micros']) && \is_int($row['product_version']));
         \assert(null === $row['first_published_at_micros'] || \is_int($row['first_published_at_micros']));
         \assert(\is_string($row['brand']) && \is_string($row['parameters']));
@@ -204,16 +271,12 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
 
         /** @var list<string> $additionalIds */
         $additionalIds = json_decode($row['additional_ids'], true, flags: \JSON_THROW_ON_ERROR);
-        /** @var list<string> $additionalPaths */
-        $additionalPaths = json_decode($row['additional_paths'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<string> $variantAxes */
         $variantAxes = json_decode($row['variant_axes'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<array{id: string, values: list<string>}> $variants */
         $variants = json_decode($row['variants'], true, flags: \JSON_THROW_ON_ERROR);
         /** @var list<string> $skus */
         $skus = json_decode($row['skus'], true, flags: \JSON_THROW_ON_ERROR);
-        /** @var list<string> $categoryNames */
-        $categoryNames = json_decode($row['category_names'], true, flags: \JSON_THROW_ON_ERROR);
         $filterableParameters = [];
         foreach (ProductJsonColumns::parameters($row['parameters']) as $parameter) {
             // The comparison of the names of parameters of a product (ProductParameters), so a product that writes the
@@ -236,7 +299,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             $row['short_description'],
             $row['primary_category_id'],
             $additionalIds,
-            [self::parsePath($row['main_path']), ...array_map(self::parsePath(...), $additionalPaths)],
+            $paths,
             null === $mainImage ? null : ['key' => $mainImage['key'], 'alt' => $mainImage['alt']],
             $categoryNames,
             $variantAxes,

@@ -71,7 +71,7 @@ spec:
         # only by hand and their make targets report the result.
         - alert: CronJobFailed
           expr: |-
-            {{- range $i, $cronjob := list "sitemap-generate" "cart-purge-expired" "transfers-purge" }}
+            {{- range $i, $cronjob := list "sitemap-generate" "cart-purge-expired" "transfers-purge" "demo-traffic" }}
             {{- if $i }}
             or
             {{- end }}

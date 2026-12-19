@@ -14,7 +14,7 @@ final class InvalidProductOffersQuery extends \DomainException implements Invali
 {
     public static function productCountOutOfRange(): self
     {
-        return new self(\sprintf('Between 1 and %d products must be given.', GetProductOffers::MAX_PRODUCTS));
+        return new self(\sprintf('Between 1 and %d products must be given.', GetProductOffers::MAX_BATCH_PRODUCTS));
     }
 
     public static function notAProductId(): self

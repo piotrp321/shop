@@ -88,6 +88,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
       key: BREVO_SMTP_PASSWORD
 - name: MAILER_DSN
   value: {{ printf "smtp://$(BREVO_SMTP_LOGIN):$(BREVO_SMTP_PASSWORD)@%s:%v?timeout=10" .Values.brevo.host .Values.brevo.port | quote }}
+# No mail to the domains reserved for examples, which the demo data uses (docs/features/demo-traffic/spec.md, D4).
+- name: MAIL_DROP_RESERVED_DOMAINS
+  value: "1"
 {{- else }}
 - name: MAILER_DSN
   value: smtp://mailpit:1025?timeout=10

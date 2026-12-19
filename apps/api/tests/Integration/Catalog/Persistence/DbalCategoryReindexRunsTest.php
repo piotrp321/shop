@@ -74,6 +74,42 @@ final class DbalCategoryReindexRunsTest extends TestCase
         self::assertSame('2026-11-15 12:00:00+00', $this->connection->fetchOne('SELECT finished_at FROM catalog_category_reindex WHERE id = ?', [$runId]));
     }
 
+    public function testABatchIsCountedOnceAndTheTotalIsReadBackUnderTheLock(): void
+    {
+        $runs = new DbalCategoryReindexRuns($this->connection);
+        $runId = $runs->start(CategoryId::fromString(self::CATEGORY));
+
+        self::assertTrue($runs->settleBatch($runId, 4));
+        self::assertTrue($runs->settleBatch($runId, 0));
+        self::assertFalse($runs->settleBatch($runId, 4), 'a repeated delivery counts nothing');
+        $runs->closeBatches($runId, 5);
+
+        $run = $runs->lock($runId);
+        self::assertNotNull($run);
+        self::assertSame([5, 2], [$run->totalBatches, $run->doneBatches]);
+    }
+
+    public function testTheLedgerOfTheBatchesGoesWithTheRun(): void
+    {
+        $runs = new DbalCategoryReindexRuns($this->connection);
+        $runId = $runs->start(CategoryId::fromString(self::CATEGORY));
+        $runs->settleBatch($runId, 0);
+
+        $this->connection->executeStatement('DELETE FROM catalog_category_reindex WHERE id = ?', [$runId]);
+
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_category_reindex_batch WHERE run_id = ?', [$runId]));
+    }
+
+    public function testTheRunIsReadWithoutALockOutsideATransaction(): void
+    {
+        $runId = $this->committedRun();
+        $runs = new DbalCategoryReindexRuns($this->connection);
+        $runs->settleBatch($runId, 0);
+
+        self::assertEquals(new CategoryReindexRun($runId, strtolower(self::CATEGORY), null, 0, false, null, false, null, 1), $runs->find($runId));
+        self::assertNull($runs->find('00000000-0000-4000-8000-000000000999'));
+    }
+
     public function testAnUnknownRunIsNull(): void
     {
         self::assertNull(new DbalCategoryReindexRuns($this->connection)->lock('00000000-0000-4000-8000-000000000999'));

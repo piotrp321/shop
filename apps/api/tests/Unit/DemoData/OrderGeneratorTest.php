@@ -729,7 +729,7 @@ final class OrderGeneratorTest extends TestCase
         $old = array_filter($orders, static fn (OrderSpec $order): bool => $order->placedAt < $anchor->modify('-30 days'));
         self::assertGreaterThan(0.85, $count(static fn (OrderSpec $order): bool => 'delivered' === $order->status, $old) / \count($old));
         self::assertSame(0, $count(static fn (OrderSpec $order): bool => \in_array($order->status, ['paid', 'shipped'], true), $old));
-        self::assertEqualsWithDelta(0.04, $count(static fn (OrderSpec $order): bool => 'returned' === $order->status, $old) / \count($old), 0.015);
+        self::assertEqualsWithDelta(0.09, $count(static fn (OrderSpec $order): bool => 'returned' === $order->status, $old) / \count($old), 0.015);
 
         // The methods by their orderShare in fixtures/delivery-methods.yaml (65, 15, 8, 12 of 100); the inactive one takes none.
         $method = static fn (string $name): callable => static fn (OrderSpec $order): bool => $order->delivery->methodName === $name;

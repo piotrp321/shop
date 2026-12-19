@@ -46,9 +46,9 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
   `seed` i `tax_reconciliation` (brutto, historia i oferta się nie zmieniają, a cache i indeks nie zawierają stawki ani
   netto) potwierdza bez unieważnienia i bez reindeksacji.
 - Granice okresów promocji publikują `PromotionPricesChanged {productId, source, occurredAt}`, jedno na produkt
-  promocji (niżej, „Granice promocji”). Konsumenci w `Pricing_Infrastructure` (transport `events`):
-  `ReindexProductOnPromotionChange` (reindeksacja produktu) i `InvalidateStorefrontOnPromotionChange` (unieważnienie
-  cache sklepu produktu); źródło `seed` potwierdzają bez skutku.
+  promocji (niżej, „Granice promocji”). Konsument w `Pricing_Infrastructure` (transport `events`):
+  `ReindexProductOnPromotionChange`, handler wsadowy (do 100 zdarzeń), reindeksuje produkty wsadu i unieważnia ich
+  cache sklepu; źródło `seed` potwierdza bez skutku.
 - Konsument `RepriceOnTaxClassChange` (`Pricing_Infrastructure`, transport `events`) przelicza ceny po zmianie klasy
   podatkowej produktu, a `ReconcileClassOnPriceChange` (ten sam transport, `VariantPriceChanged`) sprawdza klasę ceny po
   jej zatwierdzeniu (niżej, „Przeliczenie przy zmianie klasy”). Poza tym integracje w modularnym monolicie są synchroniczne.

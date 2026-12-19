@@ -80,8 +80,9 @@ class OrderRecord
     public string $email;
 
     /**
-     * An order of the demo data generator (docs/features/demo-data/spec.md, "Flaga `demo`"): true only from its COPY
-     * (OrdersLoader); every order written through the ORM is real. No HTTP API sets, changes or shows it.
+     * An order of the demo data (docs/features/demo-data/spec.md, "Flaga `demo`"): true only from the COPY of the generator
+     * (OrdersLoader) or the UPDATE of the demo traffic (DemoOrderFlag); the ORM writes false and never changes it later.
+     * No HTTP API sets, changes or shows it.
      */
     #[ORM\Column(options: ['default' => false])]
     public bool $demo = false;
