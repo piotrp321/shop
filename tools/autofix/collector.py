@@ -199,10 +199,13 @@ class Sentry:
         self.request = request
 
     def _get(self, path, query=None):
+        """The answer (all pages of a list), or None for 404: an issue deleted in Sentry is gone, not a failure."""
         url = '%s%s' % (SENTRY_API, path) + ('?' + urllib.parse.urlencode(query, doseq=True) if query else '')
         items = []
         while url:
             status, headers, data = self.request('GET', url, self.headers)
+            if status == 404 and not items:
+                return None
             if status != 200:
                 raise CollectorError('Sentry GET %s: HTTP %s' % (path, status))
             if not isinstance(data, list):
@@ -216,7 +219,7 @@ class Sentry:
         issues = self._get('/organizations/%s/issues/' % SENTRY_ORG,
                            {'project': '-1', 'environment': SENTRY_ENVIRONMENT, 'query': 'is:unresolved',
                             'statsPeriod': '7d', 'limit': '100'})
-        return [i for i in issues if (i.get('project') or {}).get('slug') in rec.SENTRY_PROJECTS]
+        return [i for i in issues or [] if (i.get('project') or {}).get('slug') in rec.SENTRY_PROJECTS]
 
     def issue(self, issue_id):
         return self._get('/organizations/%s/issues/%s/' % (SENTRY_ORG, issue_id))
@@ -225,16 +228,14 @@ class Sentry:
         return self._get('/organizations/%s/issues/%s/events/latest/' % (SENTRY_ORG, issue_id),
                          {'environment': SENTRY_ENVIRONMENT})
 
-    def releases_since(self, issue_id, start, end):
-        """{release: number of events} of the events of the issue between start and end (each has its own release)."""
-        events = self._get('/organizations/%s/issues/%s/events/' % (SENTRY_ORG, issue_id),
-                           {'start': iso(start), 'end': iso(end), 'environment': SENTRY_ENVIRONMENT})
-        releases = {}
-        for event in events:
-            for tag in event.get('tags') or []:
-                if isinstance(tag, dict) and tag.get('key') == 'release' and isinstance(tag.get('value'), str):
-                    releases[tag['value']] = releases.get(tag['value'], 0) + 1
-        return releases
+    def releases(self, issue_id):
+        """{release: number of events} of the issue (the values of its tag release, one per distinct release, so a
+        storm of events costs no more requests). A release that contains a fix was built after its merge, so every
+        event on it came after the merge: no time window is needed."""
+        values = self._get('/organizations/%s/issues/%s/tags/release/values/' % (SENTRY_ORG, issue_id),
+                           {'environment': SENTRY_ENVIRONMENT}) or []
+        return {v['value']: v.get('count') if isinstance(v.get('count'), int) else 0
+                for v in values if isinstance(v, dict) and isinstance(v.get('value'), str)}
 
     def resolve(self, issue_id, project, release):
         """Resolved in release; the release is created first (Sentry refuses a release it does not know)."""
@@ -272,8 +273,11 @@ class Grafana:
     def rule_names(self):
         """The alert names of the rule groups of the repository (infra/k8s alert rules)."""
         data = self._get('/api/prometheus/grafana/api/v1/rules') or {}
-        groups = (data.get('data') or {}).get('groups') or []
-        return {r.get('name') for g in groups if g.get('name') in RULE_GROUPS for r in g.get('rules') or []}
+        groups = [g for g in (data.get('data') or {}).get('groups') or [] if g.get('name') in RULE_GROUPS]
+        missing = set(RULE_GROUPS) - {g.get('name') for g in groups}
+        if missing:    # lost access or a renamed group: every alert would look resolved
+            raise CollectorError('Grafana: no rule group %s' % ', '.join(sorted(missing)))
+        return {r.get('name') for g in groups for r in g.get('rules') or []}
 
     def active_alerts(self, rule_names):
         alerts = self._get('/api/alertmanager/grafana/api/v2/alerts?active=true&silenced=false&inhibited=false') or []
@@ -399,6 +403,8 @@ class Collector:
                     and issue.record.get('count') == _count(item):
                 continue    # nothing new since the last run: the latest event is not read again
             event = self.sentry.latest_event(issue_id)
+            if event is None:
+                continue
             record = rec.sentry_record(item, event, self.root)
             if record is None:
                 continue
@@ -437,8 +443,8 @@ class Collector:
         """An error that left the unresolved list: resolved by hand closes an issue without a session."""
         if not issue.open or issue.state['attempt']:
             return
-        data = self.sentry.issue(issue.record['id']) or {}
-        if data.get('status') in ('resolved', 'ignored'):
+        data = self.sentry.issue(issue.record['id'])
+        if data is None or data.get('status') in ('resolved', 'ignored'):
             self.save(issue, state='closed', state_reason='completed')
             self.say('#%d zamknięte: błąd rozwiązany w Sentry ręcznie' % issue.number)
 
@@ -600,8 +606,7 @@ class Collector:
             deployed = self.deployed()
             if not pull or not deployed or not self.github.contains(pull['merge_commit_sha'], deployed):
                 continue
-            merged = parse_time(rec.time(pull['merged_at']))
-            releases = self.sentry.releases_since(issue.record['id'], merged, self.clock())
+            releases = self.sentry.releases(issue.record['id'])
             fixed = sorted(r for r in releases if self.github.contains(pull['merge_commit_sha'], r))
             if fixed:
                 self.regression(issue, fixed, sum(releases[r] for r in fixed))
@@ -623,6 +628,7 @@ class Collector:
                             % (issue.state['pr'], ', '.join('`%s`' % r for r in releases), count))
         issue.state['regression'] = {'attempt': issue.state['attempt'], 'release': releases[-1]}
         self.save(issue, labels=sorted(issue.labels | {NEEDS_INFO}), state='open')
+        self._attempt_state[issue.number] = 'failed'
         self.say('#%d: powrót błędu w wydaniu z poprawką' % issue.number)
 
     def run(self, retry=None):

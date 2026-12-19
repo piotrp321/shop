@@ -218,6 +218,7 @@ def title(record):
 
 def render_body(record, state):
     machine = json.dumps({'record': record, 'state': state}, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
+    machine = machine.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')    # never closes the comment
     lines = ['<!-- autofix %s -->' % machine, '',
              'Zgłoszenie założone przez kolektor autofix (`docs/features/observability-autofix/spec.md`). '
              'Treść należy do kolektora: zmiany ręczne nadpisze następny przebieg.', '',

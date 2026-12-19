@@ -129,8 +129,9 @@ PR do `develop` (squash albo merge commit) wewnątrz merge commita promocji.
    tego PR i wdrożone wydanie (ostatnie wdrożenie środowiska `production` ze statusem `success` w API wdrożeń
    GitHuba) i porównuje je (`compare/<commit>...<wydanie>`: `ahead` albo `identical` oznacza, że wydanie zawiera
    poprawkę). Dopóki nie zawiera, kolektor nic nie robi.
-3. **Czy błąd nie wrócił:** przed zamknięciem kolektor pobiera zdarzenia błędu od chwili merge'a PR, każde z jego
-   wydaniem, i każde odrębne wydanie porównuje jak w kroku 2. Rozstrzyga obecność zdarzenia na wydaniu z poprawką, nie
+3. **Czy błąd nie wrócił:** przed zamknięciem kolektor pobiera wydania zdarzeń błędu (wartości tagu `release`
+   z liczbą zdarzeń, jedno żądanie niezależnie od liczby zdarzeń) i każde porównuje jak w kroku 2. Wydanie z poprawką
+   powstało po merge'u PR, więc każde zdarzenie na nim jest późniejsze i okno czasowe nie jest potrzebne. Rozstrzyga obecność zdarzenia na wydaniu z poprawką, nie
    ostatnie zdarzenie ani kolejność: późniejsze zdarzenie ze starszego wydania (pod sprzed wdrożenia, karta przeglądarki
    ze starym kodem) nie przesłania regresji. Takie zdarzenie oznacza, że poprawka nie zadziałała: błąd zostaje otwarty
    w Sentry, issue jest otwierane ponownie z komentarzem (wydanie, liczba zdarzeń) i etykietą `needs-info`.

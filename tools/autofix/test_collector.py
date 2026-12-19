@@ -46,6 +46,7 @@ class World:
         self.sentry, self.latest, self.events, self.resolutions, self.releases = {}, {}, {}, [], set()
         self.rules, self.alerts, self.loki = {'ShopApiDown', 'ShopOrdersStuck'}, [], {CID}
         self.fires = []
+        self.groups = 2
 
     def write(self):
         self.writes += 1
@@ -142,7 +143,7 @@ class World:
             if parsed.path.endswith('/rules'):
                 return 200, {}, {'data': {'groups': [
                     {'name': 'shop-cluster', 'rules': [{'name': 'ShopApiDown'}]},
-                    {'name': 'shop-orders', 'rules': [{'name': 'ShopOrdersStuck'}]},
+                    {'name': 'shop-orders', 'rules': [{'name': 'ShopOrdersStuck'}]}][:self.groups] + [
                     {'name': 'knowledge-graph', 'rules': [{'name': 'KubeCPUOvercommit'}]}]}}
             if parsed.path.endswith('/alerts'):
                 return 200, {}, copy.deepcopy(self.alerts)
@@ -164,6 +165,8 @@ class World:
             self.releases.add(body['version'])
             return status, {}, {}
         issue_id = rest[1]
+        if issue_id not in self.sentry:
+            return 404, {}, {'detail': 'The requested resource does not exist'}
         if len(rest) == 2 and method == 'PUT':
             if body['statusDetails']['inRelease'] not in self.releases:
                 return 400, {}, {'detail': 'release_not_found'}
@@ -175,10 +178,12 @@ class World:
             return 200, {}, copy.deepcopy(self.sentry[issue_id])
         if rest[2:] == ['events', 'latest']:
             return 200, {}, copy.deepcopy(self.latest[issue_id])
-        if rest[2:] == ['events']:
-            start, end = query['start'], query['end']
-            return 200, {}, [{'tags': [{'key': 'release', 'value': r}]} for t, r in self.events.get(issue_id, [])
-                             if start <= t <= end]
+        if rest[2:] == ['tags', 'release', 'values']:
+            assert query['environment'] == 'demo'
+            counts = {}
+            for _, release in self.events.get(issue_id, []):
+                counts[release] = counts.get(release, 0) + 1
+            return 200, {}, [{'value': r, 'count': c} for r, c in sorted(counts.items())]
         raise AssertionError('unexpected Sentry %s %s' % (method, path))
 
     # ------------------------------------------------------------ scenario helpers
@@ -372,6 +377,27 @@ class Issues(unittest.TestCase):
         world.run()
         self.assertEqual('closed', world.issues[1]['state'])
 
+    def test_an_error_deleted_in_sentry_closes_its_issue_and_does_not_stop_the_run(self):
+        world = World()
+        world.sentry_error('102', project='store')
+        world.run()
+        del world.sentry['102']
+        world.alerts = [{'fingerprint': '0123456789abcdef', 'startsAt': iso(T0), 'labels': {'alertname': 'ShopApiDown'}}]
+        world.run()
+        self.assertEqual('closed', world.issues[1]['state'])
+        self.assertEqual(2, len(world.issues))
+
+    def test_the_machine_line_survives_a_function_name_that_closes_a_comment(self):
+        world = World()
+        world.sentry_error(frames=[{'filename': '/src/Kernel.php', 'function': 'a--><h1>', 'lineNo': 1,
+                                    'inApp': True}])
+        world.run(mode='issues')
+        body = world.issues[1]['body']
+        machine = body.splitlines()[0]
+        self.assertTrue(machine.startswith('<!-- autofix {') and machine.endswith('} -->'))
+        self.assertEqual(1, machine.count('-->'))
+        self.assertEqual('a--><h1>', rec.parse_body(body, ROOT)[0]['frames'][0]['function'])
+
     def test_an_issue_closed_by_the_owner_stays_closed_and_is_not_created_again(self):
         world = World()
         world.sentry_error('102', project='store')
@@ -412,6 +438,15 @@ class Qualification(unittest.TestCase):
         self.assertEqual([], world.fires)
         world.run(mode='fix')
         self.assertEqual(['1 1'], world.fires)
+
+    def test_a_missing_rule_group_stops_the_run_before_any_alert_looks_resolved(self):
+        world = World()
+        world.alerts = [{'fingerprint': '0123456789abcdef', 'startsAt': iso(T0), 'labels': {'alertname': 'ShopApiDown'}}]
+        world.run()
+        world.groups = 1
+        with self.assertRaises(col.CollectorError):
+            world.run()
+        self.assertNotIn('resolved_at', rec.parse_body(world.issues[1]['body'], ROOT)[0])
 
     def test_the_automatic_grafana_alerts_are_skipped(self):
         world = World()
@@ -573,6 +608,14 @@ class Closing(unittest.TestCase):
         world.run()
         self.assertEqual(1, len(world.comments))
         world.run(retry=1)
+        self.assertEqual(['1 1', '1 2'], world.fires)
+
+    def test_a_retry_by_hand_in_the_run_that_finds_the_regression_starts_the_next_attempt(self):
+        world = self.merged()
+        world.event('101', FIX)
+        world.deployed = FIX
+        world.run(retry=1)
+        self.assertEqual(1, len(world.comments))
         self.assertEqual(['1 1', '1 2'], world.fires)
 
     def test_after_resolving_an_event_of_an_older_release_resolves_again_without_a_comment(self):
