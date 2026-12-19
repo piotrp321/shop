@@ -26,15 +26,20 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   przez Brevo.
 - **D5. Chwila odniesienia przy najbliższym generowaniu na serwerze to dzień generowania** (zmiana
   `demoData.anchor` w `infra/k8s/environments/prod/values.yaml` w PR przed generowaniem; generowanie wymaga osobnej
-  zgody z profilem). Do tego czasu symulator na serwerze nie ma ruchu do naśladowania (W1) i dokańcza tylko to, co ma
+  zgody z profilem; ta sama wartość daje chwilę odniesienia tempa w CronJobie, W1). Do tego czasu symulator na serwerze nie ma ruchu do naśladowania (W1) i dokańcza tylko to, co ma
   termin.
 
 ## Wymagania
 
-- **W1. Rytm.** `bin/console demo-traffic:run --window=300` co 5 minut (CronJob) składa tyle zamówień, ile wylosuje
-  rozkład Poissona ze średnią równą liczbie zamówień generatora (UUID v5) w tym samym 5-minutowym oknie tygodnia
-  w czterech ostatnich pełnych tygodniach wygenerowanej historii (średnia z czterech; tygodnie liczone wstecz od teraz,
-  od pierwszego, który kończy się przed ostatnim zamówieniem generatora). Rytm dnia i tygodnia oraz skala profilu
+- **W1. Rytm.** `bin/console demo-traffic:run --window=300 --anchor=<demoData.anchor>` co 5 minut (CronJob) składa
+  tyle zamówień, ile wylosuje rozkład Poissona ze średnią równą liczbie zamówień generatora w tym samym 5-minutowym
+  oknie tygodnia w czterech ostatnich pełnych tygodniach przed chwilą odniesienia, w której kończy się wygenerowana
+  historia (średnia z czterech; tygodnie liczone wstecz od teraz, od pierwszego, który kończy się przed chwilą
+  odniesienia). Zamówienie symulatora ma klucz idempotencji z prefiksem `demo-traffic:`, więc zamówienie generatora to
+  zamówienie demo bez tego prefiksu (identyfikatory obu to UUID v7). Chwilę odniesienia CronJob dostaje z chartu
+  (`demoData.anchor`, wymagane przy `demoTraffic.enabled`), bo odczyt ostatniego zamówienia generatora z bazy szedłby
+  przez wszystkie zamówienia symulatora od generowania; bez `--anchor` przebieg nie losuje zamówień, wykonuje tylko
+  kroki. Rytm dnia i tygodnia oraz skala profilu
   (`small`, `medium`, `server`) przechodzą z danych; ruch trwa na poziomie ostatnich tygodni generatora (bez wzrostu
   i sezonu kolejnych miesięcy). Zamówienia symulatora i prawdziwych odwiedzających się nie liczą: tempo z własnego
   wyniku traciłoby na stałe każde odrzucone zamówienie i pominięty przebieg i wygasało. Pominięty przebieg nie jest nadrabiany: jego okno ruchu przepada
@@ -61,9 +66,13 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
 - **W4. Obsługa.** Czy i kiedy krok nastąpi, wynika ze skrótu identyfikatora i celu kroku (bez stanu w bazie, każdy
   przebieg widzi tę samą decyzję); krok wykonuje pierwszy przebieg po terminie, komendą panelu albo sklepu, z wersją
   z odczytu, jako wygenerowany pracownik (UUID v5), który obsługiwał ostatnie zamówienia demo; prawdziwe konto, które
-  zmieniło zamówienie demo w panelu, nigdy:
+  zmieniło zamówienie demo w panelu, nigdy. Żaden krok nie dotyczy zamówienia demo z adresem spoza domen zastrzeżonych
+  (D4) albo zmienionego w panelu (wpis w `ordering_order_details_change`): jego dane mogą być prawdziwe, a e-maile
+  o krokach idą asynchronicznie na adres zamówienia z chwili wysyłki. Zmiana w panelu po kroku, a przed wysyłką jego
+  e-maila (sekundy kolejki) kieruje ten e-mail na nowy adres jak w prawdziwym sklepie; poczty prawdziwych klientów
+  blokada nie dotyczy:
   - wysyłka 2 godziny–3 dni po opłaceniu, z planem kompletacji panelu (`GetPickingPlan`) i numerem przesyłki; około 2%
-    opłaconych anuluje pracownik zamiast wysyłki; dostarczenie 1–4 dni po wysyłce;
+    opłaconych anuluje pracownik zamiast wysyłki, z notatką anulowania (domena jej wymaga); dostarczenie 1–4 dni po wysyłce;
   - około 10% dostarczonych zamówień dostaje zgłoszenie klienta 1–14 dni po dostarczeniu (tylko dostawy z ostatnich
     13 dni, bo odstąpienie trwa 14 dni): 85% odstąpień, 15% reklamacji, 30% na jedną sztukę pierwszej linii, reszta na
     całe zamówienie; powód z listy powodów rodzaju, opis z wcześniejszego zgłoszenia demo z tym powodem (reklamacja
@@ -100,10 +109,13 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
 - **W9. Poczta (D4).** `ReservedDomainRecipients` (słuchacz `MessageEvent` Mailera) usuwa z koperty adresy domen
   zastrzeżonych i ich poddomen, a wiadomość bez odbiorcy odrzuca. Działa tylko z `MAIL_DROP_RESERVED_DOMAINS=1`, które
   chart ustawia razem z Brevo (`orderMail: brevo`); Mailpit lokalnie i w testach E2E dostaje wszystko.
-- **W10. Generowanie.** Symulator nie zmienia danych w czasie generowania: `bin/generate-demo` przed pierwszą zmianą
-  danych uruchamia w tle `demo-traffic:hold`, która czeka na koniec trwającego przebiegu, bierze jego blokadę doradczą
-  i trzyma ją do końca skryptu (każdy przebieg w tym czasie kończy się bez działania); proces, który padnie, zwalnia ją
-  z połączeniem.
+- **W10. Generowanie i seed.** Symulator nie zmienia danych w czasie generowania ani seeda: `bin/generate-demo`
+  i `bin/seed-demo` (bez `--generator`, z nim blokadę trzyma `bin/generate-demo`) przed pierwszą zmianą danych
+  uruchamiają w tle `demo-traffic:hold` (wspólny `bin/demo-traffic-hold.sh`), która czeka na koniec trwającego
+  przebiegu, bierze jego blokadę doradczą i trzyma ją, póki odpowiada jej połączenie (każdy przebieg w tym czasie
+  kończy się bez działania). Skrypt sprawdza przed i po każdym kroku (`bin/generate-demo` także co 0,2 s w czasie
+  części i przy krokach w tle), że proces blokady działa; gdy się skończył, blokady już nie ma i skrypt kończy się
+  błędem. Blokadę zwalnia na końcu, po zatrzymaniu własnych procesów (części i kroków w tle).
 
 ## Odczyty i skala
 
@@ -111,8 +123,9 @@ Każdy odczyt terminów idzie indeksem statusu i czasu złożenia (`ordering_ord
 `ordering_return_request_status_submitted_idx`, `payment_payment_refund_pending_idx`,
 `review_product_review_status_submitted_idx`) i jest ograniczony do ostatnich 1–60 dni, więc nie rośnie z historią,
 tylko z dziennym ruchem. Wybór kupującego, wariantu i tekstów to losowa chwila i pierwszy wiersz po niej po indeksie
-czasu. Tempo (W1) to ostatnie zamówienie generatora (ten indeks czytany od końca, przez zamówienia złożone od
-generowania, więc koszt rośnie z ruchem od generowania) i cztery zliczenia 5-minutowych okien po nim.
+czasu. Tempo (W1) to cztery zliczenia 5-minutowych okien po `ordering_order_placed_at_id_idx` (filtr flagi i klucza na
+wierszach okna). Warunek „niezmienione” (W4) to adres zamówienia i `NOT EXISTS` po `ordering_order_details_change_order_id_idx`
+na wierszach już wybranych indeksem statusu.
 
 Pomiar (2026-12-18, lokalny PostgreSQL, 900 tys. dostarczonych zamówień demo z 60 dni, czyli 15 tys. dziennie, więcej
 niż profil `server`; odczyt całego okna bez limitu): zgłoszenia 0,4 s, opinie 1,9 s (para klient–produkt z dostaw

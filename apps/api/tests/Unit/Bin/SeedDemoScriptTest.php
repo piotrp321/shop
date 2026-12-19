@@ -33,12 +33,23 @@ final class SeedDemoScriptTest extends TestCase
         $this->dir = sys_get_temp_dir().'/seed-demo-test-'.bin2hex(random_bytes(6));
         mkdir($this->dir.'/bin', 0o700, true);
         copy(\dirname(__DIR__, 3).'/bin/seed-demo', $this->dir.'/bin/seed-demo');
+        copy(\dirname(__DIR__, 3).'/bin/demo-traffic-hold.sh', $this->dir.'/bin/demo-traffic-hold.sh');
         chmod($this->dir.'/bin/seed-demo', 0o700);
 
         // Logs the arguments of every call; fails the call named in FAKE_FAIL_ON (the command name is the first argument).
+        // The lock of the demo traffic is held like the real command does (`held`, then it waits to be stopped), its call
+        // logged apart; every other call records whether the holder runs, and the call named in FAKE_DROP_LOCK_ON ends it.
         file_put_contents($this->dir.'/bin/console', <<<'SH'
             #!/bin/sh
-            echo "$*" >> "$(dirname "$0")/calls.log"
+            dir="$(dirname "$0")"
+            if [ "$*" = demo-traffic:hold ]; then
+                echo "$$" > "$dir/hold.pid"
+                echo held
+                exec sleep 60
+            fi
+            [ -s "$dir/hold.pid" ] && kill -0 "$(cat "$dir/hold.pid")" 2>/dev/null || echo "$*" >> "$dir/unheld.log"
+            [ "${FAKE_DROP_LOCK_ON:-}" != "$1" ] || kill "$(cat "$dir/hold.pid")"
+            echo "$*" >> "$dir/calls.log"
             if [ "${FAKE_FAIL_ON:-}" = "$1" ]; then
                 echo "boom in $1" >&2
                 exit 3
@@ -49,6 +60,9 @@ final class SeedDemoScriptTest extends TestCase
 
     protected function tearDown(): void
     {
+        if (file_exists($this->dir.'/bin/hold.pid')) {
+            posix_kill((int) file_get_contents($this->dir.'/bin/hold.pid'), \SIGKILL);
+        }
         foreach (glob($this->dir.'/bin/*') ?: [] as $file) {
             unlink($file);
         }
@@ -64,6 +78,24 @@ final class SeedDemoScriptTest extends TestCase
         self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'], $this->calls());
     }
 
+    public function testEveryCallRunsUnderTheLockOfTheDemoTrafficReleasedAtTheEnd(): void
+    {
+        [$code] = $this->runScript(['APP_ENV' => 'dev']);
+
+        self::assertSame(0, $code);
+        self::assertFileDoesNotExist($this->dir.'/bin/unheld.log');
+        self::assertFalse(posix_kill((int) file_get_contents($this->dir.'/bin/hold.pid'), 0), 'The script stops the holder at its end.');
+    }
+
+    public function testALostLockStopsTheScriptBeforeTheNextSeed(): void
+    {
+        [$code, $stderr] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_DROP_LOCK_ON' => 'pricing:seed-demo']);
+
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('The lock of the demo traffic runs is lost', $stderr);
+        self::assertSame(\array_slice(self::SEEDS, 0, 3), $this->calls());
+    }
+
     public function testForTheGeneratorOnlyTheSeedsRunAndTheCatalogSeedGetsTheOption(): void
     {
         [$code] = $this->runScript(['APP_ENV' => 'prod'], ['--generator', '--force-reset']);
@@ -76,6 +108,7 @@ final class SeedDemoScriptTest extends TestCase
             ],
             $this->calls(),
         );
+        self::assertFileDoesNotExist($this->dir.'/bin/hold.pid', 'bin/generate-demo holds the lock itself.');
     }
 
     public function testAnUnknownArgumentIsRefusedBeforeAnythingRuns(): void

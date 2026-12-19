@@ -19,6 +19,17 @@ final readonly class Schedule
     }
 
     /**
+     * The demo order (its alias) still as the demo data made it: the address of the reserved example domains and never
+     * edited in the panel. Data someone typed into a demo order may be real, so no step acts on it, and none sends its
+     * mail there (the notifications go asynchronously to the address of the order at the time of the sending).
+     */
+    public static function untouched(string $order): string
+    {
+        return "lower(split_part({$order}.email, '@', 2)) IN ('example.com', 'example.net', 'example.org')
+            AND NOT EXISTS (SELECT 1 FROM ordering_order_details_change d WHERE d.order_id = {$order}.id)";
+    }
+
+    /**
      * A fraction in [0, 1) fixed by the id and the purpose.
      */
     public static function share(string $id, string $purpose): string
@@ -47,7 +58,7 @@ final readonly class Schedule
             'SELECT p.provider, p.provider_payment_id AS transaction_id
             FROM ordering_order o
             JOIN payment_payment p ON p.order_id = o.id AND p.status = \'pending\'
-            WHERE o.status = \'new\' AND o.demo AND o.placed_at > :since
+            WHERE o.status = \'new\' AND o.demo AND '.self::untouched('o').' AND o.placed_at > :since
               AND '.self::after('p.created_at', 'o.id', 'pay', 60, 1500).' <= :now
               AND '.self::share('o.id', 'abandon').' >= 0.04
             ORDER BY o.placed_at
@@ -69,7 +80,7 @@ final readonly class Schedule
         $rows = $this->rows(
             'SELECT o.id, o.version, '.self::share('o.id', 'staff-cancel').' < 0.02 AS cancel
             FROM ordering_order o
-            WHERE o.status = \'paid\' AND o.demo AND o.placed_at > :since
+            WHERE o.status = \'paid\' AND o.demo AND '.self::untouched('o').' AND o.placed_at > :since
               AND '.self::after('o.paid_at', 'o.id', 'ship', 7200, 259200).' <= :now
             ORDER BY o.placed_at
             LIMIT :limit',
@@ -90,7 +101,7 @@ final readonly class Schedule
         $rows = $this->rows(
             'SELECT o.id, o.version
             FROM ordering_order o
-            WHERE o.status = \'shipped\' AND o.demo AND o.placed_at > :since
+            WHERE o.status = \'shipped\' AND o.demo AND '.self::untouched('o').' AND o.placed_at > :since
               AND '.self::after('o.shipped_at', 'o.id', 'deliver', 86400, 345600).' <= :now
             ORDER BY o.placed_at
             LIMIT :limit',
@@ -116,7 +127,7 @@ final readonly class Schedule
                 '.self::share('o.id', 'partial').' < 0.30 AS partial,
                 '.self::share('o.id', 'reason').' AS pick
             FROM ordering_order o
-            WHERE o.status = \'delivered\' AND o.demo AND o.placed_at > :since
+            WHERE o.status = \'delivered\' AND o.demo AND '.self::untouched('o').' AND o.placed_at > :since
               AND o.delivered_at > :open
               AND '.self::share('o.id', 'request').' < 0.10
               AND '.self::after('o.delivered_at', 'o.id', 'request', 86400, 1209600).' <= :now
@@ -142,7 +153,8 @@ final readonly class Schedule
             'SELECT r.id, r.version, r.kind,
                 '.self::share('r.id', 'reject').' < CASE WHEN r.kind = \'complaint\' THEN 0.40 ELSE 0.05 END AS reject
             FROM ordering_return_request r
-            WHERE r.status = \'submitted\' AND r.demo AND r.submitted_at > :since
+            JOIN ordering_order o ON o.id = r.order_id
+            WHERE r.status = \'submitted\' AND r.demo AND '.self::untouched('o').' AND r.submitted_at > :since
               AND '.self::after('r.submitted_at', 'r.id', 'decide', 3600, 345600).' <= :now
             ORDER BY r.submitted_at
             LIMIT :limit',
@@ -165,7 +177,7 @@ final readonly class Schedule
             FROM ordering_return_request r
             JOIN ordering_order_return ret ON ret.id = r.return_id
             JOIN ordering_order o ON o.id = r.order_id
-            WHERE r.status = \'accepted\' AND r.demo AND r.submitted_at > :since
+            WHERE r.status = \'accepted\' AND r.demo AND '.self::untouched('o').' AND r.submitted_at > :since
               AND ret.refund_completed_at IS NULL AND ret.refund_amount IS NOT NULL
               AND '.self::after('r.decided_at', 'r.id', 'refund', 3600, 864000).' <= :now
             ORDER BY r.submitted_at
@@ -190,7 +202,7 @@ final readonly class Schedule
             FROM ordering_return_request r
             JOIN ordering_order_return ret ON ret.id = r.return_id
             JOIN ordering_order o ON o.id = r.order_id
-            WHERE r.status = \'accepted\' AND r.demo AND r.kind = \'withdrawal\' AND r.submitted_at > :since
+            WHERE r.status = \'accepted\' AND r.demo AND '.self::untouched('o').' AND r.kind = \'withdrawal\' AND r.submitted_at > :since
               AND ret.restocked_at IS NULL
               AND '.self::share('r.id', 'restock').' < 0.95
               AND '.self::after('r.decided_at', 'r.id', 'restock', 7200, 345600).' <= :now
@@ -213,7 +225,7 @@ final readonly class Schedule
         $rows = $this->rows(
             'SELECT o.id, o.version
             FROM ordering_order o
-            WHERE o.status = \'cancelled\' AND o.demo AND o.placed_at > :since
+            WHERE o.status = \'cancelled\' AND o.demo AND '.self::untouched('o').' AND o.placed_at > :since
               AND o.cancellation_reason = \'staff\' AND o.refund_amount IS NOT NULL AND o.refund_completed_at IS NULL
               AND '.self::after('o.cancelled_at', 'o.id', 'refund', 3600, 864000).' <= :now
             ORDER BY o.placed_at
@@ -235,7 +247,7 @@ final readonly class Schedule
         $rows = $this->rows(
             'SELECT p.id
             FROM payment_payment p
-            JOIN ordering_order o ON o.id = p.order_id AND o.demo
+            JOIN ordering_order o ON o.id = p.order_id AND o.demo AND '.self::untouched('o').'
             WHERE p.refund_required_reason IS NOT NULL AND p.refund_completed_at IS NULL
               AND '.self::after('p.refund_required_at', 'p.id', 'refund', 3600, 864000).' <= :now
             ORDER BY p.refund_required_at, p.id
@@ -261,7 +273,7 @@ final readonly class Schedule
                 '.self::share('o.id || l.product_id::text', 'rating').' AS pick
             FROM ordering_order o
             JOIN ordering_order_line l ON l.order_id = o.id
-            WHERE o.status = \'delivered\' AND o.demo AND o.owner_type = \'customer\' AND o.placed_at > :since
+            WHERE o.status = \'delivered\' AND o.demo AND '.self::untouched('o').' AND o.owner_type = \'customer\' AND o.placed_at > :since
               AND o.delivered_at > :delivered AND substr(o.customer_id, 15, 1) = \'5\'
               AND '.self::share('o.id || l.product_id::text', 'review').' < 0.20
               AND '.self::after('o.delivered_at', 'o.id || l.product_id::text', 'review', 86400, 1814400).' <= :now

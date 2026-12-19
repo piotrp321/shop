@@ -384,7 +384,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      „Dokumenty”).
   10. opinie o produktach z dostarczonych zamówień klientów i oceny produktów z opublikowanych opinii: jedno przejście
      SQL po zamówieniach (`demo-data:reviews`, `docs/features/reviews/spec.md`, „Dane demo”).
-- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
+- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, blokada przebiegów ruchu demo do
+  końca skryptu (`docs/features/demo-traffic/spec.md`, W10), krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
   (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),

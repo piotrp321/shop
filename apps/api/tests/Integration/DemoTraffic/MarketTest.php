@@ -13,7 +13,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The reads of the simulator take only what the generator made (docs/features/demo-traffic/spec.md, W1, W2, W4): the
- * rate of the orders from the generated history, never from the simulator's own orders; a buyer only from a demo order
+ * rate of the orders from the generated history before the anchor, never from the simulator's own orders; a buyer only from a demo order
  * with a reserved address that nobody edited; only generated staff members. A sample the demo data lacks is no text, never an empty one, and the texts the domain requires are still there (W4):
  * a complaint without a description and a rejection without a reason are refused, and would be refused for ever.
  */
@@ -40,21 +40,22 @@ final class MarketTest extends KernelTestCase
         self::assertNotSame('', trim($market->rejectionReason('complaint', $now)));
     }
 
-    public function testTheRateComesFromTheGeneratedOrdersOfTheLatestGeneratedWeeks(): void
+    public function testTheRateComesFromTheGeneratedOrdersOfTheWeeksBeforeTheAnchor(): void
     {
         $now = new \DateTimeImmutable('2027-03-10 12:00:00+00:00');
-        $at = static fn (int $weeks, string $more = '-60 seconds'): string => $now->modify("-{$weeks} weeks")->modify($more)->format(\DATE_ATOM);
-        // The generation ended 10 weeks and a day ago: the windows are those of the weeks 11 to 14 back.
-        $this->generated($at(10, '-1 day'));
-        foreach ([11, 11, 12, 13, 14, 15] as $weeks) {
-            $this->generated($at($weeks));
-        }
-        // The orders of the simulator, in the latest weeks and in a counted window, never count.
-        foreach ([1, 1, 1, 2, 3, 4, 11] as $weeks) {
+        $at = static fn (int $weeks): string => $now->modify("-{$weeks} weeks")->modify('-60 seconds')->format(\DATE_ATOM);
+        // The anchor is 10 weeks and a day back: the windows are those of the weeks 11 to 14 back.
+        $anchor = $now->modify('-10 weeks')->modify('-1 day');
+        foreach ([10, 11, 11, 12, 13, 14, 15] as $weeks) {
             $this->demo(OrderingFixture::order($this->connection, placedAt: $at($weeks)));
         }
+        // The orders of the simulator (the prefix of their key), after the anchor and in a counted window, never count.
+        foreach ([1, 1, 1, 2, 3, 4, 11] as $weeks) {
+            $simulated = $this->demo(OrderingFixture::order($this->connection, placedAt: $at($weeks)));
+            $this->connection->executeStatement('UPDATE ordering_order SET idempotency_key = ? WHERE id = ?', [Market::ORDER_KEY_PREFIX.Uuid::v4()->toRfc4122(), $simulated]);
+        }
 
-        self::assertEqualsWithDelta(5 / 4, new Market($this->connection)->expectedOrders($now, 300), 0.0001);
+        self::assertEqualsWithDelta(5 / 4, new Market($this->connection)->expectedOrders($now, 300, $anchor), 0.0001);
     }
 
     public function testTheBuyerIsNeverAnOrderWithAnotherAddressOrEditedInThePanel(): void
@@ -84,11 +85,6 @@ final class MarketTest extends KernelTestCase
         }
 
         self::assertSame([['staff_id' => $generated, 'staff_username' => 'demo.admin.1']], new Market($this->connection)->staff());
-    }
-
-    private function generated(string $placedAt): void
-    {
-        $this->demo(OrderingFixture::order($this->connection, id: self::v5(), placedAt: $placedAt));
     }
 
     private function demo(string $orderId): string

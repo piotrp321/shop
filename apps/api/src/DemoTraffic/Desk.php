@@ -40,6 +40,13 @@ final readonly class Desk
     /** Shares of the ratings 5 to 1 (the ones of the generator). */
     private const array RATINGS = [5 => 0.55, 4 => 0.25, 3 => 0.10, 2 => 0.06, 1 => 0.04];
     private const int LOW_STOCK = 2;
+    /** The notes of a cancellation by the staff, which requires one (the notes of the generator). */
+    private const array CANCELLATION_NOTES = [
+        'Brak towaru w magazynie.',
+        'Anulowano na prośbę klienta.',
+        'Nie udało się skontaktować z klientem.',
+        'Klient zmienił zdanie przed wysyłką.',
+    ];
 
     public function __construct(
         private Buses $buses,
@@ -69,7 +76,7 @@ final readonly class Desk
             $by = $member();
             if ($order['cancel']) {
                 $this->attempts->run($tally, 'cancel', fn () => $this->buses->command(
-                    new ChangeOrderStatus($order['id'], StaffTransition::Cancel, (int) $order['version'], null, $by['staff_id'], $by['staff_username']),
+                    new ChangeOrderStatus($order['id'], StaffTransition::Cancel, (int) $order['version'], self::CANCELLATION_NOTES[crc32($order['id']) % \count(self::CANCELLATION_NOTES)], $by['staff_id'], $by['staff_username']),
                 ));
                 continue;
             }

@@ -22,6 +22,7 @@ final class GenerateDemoScriptTest extends TestCase
         $this->dir = sys_get_temp_dir().'/generate-demo-test-'.bin2hex(random_bytes(6));
         mkdir($this->dir.'/bin', 0o700, true);
         copy(\dirname(__DIR__, 3).'/bin/generate-demo', $this->dir.'/bin/generate-demo');
+        copy(\dirname(__DIR__, 3).'/bin/demo-traffic-hold.sh', $this->dir.'/bin/demo-traffic-hold.sh');
         chmod($this->dir.'/bin/generate-demo', 0o700);
 
         file_put_contents($this->dir.'/bin/console', <<<'SH'
@@ -136,6 +137,58 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame(1, $code);
         self::assertStringContainsString('no database', $stderr);
         self::assertSame(['check', 'demo-data:photos'], $this->names());
+    }
+
+    public function testALostLockStopsTheScriptAfterTheStepItWasLostIn(): void
+    {
+        file_put_contents($this->dir.'/bin/console', <<<'SH'
+            #!/bin/sh
+            dir="$(dirname "$0")"
+            if [ "$*" = demo-traffic:hold ]; then
+                echo "$$" > "$dir/hold.pid"
+                echo held
+                exec sleep 60
+            fi
+            echo "$*" >> "$dir/calls.log"
+            # The connection of the holder ends during the categories step.
+            case "$*" in demo-data:categories*) kill "$(cat "$dir/hold.pid")" ;; esac
+            SH);
+
+        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
+
+        self::assertSame(1, $code);
+        self::assertStringContainsString('The lock of the demo traffic runs is lost', $stderr);
+        self::assertContains('demo-data:categories', $this->names());
+        self::assertNotContains('demo-data:promotions', $this->names(), 'Nothing runs after the step the lock was lost in.');
+    }
+
+    public function testTheLockIsReleasedOnlyAfterTheBackgroundStepsAreStopped(): void
+    {
+        file_put_contents($this->dir.'/bin/console', <<<'SH'
+            #!/bin/sh
+            dir="$(dirname "$0")"
+            if [ "$*" = demo-traffic:hold ]; then
+                echo "$$" > "$dir/hold.pid"
+                echo held
+                exec sleep 60
+            fi
+            echo "$*" >> "$dir/calls.log"
+            case "$*" in
+                *--list-parts*|*--preflight*) ;;
+                # The upload in the background runs until the script stops it, and notes whether the lock is still held then.
+                demo-data:photos*)
+                    trap 'kill -0 "$(cat "$dir/hold.pid")" 2>/dev/null && touch "$dir/held.when.stopped"; exit 143' TERM
+                    while :; do sleep 0.1; done
+                    ;;
+                demo-data:promotions*) echo "boom in $*" >&2; exit 3 ;;
+            esac
+            SH);
+
+        [$code] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', ...self::PHOTO_VARIABLES]);
+
+        self::assertSame(3, $code);
+        self::assertFileExists($this->dir.'/bin/held.when.stopped');
+        self::assertFalse(posix_kill((int) file_get_contents($this->dir.'/bin/hold.pid'), 0), 'The script stops the holder at its end.');
     }
 
     public function testEveryStepLogsItsStartAndItsEndWithTheDurationAndAFailureItsCode(): void

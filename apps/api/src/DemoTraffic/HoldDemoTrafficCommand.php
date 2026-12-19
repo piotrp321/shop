@@ -14,8 +14,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Keeps the demo traffic away from a generation of the demo data (docs/features/demo-traffic/spec.md, W10): it waits
  * for a run in progress to end, takes the lock of the runs, prints `held` and keeps the lock until it is stopped, so
- * every run meanwhile does nothing. bin/generate-demo starts it before its first change of the data and stops it at its
- * end; a process that dies frees the lock with its connection.
+ * every run meanwhile does nothing. bin/generate-demo and bin/seed-demo start it before their first change of the data
+ * (bin/demo-traffic-hold.sh), check between their steps that it still runs and stop it at their end; a process that dies
+ * frees the lock with its connection.
  */
 #[AsCommand(name: 'demo-traffic:hold', description: 'Holds the lock of the demo traffic runs until stopped (bin/generate-demo)')]
 final class HoldDemoTrafficCommand extends Command

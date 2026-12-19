@@ -2,7 +2,8 @@
 The demo traffic (docs/features/demo-traffic/spec.md, W1, W7, W8): every five minutes `demo-traffic:run` places the orders of the
 window and takes the steps that are due (payments, shipments, deliveries, returns, refunds, reviews, deliveries of goods), through
 the commands of the API, on demo data only. One run at a time (Forbid and an advisory lock of the command); a missed run is not
-made up: its window of traffic is simply lost. A failed run is reported by the alert CronJobFailed. Only where demoTraffic.enabled
+made up: its window of traffic is simply lost. The rate of the orders comes from the generated weeks before demoData.anchor, where
+the generated history ends (W1), so the CronJob needs the anchor of the data on the server. A failed run is reported by the alert CronJobFailed. Only where demoTraffic.enabled
 (the profile prod).
 */ -}}
 {{- if .Values.demoTraffic.enabled }}
@@ -42,7 +43,7 @@ spec:
             - name: demo-traffic
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
-              command: ["bin/console", "demo-traffic:run", "--window=300"]
+              command: ["bin/console", "demo-traffic:run", "--window=300", "--anchor={{ required "demoTraffic.enabled needs demoData.anchor: the rate of its orders comes from the weeks before it" .Values.demoData.anchor }}"]
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
                 {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}

@@ -41,6 +41,8 @@ set -eu
 here="$(dirname "$0")"
 console="$here/console"
 seed_demo="$here/seed-demo"
+# shellcheck source=demo-traffic-hold.sh
+. "$here/demo-traffic-hold.sh"
 
 usage() {
   echo "Usage: $0 [--profile=NAME] [--anchor=DATE] [--processes=N] [--force-reset]" >&2
@@ -111,10 +113,12 @@ log_step() {
 timed() {
   timed_name="$1"
   shift
+  check_demo_traffic_hold || return 1
   log_step "$timed_name: started"
   timed_started="$(date +%s)"
   timed_code=0
   "$@" || timed_code=$?
+  [ "$timed_code" != "0" ] || check_demo_traffic_hold || timed_code=1
   if [ "$timed_code" != "0" ]; then
     log_step "$timed_name: failed with code $timed_code after $(($(date +%s) - timed_started)) s"
     return "$timed_code"
@@ -126,7 +130,6 @@ workdir="$(mktemp -d)"
 parts_running=""
 parts_pids=""
 background=""
-hold_pid=""
 
 # Stops the parts that are still running (their process ids are in files of the work directory).
 stop_parts() {
@@ -168,6 +171,7 @@ start_background() {
 
 # Fails (with the code of the step) when a background step has already ended with an error; looks at records only, never waits.
 check_background() {
+  check_demo_traffic_hold || return 1
   for entry in $background; do
     name="${entry%%:*}"
     [ -s "$workdir/bg.$name" ] || continue
@@ -212,14 +216,12 @@ stop_background() {
 }
 
 cleanup() {
-  if [ -n "$hold_pid" ]; then
-    kill "$hold_pid" 2>/dev/null || true
-    wait "$hold_pid" 2>/dev/null || true
-  fi
   if [ -n "$parts_running" ]; then
     stop_parts
   fi
   stop_background
+  # The lock last: no process of the script runs any more.
+  release_demo_traffic
   rm -rf "$workdir"
 }
 trap cleanup EXIT
@@ -292,16 +294,7 @@ timed "demo-data:photos (preflight)" "$console" demo-data:photos $common --prefl
 
 # No run of the demo traffic changes the data together with the script (docs/features/demo-traffic/spec.md, W10):
 # demo-traffic:hold waits for a run in progress, then holds the lock of the runs until the cleanup stops it.
-"$console" demo-traffic:hold >"$workdir/hold" 2>&1 &
-hold_pid=$!
-until grep -qx held "$workdir/hold"; do
-  if ! kill -0 "$hold_pid" 2>/dev/null; then
-    cat "$workdir/hold" >&2
-    echo "The lock of the demo traffic runs could not be taken." >&2
-    exit 1
-  fi
-  sleep 1
-done
+hold_demo_traffic "$workdir/hold" || exit 1
 
 # The number sequence goes past the whole range of the generator's orders at once, before the reset (which leaves the sequence
 # where it is): the shop may take an order while the script runs, and the generator writes its numbers explicitly. The command

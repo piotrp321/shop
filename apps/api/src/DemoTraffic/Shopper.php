@@ -98,7 +98,7 @@ final readonly class Shopper
                 deliveryMethodId: $option->methodId,
                 expectedTotalGross: $option->totalGross,
                 expectedLines: array_map(static fn ($line): array => ['variantId' => $line->variantId, 'quantity' => $line->quantity], $view->lines),
-                idempotencyKey: Uuid::v4()->toRfc4122(),
+                idempotencyKey: Market::ORDER_KEY_PREFIX.Uuid::v4()->toRfc4122(),
                 discountCode: $code,
                 // Each buyer is its own client, so the limits of unpaid orders per address count it alone.
                 clientAddress: 'demo-traffic:'.$buyer['email'],
