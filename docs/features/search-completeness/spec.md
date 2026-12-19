@@ -121,8 +121,9 @@ i produktów z listy; HTML strony produktu żyje w Varnishu jak dotąd (D6: do 2
 
 Zmiana w jednej transakcji `command.bus`: blokada listy (`LOCK TABLE … IN EXCLUSIVE MODE`, zmiany idą po kolei, limit
 trzyma się przy współbieżności), zapis listy, nowy przebieg reindeksu i jego pierwsza paczka na transporcie `jobs`.
-Przebieg to ten sam łańcuch co reindeks poddrzewa kategorii (`catalog_category_reindex` z kolumną `parameter_key`
-zamiast `category_id`, `ReindexCategoryBatchHandler`): paczka przechodzi do 5 000 produktów z bazy w kolejności id,
+Przebieg to wiersz tej samej tabeli co reindeks poddrzewa kategorii (`catalog_category_reindex` z kolumną `parameter_key`
+zamiast `category_id`, `ReindexCategoryBatchHandler`), ale zostaje szeregowym łańcuchem (reindeks poddrzewa rozsyła
+paczki na `indexing`, `docs/features/async-indexing/spec.md`, „Reindeks kategorii”): paczka przechodzi do 5 000 produktów z bazy w kolejności id,
 porównuje nazwy parametrów kluczem w PHP, przepisuje dokumenty najwyżej 500 produktów z parametrem
 (`ProductIndexing::reindexMany`, tyle co paczka poddrzewa; przegląd zatrzymuje się przed 501. trafieniem),
 zapisuje kursor (ostatni przejrzany id) i wysyła następną paczkę; pusta paczka kończy przebieg i czyści katalog

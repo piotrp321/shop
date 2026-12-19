@@ -69,7 +69,10 @@ następną wiadomość w tej samej transakcji (wzór i test: `CategoryReindexCon
 
 - Przebieg, którego wiadomość trafiła do `failed`, zostaje bez `finished_at` i nikt go nie wznawia; skutek naprawia
   narzędzie zadania (`catalog:reindex`).
-- Łańcuch jest szeregowy; równolegle działa wachlarz paczek przebudowy indeksu (skill `search`).
+- Łańcuch jest szeregowy (kursor wymaga poprzedniej strony), ale praca kroku może iść wachlarzem: reindeks kategorii
+  (`ReindexCategoryBatchHandler`) w kroku tylko skanuje 5000 produktów i wysyła paczki po 500 na `indexing`, które
+  rozlicza tabela `catalog_category_reindex_batch` i licznik przebiegu (koniec: ostatni krok albo ostatnia rozliczona
+  paczka, pod blokadą wiersza; `CategoryReindexConcurrencyTest`). Podobny wachlarz ma przebudowa indeksu (skill `search`).
 
 ## Testy kolejek
 

@@ -140,7 +140,7 @@ trait RunsDemoDataSteps
 
     private function emptyCatalog(): void
     {
-        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex, pricing_variant_price, pricing_price_history');
+        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex_batch, catalog_category_reindex, pricing_variant_price, pricing_price_history');
     }
 
     /**

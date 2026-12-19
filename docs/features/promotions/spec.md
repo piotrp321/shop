@@ -272,9 +272,11 @@ to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytan
 - **Przebudowa cen poddrzewa kategorii (R9).** `RefreshCategoryPrices` (Catalog) w jednej transakcji zakłada przebieg
   `catalog_category_reindex` z `price_refresh = true` i wysyła jego pierwszy krok na transport `jobs`. Krok czyta z indeksu
   kolejne 5000 id produktów poddrzewa (`category_ancestor_ids`, `search_after`) i wysyła je jako wiadomości
-  `IndexDocuments` typu `product-refresh` po 500 id na transport `indexing`, a następny krok przebiegu (kursor
-  i numer) w tej samej transakcji; krok z mniej niż 5000 produktami kończy przebieg. Konsument `ProductRefreshIndexer`
-  wywołuje `ProductIndexing::reindexMany(ids)` (dokumenty z cenami źródłowymi, wersja zewnętrzna `external_gte`) i
+  `IndexDocuments` typu `product-refresh` po 500 id na transport `indexing` (zapisują je równolegle repliki
+  `worker-indexing`), a następny krok przebiegu (kursor i numer) w tej samej transakcji; krok z mniej niż 5000
+  produktami jest ostatni i ustawia liczbę paczek. Przebieg kończy się, gdy wszystkie paczki są rozliczone
+  (`docs/features/async-indexing/spec.md`, „Reindeks kategorii”). Konsument `ProductRefreshIndexer` wywołuje
+  `ProductIndexing::reindexMany(ids)` (dokumenty z cenami źródłowymi, wersja zewnętrzna `external_gte`) i
   `invalidateProducts(ids)`, więc strony odświeżają się dopiero, gdy indeks ma nowe ceny. Nie zmienia mappingu; nie
   unieważnia całego katalogu. Błąd przejściowy jest ponawiany, trwały błąd indeksu kończy się w `failed`;
   `catalog:reindex` naprawia indeks. Każde zdarzenie zaczyna własny przebieg, więc ponowna dostawa jest nieszkodliwa.

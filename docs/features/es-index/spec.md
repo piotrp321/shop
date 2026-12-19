@@ -148,8 +148,8 @@ Obserwacje z kodu (`develop`, 2026-12-12):
 
 - Każdy zapis to cały dokument z bieżącego stanu: migawka Catalog (DBAL), fakty oferty z Cart (`GetProductOffers`,
   paczki po 48: cena skuteczna z promocją i dostępność) i oceny. Ten sam tor mają przebudowa (`ProductBatchIndexer`),
-  zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, partie
-  po 500 w szeregowym łańcuchu `jobs`), zmiana promocji wariantów (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
+  zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, paczki
+  po 500 z kroków po 5000 produktów, zapisywane równolegle przez `worker-indexing`), zmiana promocji wariantów (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
   produkt, bez wsadu, z osobnym unieważnieniem cache na produkt) i zmiana promocji kategorii (przebieg `price_refresh`
   przebudowy kategorii: kroki na `jobs` czytają z indeksu po 5000 id poddrzewa i rozsyłają je paczkami po 500 jako
   `IndexDocuments` typu `product-refresh` na transport `indexing`; konsument woła `reindexMany` i `invalidateProducts`).
@@ -160,7 +160,7 @@ Obserwacje z kodu (`develop`, 2026-12-12):
 - Cache sklepu (`docs/features/frontend-cache/spec.md`, F8–F11): ścieżki zmiany produktu wołają po zapisie do indeksu
   `StorefrontCatalogCache::invalidateProducts()`, które od razu unieważnia stronę produktu (drugi PURGE po 30 s),
   a kategorie produktu i ich przodków dopisuje do okna `ListingPurges` (jeden PURGE listingów na 30 s, drugi po
-  kolejnych 30 s). Łańcuch reindeksu kategorii nie unieważnia po produkcie: kończy się jednym `invalidateCatalog()`
+  kolejnych 30 s). Reindeks kategorii nie unieważnia po produkcie: kończy się jednym `invalidateCatalog()`
   (cały cache API i HTML). Wyszukiwarka i `/` nie mają unieważniania zdarzeniem (TTL 30 s i `max-age=60` listy API).
   Strona produktu i listing kategorii żyją w Varnishu 24 h.
 
