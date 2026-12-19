@@ -177,7 +177,8 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
 - **Tożsamość sesji** w chmurze to konto właściciela (`piotrp321`), które może mergować PR z pominięciem rulesetów
   `develop-merge` i `main-merge` (P7): zakaz merge'a i obchodzenia checków jest zasadą (`CLAUDE.md`), jak dla każdej
   sesji, a nie blokadą techniczną (luka w `docs/adr/agent-security.md`).
-- **Środowisko `autofix`** (W9): pełna sieć, skrypt startowy uruchamia `dockerd`, brak zmiennych z sekretami; routine
+- **Środowisko `autofix`** (W9): pełna sieć, bez skryptu startowego (jego wynik jest buforowany, więc `dockerd`
+  uruchamia skill `autofix` na starcie sesji), brak zmiennych z sekretami; routine
   `autofix` ma tylko repozytorium `piotrp321/shop` i to środowisko.
 - PR autofix nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`; taka potrzeba kończy się diagnozą w issue.
 - Alert krytyczny dalej idzie e-mailem z Grafany; ten przepływ niczego w powiadomieniach nie zastępuje.
