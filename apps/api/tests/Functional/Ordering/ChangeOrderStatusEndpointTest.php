@@ -11,6 +11,7 @@ use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -460,6 +461,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
+        ApiContract::acceptNonCanonicalInput('the longest note is sent between spaces the API trims');
         $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => ' '.str_repeat('ą', 500).' '], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);

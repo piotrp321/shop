@@ -13,12 +13,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The contract check of the functional tests catches an answer the document does not describe
- * (docs/features/api-contract/spec.md).
+ * The contract check of the functional tests catches an answer the document does not describe and a successful request
+ * the document does not allow (docs/features/api-contract/spec.md).
  */
 final class ApiContractTest extends TestCase
 {
     private const string PROVIDERS = '/api/v1/payment-providers';
+    private const string TILES = '/api/v1/product-tiles';
+    private const string ID = '0199a000-0000-7000-8000-000000000001';
+
+    protected function tearDown(): void
+    {
+        ApiContract::endTest();
+    }
 
     public function testADescribedAnswerPasses(): void
     {
@@ -71,5 +78,57 @@ final class ApiContractTest extends TestCase
     public function testTheDocumentOfARoute(string $template, ?string $document): void
     {
         self::assertSame($document, ApiContract::documentOf($template));
+    }
+
+    public function testASuccessfulRequestWithTheRepeatedKeysOfAListPasses(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        ApiContract::check(self::TILES, self::tiles('productId='.self::ID.'&productId=0199a000-0000-7000-8000-000000000002'), self::noTiles());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function forbiddenQueries(): iterable
+    {
+        yield 'a value of a list that is no UUID' => ['productId=abc', 'productId'];
+        yield 'more items than the maximum' => [implode('&', array_fill(0, 49, 'productId='.self::ID)), 'productId'];
+    }
+
+    #[DataProvider('forbiddenQueries')]
+    public function testASuccessfulRequestTheDocumentDoesNotAllowFails(string $query, string $reason): void
+    {
+        $this->expectException(ContractViolation::class);
+        $this->expectExceptionMessageMatches('/succeeded with a request openapi.json does not allow.*'.$reason.'/s');
+
+        ApiContract::check(self::TILES, self::tiles($query), self::noTiles());
+    }
+
+    public function testARefusedRequestIsNotCheckedAgainstTheDocument(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        ApiContract::check(self::TILES, self::tiles('productId=abc'), new JsonResponse(['type' => 'about:blank', 'title' => 'Bad Request', 'status' => 400], 400, ['Content-Type' => 'application/problem+json']));
+    }
+
+    public function testANonCanonicalRequestAcceptedOnPurposePassesForItsTestOnly(): void
+    {
+        ApiContract::acceptNonCanonicalInput('the test sends an id that is no UUID');
+        ApiContract::check(self::TILES, self::tiles('productId=abc'), self::noTiles());
+        ApiContract::endTest();
+
+        $this->expectException(ContractViolation::class);
+        ApiContract::check(self::TILES, self::tiles('productId=abc'), self::noTiles());
+    }
+
+    private static function tiles(string $query): Request
+    {
+        return Request::create(self::TILES.'?'.$query);
+    }
+
+    private static function noTiles(): JsonResponse
+    {
+        return new JsonResponse(['items' => []]);
     }
 }
