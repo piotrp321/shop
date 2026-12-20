@@ -108,7 +108,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   (`refused`) są wynikiem ruchu i Joba nie psują.
   Na czas okna pomiarowego `make -C infra/k8s demo-traffic ON=0` zawiesza CronJob i czeka na koniec trwającego Joba,
   a `ON=1` go wznawia. Wdrożenie zachowuje to ustawienie: Argo CD ignoruje `/spec/suspend`.
-  `make -C infra/k8s measure` odmawia startu, dopóki symulator nie jest zawieszony.
+  `make -C infra/k8s measure` odmawia startu, dopóki symulator nie jest zawieszony, a `make -C infra/k8s status`
+  pokazuje zawieszenie pozostawione po oknie.
 - **W9. Poczta (D4).** `ReservedDomainRecipients` (słuchacz `MessageEvent` Mailera) usuwa z koperty adresy domen
   zastrzeżonych i ich poddomen, a wiadomość bez odbiorcy odrzuca. Działa tylko z `MAIL_DROP_RESERVED_DOMAINS=1`, które
   chart ustawia razem z Brevo (`orderMail: brevo`); Mailpit lokalnie i w testach E2E dostaje wszystko.
