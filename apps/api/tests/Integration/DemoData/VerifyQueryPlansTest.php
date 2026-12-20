@@ -104,8 +104,9 @@ final class VerifyQueryPlansTest extends KernelTestCase
         $expected = $this->plans[self::EXPECTED];
         $variants = $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_product_variant WHERE product_id = ANY(CAST(? AS uuid[]))', ['{'.implode(',', $sample).'}']));
         $categoryPromotions = $this->int($this->connection()->fetchOne("SELECT count(*) FROM pricing_promotion WHERE type = 'catalog' AND category_id IS NOT NULL"));
-        // Each variant once, and once more for each promotion of a category that asks for the categories of its product.
-        $bound = $variants * (1 + $categoryPromotions);
+        // Each variant once, and once more for each promotion of a category that asks for the categories of its product, at
+        // each of the two moments.
+        $bound = $variants * (1 + 2 * $categoryPromotions);
         foreach (['catalog_product', 'catalog_product_variant', 'pricing_variant_price', 'inventory_stock_item'] as $table) {
             self::assertLessThanOrEqual($bound, $expected->rowsRead($table), $table."\n".$expected->text);
             self::assertLessThan($this->rows($table), $bound, 'the bound is below the size of '.$table);

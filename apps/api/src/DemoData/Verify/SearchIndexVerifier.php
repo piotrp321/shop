@@ -29,21 +29,25 @@ use Elastic\Elasticsearch\Response\Elasticsearch;
  * and at least one unit not reserved (the rule of Cart, which builds the offer the document copies). The other fields
  * (names, categories, tokens, ratings) are built by Catalog and would need its rules repeated: not compared.
  *
- * The sample: `size` products at random by the seed (the first product at or after each of `size` pseudo-random ids of the
- * stream of the seed, so the same seed and data give the same sample), and with a moment (the scoped check after a run of
+ * The sample: `size` of the generated products drawn uniformly by the seed (the id of a product is computed from its index,
+ * so the same seed and data give the same sample), and with a moment (the scoped check after a run of
  * the load scenario) also up to `size` of the products whose price or stock record changed since then (less the margin
  * of VerifiedState), chosen by the seed: a random sample of 10 million products would rarely meet one the run changed.
  * Finding those reads the price and stock records sequentially (their times have no index), like the scope of the orders.
  *
  * The index is written after the database, through queues: the check runs after them (after the wait for the orders of the
  * scenario), and a product that differs is read again every two seconds until it matches or `wait` seconds pass; only the
- * differences that remain are violations, named by the product and the field.
+ * differences that remain are violations, named by the product and the field. A promotion that starts or ends changes
+ * the prices of its variants without a write of them: Pricing reindexes them when the boundary is reached, through the
+ * same queues, so a whole category may take minutes. A price is therefore also accepted when it is the effective price
+ * of BOUNDARY_GRACE before (the promotions running then); outside such a window the two are the same price.
  */
 final readonly class SearchIndexVerifier
 {
     private const string STREAM = 'verify-search-index';
     private const int READ_BATCH = 500;
     private const int RECHECK_MICROSECONDS = 2_000_000;
+    private const string BOUNDARY_GRACE = '15 minutes';
 
     public function __construct(
         private Connection $connection,
@@ -62,7 +66,12 @@ final readonly class SearchIndexVerifier
      */
     public function violations(RunContext $context, int $size, ?string $since, int $wait): array
     {
-        $differences = $this->differences($this->sample($context, $size, $since));
+        $sample = $this->sample($context, $size, $since);
+        if ($size > 0 && [] === $sample) {
+            // Not a pass: nothing was compared (another seed, another profile or no generated catalog).
+            return ['The search index check found no product of the seed to compare (another --seed or --demo-profile?)'];
+        }
+        $differences = $this->differences($sample);
         $deadline = hrtime(true) + $wait * 1_000_000_000;
         while ([] !== $differences && hrtime(true) < $deadline) {
             usleep((int) min(self::RECHECK_MICROSECONDS, max(1, intdiv($deadline - hrtime(true), 1_000))));
@@ -183,25 +192,27 @@ final readonly class SearchIndexVerifier
      *
      * @param list<string> $productIds
      *
-     * @return array<string, array{status: string, version: int, variants: list<array{name: string, gross: int|null, purchasable: bool}>}>
+     * @return array<string, array{status: string, version: int, variants: list<array{name: string, gross: int|null, grossBefore: int|null, purchasable: bool}>}>
      */
     private function expected(array $productIds): array
     {
         $moment = Sql::string($this->connection->fetchOne('SELECT clock_timestamp()::text'));
-        // One row per variant and per catalog promotion that covers it now (a product without a variant: one row).
+        // One row per variant and per pair of catalog promotions that cover it now (p) and BOUNDARY_GRACE before (b); a
+        // product without a variant: one row.
         $rows = $this->connection->iterateAssociative(
             'SELECT cp.id AS product_id, cp.status, cp.version, v.id AS variant_id, v.position, v.sku, pr.gross_amount, pr.tax_class, pr.vat_rate_bp,
-                    s.physical - s.reserved AS available, '.CatalogPromotionRows::COLUMNS.'
+                    s.physical - s.reserved AS available, '.CatalogPromotionRows::columns('p', 'now_').', '.CatalogPromotionRows::columns('b', 'before_').'
              FROM catalog_product cp
              LEFT JOIN catalog_product_variant v ON v.product_id = cp.id
              LEFT JOIN pricing_variant_price pr ON pr.variant_id = v.id
              LEFT JOIN inventory_stock_item s ON s.variant_id = v.id'
-            .CatalogPromotionRows::join('v.id', 'CAST(:moment AS timestamptz)').'
+            .CatalogPromotionRows::join('v.id', 'CAST(:moment AS timestamptz)', 'p')
+            .CatalogPromotionRows::join('v.id', "CAST(:moment AS timestamptz) - interval '".self::BOUNDARY_GRACE."'", 'b').'
              WHERE cp.id = ANY(CAST(:ids AS uuid[]))
              ORDER BY cp.id, v.position, v.id',
             ['moment' => $moment, 'ids' => Sql::textArray($productIds)],
         );
-        /** @var array<string, array{status: string, version: int, variants: array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}>}> $products */
+        /** @var array<string, array{status: string, version: int, variants: array<string, array{row: array<string, mixed>, now: array<string, CatalogPromotion>, before: array<string, CatalogPromotion>}>}> $products */
         $products = [];
         foreach ($rows as $row) {
             $productId = Sql::string($row['product_id']);
@@ -210,22 +221,25 @@ final readonly class SearchIndexVerifier
                 continue;
             }
             $variantId = Sql::string($row['variant_id']);
-            $products[$productId]['variants'][$variantId] ??= ['row' => $row, 'promotions' => []];
-            $promotion = CatalogPromotionRows::promotion($row);
-            if (null !== $promotion) {
-                $products[$productId]['variants'][$variantId]['promotions'][] = $promotion;
+            $products[$productId]['variants'][$variantId] ??= ['row' => $row, 'now' => [], 'before' => []];
+            foreach (['now' => 'now_', 'before' => 'before_'] as $when => $prefix) {
+                $promotion = CatalogPromotionRows::promotion($row, $prefix);
+                if (null !== $promotion) {
+                    $products[$productId]['variants'][$variantId][$when][Sql::string($row[$prefix.'id'])] = $promotion;
+                }
             }
         }
 
         $expected = [];
         foreach ($products as $productId => $product) {
             $variants = [];
-            foreach ($product['variants'] as ['row' => $row, 'promotions' => $promotions]) {
-                $gross = $this->effectiveGross($row, $promotions);
+            foreach ($product['variants'] as ['row' => $row, 'now' => $now, 'before' => $before]) {
+                $gross = $this->effectiveGross($row, array_values($now));
                 $available = null === $row['available'] ? 0 : max(0, Sql::int($row['available']));
                 $variants[] = [
                     'name' => null === $row['sku'] ? 'position '.Sql::int($row['position']) : 'SKU '.Sql::string($row['sku']),
                     'gross' => $gross,
+                    'grossBefore' => $this->effectiveGross($row, array_values($before)),
                     'purchasable' => null !== $gross && $available >= 1,
                 ];
             }
@@ -296,8 +310,8 @@ final readonly class SearchIndexVerifier
     }
 
     /**
-     * @param array{status: string, version: int, variants: list<array{name: string, gross: int|null, purchasable: bool}>} $product
-     * @param array<mixed>|null                                                                                            $document
+     * @param array{status: string, version: int, variants: list<array{name: string, gross: int|null, grossBefore: int|null, purchasable: bool}>} $product
+     * @param array<mixed>|null                                                                                                                   $document
      *
      * @return list<array{string, string}> the kind and the detail of each difference
      */
@@ -322,7 +336,7 @@ final readonly class SearchIndexVerifier
         foreach ($product['variants'] as $i => $variant) {
             $indexed = \is_array($variants[$i]) ? $variants[$i] : [];
             $gross = $indexed['gross'] ?? null;
-            if ($gross !== $variant['gross']) {
+            if ($gross !== $variant['gross'] && $gross !== $variant['grossBefore']) {
                 $found[] = ['A variant in the search index has not its effective price', \sprintf('%s: index %s, database %s', $variant['name'], self::shown($gross), self::shown($variant['gross']))];
             }
             $purchasable = $indexed['purchasable'] ?? null;

@@ -42,7 +42,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * the range of the generator are checked, `--wait-load-orders=<s>` waits first until no order of the scenario is new
  * (paid or expired; one still new after the wait is a violation) and `--only-orders` leaves out the catalog and price checks (the catalog and the prices change under the writes of the scenario).
  * A verification that finds no violation of the orders and the stock is recorded (VerifiedState: the moment it started);
- * one that finds a violation forgets the record. `--scoped` is the check after a measurement of the load scenario that
+ * one that finds a violation forgets the record. A difference of the search index alone fails the run (exit 1) but keeps
+ * and moves the record as a pass would: the record is of the database, the index is a read model. `--scoped` is the check after a measurement of the load scenario that
  * does not repeat the full one: it needs that record (without it nothing is checked, exit 1), checks only the order and
  * stock checks of the orders and variants that changed since the moment up to which the data is verified (less a margin
  * for the clocks), every line price of them, and on a pass moves the record to the start of its own check. The full
@@ -130,24 +131,31 @@ final readonly class VerifyCommand
             $violations = [...$violations, ...$this->invoices->violations($context)];
         }
         // Last: the more time the queues of the indexing have had, the fewer differences have to be read again.
-        $violations = [...$violations, ...$this->searchIndex->violations($context, $indexSample, $since, $indexWait)];
+        $indexViolations = $this->searchIndex->violations($context, $indexSample, $since, $indexWait);
         if ([] !== $violations) {
             if (!$scoped) {
                 $this->verified->forget();
             }
-            $io->error(\sprintf('%d violation(s):', \count($violations)));
-            $io->listing($violations);
+            $all = [...$violations, ...$indexViolations];
+            $io->error(\sprintf('%d violation(s):', \count($all)));
+            $io->listing($all);
 
             return Command::FAILURE;
         }
+        // The record is of the database (the orders and the stock): a difference of the index, a read model, fails the run
+        // but keeps it, so the scoped check after a measurement still has the data it relies on.
         if ($scoped) {
             $this->verified->scoped($startedAt);
-            $io->success('the data that changed is consistent');
-
-            return Command::SUCCESS;
+        } else {
+            $this->verified->full($startedAt);
         }
-        $this->verified->full($startedAt);
-        $io->success('the generated data is consistent');
+        if ([] !== $indexViolations) {
+            $io->error(\sprintf('%d violation(s) of the search index (the database is consistent and recorded as verified):', \count($indexViolations)));
+            $io->listing($indexViolations);
+
+            return Command::FAILURE;
+        }
+        $io->success($scoped ? 'the data that changed is consistent' : 'the generated data is consistent');
 
         return Command::SUCCESS;
     }

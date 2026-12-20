@@ -46,7 +46,7 @@ final class SearchIndexVerifyTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
     }
 
-    public function testAPromotionOfACategoryLowersOnlyThePricesOfItsProducts(): void
+    public function testAPromotionOfACategoryLowersOnlyThePricesOfItsProductsAndItsEndHasAGraceForTheReindex(): void
     {
         $this->allSteps();
         $sample = $this->sample();
@@ -66,6 +66,46 @@ final class SearchIndexVerifyTest extends KernelTestCase
         $this->indexProducts($sample);
 
         self::assertSame([], $this->verifier()->differences($sample));
+
+        // The promotion ended a moment ago and its reindex has not reached the documents yet: the price of before is accepted.
+        $this->connection()->executeStatement("UPDATE pricing_promotion SET ends_at = now() - interval '5 minutes' WHERE name = 'W13 category'");
+        self::assertSame([], $this->verifier()->differences($sample));
+
+        // Long past the boundary the documents still show the promotion: a difference of each product of the category.
+        $this->connection()->executeStatement("UPDATE pricing_promotion SET ends_at = now() - interval '20 minutes' WHERE name = 'W13 category'");
+        // A fresh read (not the expression the assertions above narrowed).
+        $verifier = $this->verifier();
+        $differences = $verifier->differences($sample);
+        // A product of the category whose variants a better promotion covers keeps its price: at most the products inside.
+        self::assertNotEmpty($differences);
+        self::assertLessThanOrEqual($inside, \count($differences));
+        foreach ($differences as $found) {
+            self::assertSame('A variant in the search index has not its effective price', $found[0][0]);
+        }
+    }
+
+    public function testADifferenceOfTheIndexAloneFailsTheRunButKeepsTheRecordOfTheVerifiedDatabase(): void
+    {
+        $this->allSteps();
+        $sample = $this->sample();
+        $this->indexProducts($sample);
+        $this->client()->delete(['index' => $this->alias(), 'id' => $sample[1], 'refresh' => 'true']);
+
+        $tester = $this->check();
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('violation(s) of the search index', $this->display($tester));
+        self::assertNotFalse($this->connection()->fetchOne('SELECT full_at FROM demo_data_verification'));
+    }
+
+    public function testASampleWithoutAnyProductIsNoPass(): void
+    {
+        $this->allSteps();
+
+        self::assertSame(
+            ['The search index check found no product of the seed to compare (another --seed or --demo-profile?)'],
+            $this->verifier()->violations($this->context('0b6e6c2a-3f1d-4b8e-9a57-2d4c8e1f6a90'), self::SAMPLE, null, 0),
+        );
     }
 
     public function testItListsAProductWithoutADocument(): void

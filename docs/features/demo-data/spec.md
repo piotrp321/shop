@@ -613,8 +613,12 @@ próba obejmuje też do `--index-sample` produktów, których cena albo rekord s
 (sekwencyjny odczyt `pricing_variant_price` i `inventory_stock_item` po `updated_at`, jak zakres zamówień), bo losowa
 próba 10 mln produktów prawie nigdy nie trafia w produkty zmienione przez przebieg. Opóźnienie indeksowania: różnice
 sprawdza ponownie co 2 s przez najwyżej `--index-wait` sekund (domyślnie 60) i zgłasza tylko te, które zostały;
-polecenie uruchamia się po opróżnieniu kolejek (po przebiegu pomiaru: po `--wait-load-orders`). Dokumenty czyta `mget`
-po id, bazę jednym zapytaniem na paczkę 500 produktów.
+polecenie uruchamia się po opróżnieniu kolejek (po przebiegu pomiaru: po `--wait-load-orders`). Początek albo koniec
+promocji zmienia ceny bez zapisu wariantów, a Pricing reindeksuje je po osiągnięciu granicy przez te same kolejki (cała
+kategoria może trwać minuty), więc cena w dokumencie przechodzi też wtedy, gdy jest ceną skuteczną sprzed 15 minut. Dokumenty
+czyta `mget` po id, bazę jednym zapytaniem na paczkę 500 produktów. Sama różnica indeksu (model odczytu) kończy polecenie
+kodem 1, ale zapis weryfikacji bazy zostaje i przesuwa się jak przy przejściu, więc późniejsze `--scoped` nadal ma na czym
+się oprzeć.
 
 Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru; `--wait-load-orders=<s>` czeka najpierw,
 aż żadne zamówienie scenariusza obciążenia nie jest `new`) ma dwie postacie. Pełne obejmuje całe tabele; ostatni ruch

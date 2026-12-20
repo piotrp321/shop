@@ -331,8 +331,8 @@ final readonly class OrdersVerifier
         $rows = $this->connection->iterateAssociative(
             'SELECT o.number, l.position, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.promotion_amount_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
-                    '.CatalogPromotionRows::COLUMNS.'
-             FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id'.CatalogPromotionRows::join('l.variant_id', 'o.placed_at').$sample.'
+                    '.CatalogPromotionRows::columns('p', 'active_').'
+             FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id'.CatalogPromotionRows::join('l.variant_id', 'o.placed_at', 'p').$sample.'
              ORDER BY o.number, l.position',
         );
         /** @var array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}> $lines */
@@ -340,7 +340,7 @@ final readonly class OrdersVerifier
         foreach ($rows as $row) {
             $key = Sql::string($row['number']).'/'.Sql::int($row['position']);
             $lines[$key] ??= ['row' => $row, 'promotions' => []];
-            $promotion = CatalogPromotionRows::promotion($row);
+            $promotion = CatalogPromotionRows::promotion($row, 'active_');
             if (null !== $promotion) {
                 $lines[$key]['promotions'][] = $promotion;
             }
