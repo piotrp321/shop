@@ -19,8 +19,6 @@ when@dev:
         toolbar: false
 
 when@profiler:
-    parameters:
-        env(PROFILER_DIR): '%kernel.project_dir%/var/profiler'
     web_profiler:
         toolbar: false
     framework:
@@ -28,5 +26,7 @@ when@profiler:
             collect: false
             collect_parameter: _profile
             collect_serializer_data: true
-            # A volume of its own in the cluster (PROFILER_DIR), kept 48 h (infra/k8s/scripts/profiler.sh).
-            dsn: 'file:%env(PROFILER_DIR)%'
+            # A volume of its own in the cluster (mounted at /var/profiler by the Deployment api-profiler), kept 48 h
+            # (infra/k8s/scripts/profiler.sh). A fixed path, not an env() parameter: the framework bundle bakes the dsn into
+            # the compiled container, where an env() default with a parameter stays literal and the profiler fails to start.
+            dsn: 'file:/var/profiler/symfony'
