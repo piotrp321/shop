@@ -720,17 +720,18 @@ fi
 varnish_counters() {
   : > "$1"
   for pod in $(kc get pods -l app.kubernetes.io/name=varnish --field-selector=status.phase=Running -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' < /dev/null 2> /dev/null); do
-    kc exec "$pod" -- varnishstat -1 -f MAIN.client_req -f MAIN.cache_hit -f MAIN.cache_miss >> "$1" 2> /dev/null < /dev/null || true
+    kc exec "$pod" -c varnish -- varnishstat -1 -f MAIN.client_req -f MAIN.cache_hit -f MAIN.cache_miss >> "$1" 2> /dev/null < /dev/null || true
   done
 }
 
 # varnish_hits <before> <after>: the requests, hits and misses of Varnish during the run (the sums of the pods), and the share of hits.
 varnish_hits() {
   awk -v before="$1" '
-    FILENAME == before { b[$1] += $2; next }
-    { a[$1] += $2 }
+    FILENAME == before { b[$1] += $2; nb++; next }
+    { a[$1] += $2; na++ }
     END {
       req = a["MAIN.client_req"] - b["MAIN.client_req"]; hit = a["MAIN.cache_hit"] - b["MAIN.cache_hit"]; miss = a["MAIN.cache_miss"] - b["MAIN.cache_miss"]
+      if (nb != na || req < 0 || hit < 0 || miss < 0) { print "varnish: the counters before and after do not match (a pod unread or restarted), the hits of the HTML cache are unknown"; exit }
       if (req <= 0) { print "varnish: no counters read (varnishstat), the share of hits of the HTML cache is unknown"; exit }
       printf "varnish during the run: client_req=%d cache_hit=%d cache_miss=%d hit_share_of_requests=%.1f%% (pages and API reads of the store together; pass and other requests are in client_req only)\n", req, hit, miss, 100 * hit / req
     }' "$1" "$2"
