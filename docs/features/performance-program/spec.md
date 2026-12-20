@@ -55,6 +55,10 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 - **Czasy odpowiedzi (W1–W7) mierzymy w modelu otwartym:** żądania przychodzą w stałym tempie, niezależnie od tego,
   czy poprzednie się skończyły. Tempo pomiaru czasów to obciążenie nominalne: połowa przepustowości wymaganej dla
   danej ścieżki (np. W1 przy 15 zimnych listingach na sekundę, W6 przy 10 zamówieniach na sekundę).
+- **W10 przez Varnish z modelem `realistic`** (decyzja właściciela 2026-12-20): strony sklepu idą Service'em `varnish`
+  z nagłówkiem `Host` publicznego adresu sklepu, jak ruch z ingressu, trasy kasy i BFF (`CHECKOUT_PATHS`) do
+  `store-checkout`, model ruchu `TRAFFIC=realistic`. Budżet W10 dotyczy więc średniej z trafieniami cache HTML, a zimną
+  ścieżkę renderu pilnują W1 i W9. Raport przebiegu podaje trafienia Varnisha (`varnishstat`, `shop-varnish.txt`).
 - **Przepustowość (W9–W11)** to najwyższe stałe tempo modelu otwartego utrzymane przez 30 minut, przy którym czasy
   mieszczą się w W1–W7 i nie ma niepowodzeń. Liczba żądań w toku wynika z tempa i czasu (tempo × średni czas) i nie
   jest osobnym parametrem.

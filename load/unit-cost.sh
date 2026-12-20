@@ -21,7 +21,7 @@
 #
 #   UNIT_OUT (required)      a directory for the results: <row>/{before,after}/ the raw counters, <row>/samples.jsonl or the
 #                            result of k6, unit.md and unit.json the table
-#   UNIT_RATE=2              views per second of every row; UNIT_SECONDS=60 the length of a row (and of idle)
+#   UNIT_RATE=10             views per second of every row; UNIT_SECONDS=90 the length of a row (and of idle)
 #   UNIT_ROWS                the rows to run (default all, idle always first: without it nothing is subtracted)
 #   UNIT_HIT_ADDRESSES=10    the addresses of a -hit row
 #   UNIT_SEED=<unix time>    the seed of the list of addresses (baseline.py urls --seed); a new one gives addresses Varnish has not seen
@@ -50,8 +50,8 @@ out="${UNIT_OUT:-}"
 [ -n "$out" ] || fail "set UNIT_OUT (a directory for the results)"
 mkdir -p "$out" || fail "cannot create $out"
 out="$(cd "$out" && pwd)"
-rate="${UNIT_RATE:-2}"
-seconds="${UNIT_SECONDS:-60}"
+rate="${UNIT_RATE:-10}"
+seconds="${UNIT_SECONDS:-90}"
 hit="${UNIT_HIT_ADDRESSES:-10}"
 seed="${UNIT_SEED:-$(date -u +%s)}"
 backend="${UNIT_BACKEND:-compose}"
