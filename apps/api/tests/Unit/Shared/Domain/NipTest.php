@@ -10,7 +10,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The local check of a Polish tax identification number (docs/features/invoicing/spec.md, D12): ten digits once the
- * spaces and hyphens a person types are removed, with the checksum of weights 6,5,7,2,3,4,5,6,7.
+ * spaces and hyphens a person types are removed, beginning with a tax office code the KSeF accepts (TNrNIP), with the
+ * checksum of weights 6,5,7,2,3,4,5,6,7.
  */
 final class NipTest extends TestCase
 {
@@ -24,6 +25,8 @@ final class NipTest extends TestCase
         yield 'hyphens of a person' => ['123-45-63-218', '1234563218'];
         yield 'spaces' => [' 526 025 02 74 ', '5260250274'];
         yield 'checksum 0' => ['1100000000', '1100000000'];
+        yield 'a 0 second' => ['1010000002', '1010000002'];
+        yield 'a 0 third' => ['5200000007', '5200000007'];
     }
 
     #[DataProvider('valid')]
@@ -50,6 +53,8 @@ final class NipTest extends TestCase
         yield 'a non-breaking space' => ["123\u{A0}4563218"];
         yield 'a line feed' => ["1234563218\n"];
         yield 'zeros' => ['0000000000'];
+        yield 'a 0 first, with the checksum' => ['0123456789'];
+        yield '00 after the first digit, with the checksum (the KSeF refuses it)' => ['7007435673'];
     }
 
     #[DataProvider('invalid')]

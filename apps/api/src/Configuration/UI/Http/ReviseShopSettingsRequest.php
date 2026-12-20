@@ -23,7 +23,7 @@ final readonly class ReviseShopSettingsRequest
             new Assert\Callback(ShopSettingsBodyRules::SELLER_NAME_VALUE),
         ])]
         public mixed $sellerName,
-        #[OA\Property(type: 'string', description: 'Ten digits with a valid checksum; spaces and hyphens are removed.', example: '123-456-32-18')]
+        #[OA\Property(type: 'string', description: 'Ten digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum; spaces and hyphens are removed.', example: '123-456-32-18')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: ShopSettingsBodyRules::SELLER_NIP),
             new Assert\Type('string', message: ShopSettingsBodyRules::SELLER_NIP),
