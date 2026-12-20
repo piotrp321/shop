@@ -338,7 +338,7 @@ varnish:
   # Garage. At 10 million products the sitemap is about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every
   # one of them is cached; they live 1 hour, and the whole is purged by the tag `sitemap` after each run of sitemap-generate. A full cache
   # evicts the least recently used objects (an evicted page is rendered again). The limit of the container (resources.varnish) holds
-  # this size plus 64 MiB of overhead (tests/budget.py).
+  # this size plus the 384 MiB of overhead of the threads, the VCL and the allocator (tests/budget.py).
   size: 1G
 
 keycloak:
