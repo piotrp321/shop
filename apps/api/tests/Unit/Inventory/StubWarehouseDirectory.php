@@ -24,6 +24,11 @@ final class StubWarehouseDirectory implements WarehouseDirectory
         return [];
     }
 
+    public function idsOf(array $codes): array
+    {
+        return [];
+    }
+
     public function page(?WarehouseId $after, int $limit): array
     {
         return [];

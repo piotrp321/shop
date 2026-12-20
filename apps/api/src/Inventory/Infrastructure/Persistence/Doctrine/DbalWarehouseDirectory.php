@@ -10,6 +10,7 @@ use App\Inventory\Application\Query\WarehouseRef;
 use App\Inventory\Application\Query\WarehouseSummary;
 use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Warehouse\WarehouseId;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -21,6 +22,24 @@ final readonly class DbalWarehouseDirectory implements WarehouseDirectory
 
     public function __construct(private Connection $connection)
     {
+    }
+
+    public function idsOf(array $codes): array
+    {
+        if ([] === $codes) {
+            return [];
+        }
+        $ids = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT code, id FROM inventory_warehouse WHERE code IN (:codes)',
+            ['codes' => array_values(array_unique($codes))],
+            ['codes' => ArrayParameterType::STRING],
+        ) as $row) {
+            \assert(\is_string($row['code']) && \is_string($row['id']));
+            $ids[$row['code']] = $row['id'];
+        }
+
+        return $ids;
     }
 
     public function all(): array

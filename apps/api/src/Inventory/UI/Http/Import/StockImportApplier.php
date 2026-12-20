@@ -122,7 +122,10 @@ final readonly class StockImportApplier implements ImportApplier
     public function check(array $units): array
     {
         $rows = array_map(self::read(...), $units);
-        $stock = $this->stock(array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows))));
+        $stock = $this->stock(
+            array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows))),
+            array_values(array_filter(array_map(static fn (array $row): ?string => $row['code'], $rows))),
+        );
 
         return array_map(static function (array $row) use ($stock): ImportCheck {
             [$errors, $changed] = self::judge($row, $stock);
@@ -137,7 +140,7 @@ final readonly class StockImportApplier implements ImportApplier
     public function apply(ImportUnit $unit, ImportAuthor $author): ImportOutcome
     {
         $row = self::read($unit);
-        $stock = $this->stock(null === $row['sku'] ? [] : [$row['sku']]);
+        $stock = $this->stock(null === $row['sku'] ? [] : [$row['sku']], null === $row['code'] ? [] : [$row['code']]);
         [$errors, $changed] = self::judge($row, $stock);
         if ([] !== $errors) {
             throw new ImportUnitRejected($errors);
@@ -259,10 +262,11 @@ final readonly class StockImportApplier implements ImportApplier
 
     /**
      * @param list<string> $skus
+     * @param list<string> $warehouseCodes
      */
-    private function stock(array $skus): ImportStock
+    private function stock(array $skus, array $warehouseCodes): ImportStock
     {
-        $stock = $this->queryBus->dispatch(new GetImportStock($skus))->last(HandledStamp::class)?->getResult();
+        $stock = $this->queryBus->dispatch(new GetImportStock($skus, $warehouseCodes))->last(HandledStamp::class)?->getResult();
         \assert($stock instanceof ImportStock);
 
         return $stock;

@@ -29,6 +29,15 @@ interface WarehouseDirectory
     public function find(WarehouseId $id): ?WarehouseSummary;
 
     /**
+     * The warehouses with the given codes, in one read; an unknown code is absent.
+     *
+     * @param list<string> $codes in capitals
+     *
+     * @return array<string, string> warehouse id by code
+     */
+    public function idsOf(array $codes): array;
+
+    /**
      * The warehouses of many variants in one read.
      *
      * @param list<VariantId> $variantIds
