@@ -36,6 +36,7 @@ final class ShopSettingsTest extends TestCase
         yield 'control character in the name' => [["Sklep\u{0}", ...\array_slice($valid, 1)], 'sellerName', 'Nazwa sprzedawcy zawiera niedozwolone znaki.'];
         yield 'line separator in the name' => [["Sklep\u{2028}Demo", ...\array_slice($valid, 1)], 'sellerName', 'Nazwa sprzedawcy zawiera niedozwolone znaki.'];
         yield 'wrong checksum' => [[$valid[0], '1234563219', ...\array_slice($valid, 2)], 'sellerNip', 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.'];
+        yield 'no tax office code, a valid checksum' => [[$valid[0], '7007435673', ...\array_slice($valid, 2)], 'sellerNip', 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'];
         yield 'blank number' => [[$valid[0], ' ', ...\array_slice($valid, 2)], 'sellerNip', 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.'];
         yield 'blank street' => [[$valid[0], $valid[1], '', $valid[3], $valid[4]], 'sellerStreet', 'Ulica jest wymagana.'];
         yield 'long street' => [[$valid[0], $valid[1], str_repeat('a', 101), $valid[3], $valid[4]], 'sellerStreet', 'Ulica może mieć najwyżej 100 znaków.'];

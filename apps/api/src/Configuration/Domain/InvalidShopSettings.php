@@ -43,6 +43,11 @@ final class InvalidShopSettings extends \DomainException implements InvalidInput
         return new self(self::SELLER_NIP, 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.');
     }
 
+    public static function nipTaxOfficeCode(): self
+    {
+        return new self(self::SELLER_NIP, 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.');
+    }
+
     public static function streetRequired(): self
     {
         return new self(self::SELLER_STREET, 'Ulica jest wymagana.');
