@@ -4,7 +4,7 @@
 # local stack) and `profiler`, the configuration of `prod` with the profiler, run only by the Deployment `api-profiler`
 # of the cluster (no ingress, port-forward only; infra/k8s/CLAUDE.md). The profiles hold the headers of the request,
 # the bearer token included, and the serialized responses (the environment of the process, with the secrets of the pod, is
-# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay 48 h on the volume of that pod,
+# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay 24 h on the volume of that pod,
 # which nobody else reads. In `dev` the profiler exists only with the debug flag: a console command run with --no-debug has
 # none, because since Symfony 8.1 the serializer collector keeps every serialization of the process (every message sent)
 # whether a profile is collected or not, and a long command never resets it.
@@ -26,7 +26,7 @@ when@profiler:
             collect: false
             collect_parameter: _profile
             collect_serializer_data: true
-            # A volume of its own in the cluster (mounted at /var/profiler by the Deployment api-profiler), kept 48 h
+            # A volume of its own in the cluster (mounted at /var/profiler by the Deployment api-profiler), kept 24 h
             # (infra/k8s/scripts/profiler.sh). A fixed path, not an env() parameter: the framework bundle bakes the dsn into
             # the compiled container, where an env() default with a parameter stays literal and the profiler fails to start.
             dsn: 'file:/var/profiler/symfony'
