@@ -84,7 +84,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(11, len(ingresses))
+        self.assertEqual(12, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -110,7 +110,7 @@ class IngressTest(unittest.TestCase):
             self.assertTrue(headers["stsIncludeSubdomains"], case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(11, len(ingresses), case)
+            self.assertEqual(12, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -151,8 +151,17 @@ class IngressTest(unittest.TestCase):
                 [(path, "Prefix", "store-checkout", 3000) for path in ("/cart", "/checkout", "/auth", "/_next/static")], paths_of(pages), case,
             )
             self.assertNotIn(BUFFERING, middlewares_of(pages), case)
-            self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout", "/api/site")], paths_of(api), case)
+            self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout")], paths_of(api), case)
             self.assertIn(BUFFERING, middlewares_of(api), case)
+
+    def test_the_switches_of_the_store_go_through_varnish(self):
+        """`/api/site` is the same for everyone and constant for a deployment: Varnish caches it (tag `pages`), the ingress does not
+        send it to store-checkout; the path is longer than `/api/`, so it wins over the BFF route of `store`."""
+        for case in ("prod", "ci"):
+            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
+            self.assertEqual([("/api/site", "Prefix", "varnish", 80)], paths_of(ingresses["store-site"]), case)
+            self.assertNotIn(BUFFERING, middlewares_of(ingresses["store-site"]), case)
+            self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-site"]["spec"]["rules"][0]["host"], case)
 
     def test_the_store_is_at_its_subdomain_in_prod_and_at_the_domain_elsewhere(self):
         """global.storeSubdomain: prod serves the store at store.worf.pl and nothing at worf.pl itself; ci at the domain."""

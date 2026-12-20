@@ -18,7 +18,7 @@ VCL `infra/varnish/default.vcl`, testy `infra/varnish/tests/*.vtc` (`make varnis
 - Drzewo kategorii: strony katalogu czekają na `loadCategoryTreeForRequest()` (ścisły), layout używa łagodnego
   `loadMenuCategories()` (koszyk i konto działają bez menu i nie są cache'owane).
 - Klucz Varnisha to znormalizowany adres z listy parametrów F2; sklep dostaje adres po normalizacji. Strona nie może
-  czytać ciasteczek, nagłówków ani zmiennych wdrożenia (`/api/site` czyta przeglądarka).
+  czytać ciasteczek, nagłówków ani zmiennych wdrożenia (`/api/site` czyta przeglądarka; Varnish trzyma go 5 minut pod tagiem `pages`, VCL `site_backend_response`).
 - „Stara strona” po zmianie produktu: najpierw `failed` i kolejki `scheduled`/`events` (skill `messaging`), potem
   log `storefront cache` workera; listing odświeża się dopiero w następnym oknie (30 s) po zapisie w indeksie,
   lista wszystkich produktów i wyszukiwarka tylko po TTL 30 s.

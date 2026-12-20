@@ -11,7 +11,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   kończy się kodem niezerowym (99; 108 – odrzucone zamówienie przerywa przebieg; 2 – stos nie działa). k6 biegnie
   w sieci stosu i woła `http://store:3000` oraz `http://api`; `Origin` zapisów to publiczny adres sklepu (`STORE_URL`
   kontenera sklepu), którego BFF wymaga. CI uruchamia ten cel po testach E2E. Z `CHECKOUT_URL=http://store-checkout:3000`
-  (usługa profilu `checkout` przy `STORE_MODE=production`) koszyk, kasa, logowanie, `/api/site` i paczki JS idą do drugiego
+  (usługa profilu `checkout` przy `STORE_MODE=production`) koszyk, kasa, logowanie i paczki JS idą do drugiego
   serwera sklepu, jak w klastrze (`lib/config.js`, `docs/features/overload-protection/spec.md`, R6).
 - `make load-cookies` – test klienta k6 (`lib/http.js`) na serwerze, który ustawia ciasteczko z `Secure`, w Dockerze, bez stosu
   (`test/cookies.sh`). Sklep za ingressem z TLS (klaster) ustawia ciasteczka z `Secure`, a k6 woła go po `http://store:3000`, gdzie
@@ -387,7 +387,7 @@ kontroli zgodności.
 
 Etap `shop` celu `make -C infra/k8s measure` (decyzja właściciela 2026-12-20) wysyła strony sklepu przez Service `varnish`
 z nagłówkiem `Host` publicznego adresu sklepu (`STORE_HOST`), jak ruch z ingressu. Trasy `CHECKOUT_PATHS` (kasa, koszyk,
-`/api/site`, logowanie, paczki JS) idą do `store-checkout:3000`, a API do `http://api` (bez Varnisha), tak jak je rozdziela
+logowanie, paczki JS) idą do `store-checkout:3000`, a API do `http://api` (bez Varnisha), tak jak je rozdziela
 ingress. Model ruchu to `TRAFFIC=realistic` (domyślny w `shop.js`; zmienia go tylko `MEASURE_SHOP_ENV`). W10 mierzy więc
 sklep z cache HTML Varnisha; zimną ścieżkę renderu pilnują W1 i W9. Po przebiegu `shop-varnish.txt` w `MEASURE_OUT` podaje
 trafienia i chybienia Varnisha z `varnishstat` (różnica liczników sprzed i po przebiegu).

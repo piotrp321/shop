@@ -1,0 +1,97 @@
+varnishtest "/api/site of the store: one copy for every client, the tag pages, only the exact URL with GET or HEAD"
+
+server s1 -listen 127.0.0.1:3000 {
+	# The first request: nothing of the client reaches the store, and a header that names the kind of a page is dropped.
+	rxreq
+	expect req.url == "/api/site"
+	expect req.http.Cookie == <undef>
+	expect req.http.Authorization == <undef>
+	expect req.http.X-Shop-Page == <undef>
+	txresp -hdr "Content-Type: application/json" -hdr "Cache-Control: public, max-age=300" -hdr "Vary: Accept-Encoding" -hdr "X-Correlation-ID: first" -body {{"demoNotice":false}}
+
+	# Always to the store: another method, a query string.
+	rxreq
+	expect req.method == "POST"
+	txresp -status 405 -body "post"
+	rxreq
+	expect req.url == "/api/site?x=1"
+	txresp -hdr "Content-Type: application/json" -body "query"
+
+	# After the purge of the tag pages.
+	rxreq
+	expect req.url == "/api/site"
+	txresp -hdr "Content-Type: application/json" -hdr "Cache-Control: public, max-age=300" -body {{"demoNotice":true}}
+
+	# Not a 200: given to that client only, nothing is kept.
+	rxreq
+	expect req.url == "/api/site"
+	txresp -status 404 -body "gone"
+	rxreq
+	expect req.url == "/api/site"
+	txresp -hdr "Content-Type: application/json" -hdr "Cache-Control: public, max-age=300" -body {{"demoNotice":true}}
+} -start
+
+setenv VARNISH_PURGE_SECRET "s3cret"
+varnish v1 -arg "-a http=127.0.0.1:0" -arg "-a purge=127.0.0.1:0" -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+
+client c1 {
+	txreq -url "/api/site" -hdr "Cookie: s=1" -hdr "Authorization: Bearer x" -hdr "X-Shop-Page: home" -hdr "Host: any.example"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.X-Cache == "MISS"
+	expect resp.http.Cache-Control == "public, max-age=300"
+	expect resp.http.xkey == <undef>
+	expect resp.http.X-Correlation-ID == <undef>
+	expect resp.body == {{"demoNotice":false}}
+
+	# Another client, another host, no gzip: the same copy.
+	txreq -url "/api/site" -hdr "Host: other.example"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+	expect resp.body == {{"demoNotice":false}}
+	txreq -req HEAD -url "/api/site"
+	rxresp -no_obj
+	expect resp.status == 200
+	expect resp.http.X-Cache == "HIT"
+
+	txreq -req POST -url "/api/site"
+	rxresp
+	expect resp.status == 405
+	txreq -url "/api/site?x=1"
+	rxresp
+	expect resp.body == "query"
+	expect resp.http.X-Cache == "MISS"
+} -run
+
+client c2 -connect ${v1_purge_sock} {
+	txreq -req PURGE -url "/" -hdr "xkey-purge: pages" -hdr "X-Purge-Token: s3cret"
+	rxresp
+	expect resp.status == 200
+	expect resp.reason == "Purged 1"
+} -run
+
+client c3 {
+	txreq -url "/api/site"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	expect resp.body == {{"demoNotice":true}}
+	txreq -url "/api/site"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+} -run
+
+client c4 -connect ${v1_purge_sock} {
+	txreq -req PURGE -url "/" -hdr "xkey-purge: pages" -hdr "X-Purge-Token: s3cret"
+	rxresp
+	expect resp.reason == "Purged 1"
+} -run
+
+client c5 {
+	txreq -url "/api/site"
+	rxresp
+	expect resp.status == 404
+	txreq -url "/api/site"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.X-Cache == "MISS"
+} -run

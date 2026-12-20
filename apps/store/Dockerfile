@@ -50,7 +50,11 @@ RUN --mount=type=secret,id=sentry_auth_token \
 # Production image: the standalone server only (traced dependencies, no npm, no sources), run by the unprivileged user.
 FROM node AS prod
 
+# A larger young generation (the default semi-space is 16 MB): the objects of a render die young, so a scavenge that
+# runs less often copies fewer survivors (GC was 14-15% of the CPU profile, docs/reports/perf-stage3c-diagnosis-2026-12-20.md, P7).
+# The same value is in infra/docker-compose.yml (`store`, run from the dev stage).
 ENV NODE_ENV=production \
+    NODE_OPTIONS=--max-semi-space-size=32 \
     HOSTNAME=0.0.0.0 \
     PORT=3000
 

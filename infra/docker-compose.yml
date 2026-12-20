@@ -590,6 +590,8 @@ services:
       SENTRY_DSN: ""
       # `dev` (`next dev`, default) or `production` (`next build` + `next start`), see command.
       STORE_MODE: ${STORE_MODE:-dev}
+      # The young generation of V8 as in the production image (apps/store/Dockerfile, stage prod).
+      NODE_OPTIONS: --max-semi-space-size=32
       # The server calls the API over the compose network, never through the browser-facing port.
       API_INTERNAL_URL: http://api
       # The catalog reads (list, categories, offers) go through Varnish; the cart, checkout and login never do.

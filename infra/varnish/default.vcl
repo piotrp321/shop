@@ -86,6 +86,20 @@ sub vcl_recv {
         return (hash);
     }
 
+    # The switches of the deployment for the browser (apps/store/app/api/site/route.ts): the same for every client and
+    # constant for a deployment, so one copy serves everyone. Only this exact URL; with a query string, or a method other
+    # than GET and HEAD, it goes to the store as it is. The tag `pages` makes the purge of a deployment remove it.
+    if (req.url == "/api/site") {
+        set req.backend_hint = store;
+        unset req.http.X-Shop-Page;
+        if (req.method != "GET" && req.method != "HEAD") {
+            return (pass);
+        }
+        unset req.http.Cookie;
+        unset req.http.Authorization;
+        return (hash);
+    }
+
     set req.backend_hint = store;
     call page_recv;
     if (!req.http.X-Shop-Page) {
@@ -238,6 +252,9 @@ sub vcl_backend_response {
     if (bereq.http.X-Shop-Page) {
         call page_backend_response;
     }
+    if (bereq.url == "/api/site") {
+        call site_backend_response;
+    }
 
     # The identifier belongs to the request that filled the cache (docs/features/hardening/spec.md, D9); a hit must not
     # hand it to another client. The built-in rules run first: whatever they do not cache (a pass, hit-for-miss for
@@ -286,6 +303,26 @@ sub page_backend_response {
     unset beresp.http.X-Correlation-ID;
     set beresp.do_gzip = true;
     return (deliver);
+}
+
+# The switches are kept for the 5 minutes the store lets the browser keep them (Cache-Control: public, max-age=300), and
+# an hour longer when the store does not answer (the cart and the checkout, which read them in the browser, go on). Any
+# answer but a plain 200 is passed to this client only; a failed refresh of an old copy keeps the old copy.
+sub site_backend_response {
+    if (beresp.status != 200 || beresp.http.Set-Cookie) {
+        if (bereq.is_bgfetch || beresp.status >= 500) {
+            return (abandon);
+        }
+        set beresp.ttl = 0s;
+        set beresp.grace = 0s;
+        set beresp.uncacheable = true;
+        return (deliver);
+    }
+    set beresp.ttl = 5m;
+    set beresp.grace = 1h;
+    set beresp.http.xkey = "pages";
+    unset beresp.http.Vary;
+    set beresp.do_gzip = true;
 }
 
 sub vcl_backend_error {
