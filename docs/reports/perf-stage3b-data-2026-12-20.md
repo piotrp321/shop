@@ -8,7 +8,7 @@ podano UTC; pliki k6 i Varnisha są w UTC (CET = UTC+1).
 
 | Punkt zlecenia | Stan |
 |---|---|
-| 1. W10 przez Varnish, `realistic`, 0,25 / 0,5 / 0,75 | 0,25 i 0,5 zmierzone (0,5 dwa razy). **0,75 pominięty**: już 0,25 jest nasycone (niżej), 0,5 jeszcze bardziej |
+| 1. W10 przez Varnish, `realistic`, 0,25 / 0,5 / 0,75 | 0,25 i 0,5 zmierzone (0,5 dwa razy). **0,75 pominięty**: przy 0,25 węzeł ma 96% zajęcia CPU i 5xx, przy 0,5 k6 odrzuca 54% (`s05`) i 50% (`s05b`) iteracji browse |
 | 2. Pętla zdarzeń Node, profil CPU `store` | p99 i max z metryk sklepu; p50 niedostępne (metryka go nie ma); dwa profile CPU po 60 s (`profiles/*.cpuprofile`) |
 | 3. Pamięć przy 0,5 | Zebrane (Varnish, PostgreSQL, ES, page cache, working set), z zastrzeżeniami niżej |
 | 4. SPX i Symfony Profiler | **Do uzupełnienia po naprawie `api-profiler`** (naprawia osobna sesja); w tym oknie nie wykonane: pod `api-profiler` (obraz z wdrożenia `profiler=true` z 17:35) nie przechodzi readiness (HTTP 500 na `/health`): `Unable to create the storage directory (%kernel.project_dir%/var/profiler)`, czyli ścieżka katalogu profili jest nieprzetworzonym wyrażeniem, a `PROFILER_DIR=/var/profiler/symfony` w środowisku poda jej nie nadpisuje. Zatrzymany (`profiler ON=0`), nic nie naprawiano (zakaz zmian charta) |
@@ -41,10 +41,10 @@ przez panel (konto `test-admin`). Konta testowe były włączone na czas okna (`
 
 ## Zastrzeżenia (czytaj przed liczbami)
 
-1. **Nasycenie.** Węzeł ma 99% zajęcia już przy 0,5 i 96% przy 0,25 (tabela CPU). Osiągnięta przepustowość stron to
-   ok. 33 strony/s (0,25), 31 (0,5) i 32 (0,5, `s05b`), czyli przy 0,5 k6 nie podał zakładanych 75/s
-   (`dropped_iterations` browse w werdykcie każdego przebiegu). Liczby 0,5 opisują zatem sklep pod przeciążeniem, nie
-   przy 75 stronach/s.
+1. **Nasycenie.** Węzeł ma 96% zajęcia CPU przy 0,25 i 99% przy 0,5 (tabela CPU). Cel scenariusza browse to iteracje,
+   nie odsłony: 90% iteracji to odsłona katalogu, 10% to koszyk (`load/shop.js`, `browse`). Przy 0,25 k6 wykonał
+   11 110 z 11 250 iteracji (odrzucił 140), przy 0,5 20 741 z 45 000 (`s05`) i 11 267 z 22 500 (`s05b`). Odsłony
+   udane (bez 5xx) to 31,8/s (0,25), 25,5/s (`s05`) i 27,3/s (`s05b`). Liczby 0,5 opisują sklep pod przeciążeniem.
 2. **Restarty Varnisha (OOMKilled).** Kontener `varnish` (limit 768 Mi, storage `malloc` 512M) został zabity przez OOM
    dwa razy: 17:14:54 UTC (w `s05`, ok. 2 min po starcie) i 17:31:50 UTC (w `s05b`); working set dochodził do 780–790 MB
    w każdym przebiegu. Każdy restart zerował cache (`MAIN.uptime` 755 s po `s05`, 383 s po `s05b`), więc liczniki
@@ -115,12 +115,53 @@ Przebiegi tabel: `0,25` = `s025`, `0,5` = `s05` i `s05b`.
 Zamówienia złożone: 1476 (0,25), 3857 (0,5, 600 s), 1945 (0,5, 300 s); odmowy zapisu 0, 429 0. Świeżość ceny:
 p50 6,2 s (0,25), 6,0 s (0,5, `s05`); „undecided” 23 / 116 / 59 sond.
 
-Osiągnięte strony na sekundę (kategoria + kategoria z filtrem + wyszukiwarka + wyszukiwarka z filtrem + produkt):
-0,25: 33,4 (cel 37,5); 0,5 `s05`: 31,1 (cel 75); 0,5 `s05b`: 33,9 (cel 75).
+### Przepustowość: iteracje, odsłony wykonane i udane
 
-Odpowiedzi 5xx w `api_listing`, kategoriach i wyszukiwaniach to 503 z API: log API zawiera 2257 wpisów
-`search_unavailable` z `cause: no_slot` („No search place of this pod is free”) w ogonie logu poda `api` po przebiegach
-(`api-log-tail.txt`); `backend_fail` Varnisha 0 (`fetch_failed` 2 na całe życie poda).
+Scenariusz browse ma cel w iteracjach na sekundę (37,5 przy 0,25, 75 przy 0,5). Iteracja to odsłona katalogu
+(kategoria, wyszukiwarka, produkt po 30%) albo koszyk (10%: dodanie, odczyt `/api/cart`, strona `/cart`). Odsłona
+wykonana to żądanie strony, na które k6 dostał odpowiedź; udana to wykonana bez 5xx ani błędu sieci
+(`server_error_rate` z `shop.jsonl`, liczba 5xx = żądania × udział, zaokrąglona). Odrzucone iteracje to
+`dropped_iterations` k6 (brak wolnego VU w chwili startu). Wykonane + odrzucone = cel × czas.
+
+| Przebieg | cel iteracji browse | wykonane iteracje | odrzucone (k6) | odsłony katalogu wykonane | w tym 5xx | odsłony udane | koszyk (iteracje) | koszyk 5xx |
+|---|---|---|---|---|---|---|---|---|
+| s025 (300 s) | 37.5/s (11250) | 11110 (37.03/s) | 140 | 10006 (33.35/s) | 457 | 9549 (31.83/s) | 1104 (3.68/s) | 0 |
+| s05 (600 s) | 75/s (45000) | 20741 (34.57/s) | 24258 | 18676 (31.13/s) | 3401 | 15275 (25.46/s) | 2065 (3.44/s) | 0 |
+| s05b (300 s) | 75/s (22500) | 11267 (37.56/s) | 11232 | 10165 (33.88/s) | 1985 | 8180 (27.27/s) | 1102 (3.67/s) | 0 |
+
+| Przebieg | rodzaj | wykonane | 5xx | udane | udane/s |
+|---|---|---|---|---|---|
+| s025 | category | 2842 | 199 | 2643 | 8.81 |
+| s025 | category_filtered | 454 | 49 | 405 | 1.35 |
+| s025 | search | 2726 | 112 | 2614 | 8.71 |
+| s025 | search_filtered | 651 | 97 | 554 | 1.85 |
+| s025 | product | 3333 | 0 | 3333 | 11.11 |
+| s05 | category | 5451 | 1321 | 4130 | 6.88 |
+| s05 | category_filtered | 813 | 367 | 446 | 0.74 |
+| s05 | search | 5058 | 1014 | 4044 | 6.74 |
+| s05 | search_filtered | 1160 | 596 | 564 | 0.94 |
+| s05 | product | 6194 | 103 | 6091 | 10.15 |
+| s05b | category | 2986 | 771 | 2215 | 7.38 |
+| s05b | category_filtered | 456 | 222 | 234 | 0.78 |
+| s05b | search | 2783 | 589 | 2194 | 7.31 |
+| s05b | search_filtered | 630 | 333 | 297 | 0.99 |
+| s05b | product | 3310 | 70 | 3240 | 10.80 |
+
+| Przebieg | scenariusz | cel/s | wykonane | odrzucone | 5xx % |
+|---|---|---|---|---|---|
+| s025 | api_listing | 7.5 | 2250 żąd. | 0 | 6.18 |
+| s025 | checkout | 5 | 4464 żąd. | 8 | 0.09 |
+| s025 | writes | 12.5 | 5703 żąd. | 0 | 0.00 |
+| s05 | api_listing | 15 | 8993 żąd. | 7 | 25.55 |
+| s05 | checkout | 10 | 11860 żąd. | 1999 | 0.02 |
+| s05 | writes | 25 | 22575 żąd. | 30 | 0.00 |
+| s05b | api_listing | 15 | 4493 żąd. | 6 | 26.49 |
+| s05b | checkout | 10 | 5941 żąd. | 1002 | 0.00 |
+| s05b | writes | 25 | 11309 żąd. | 30 | 0.00 |
+
+Każda odsłona katalogu ma też `page_site` i `page_cart_summary` (żądania przeglądarki po HTML), stąd ich liczba równa
+sumie odsłon katalogu; obie bez 5xx. `checkout` i `writes` liczą żądania, nie iteracje (kilka żądań na iterację).
+
 
 ### Skąd 503 (Varnish a backendy)
 
@@ -130,13 +171,18 @@ Odpowiedzi 5xx w `api_listing`, kategoriach i wyszukiwaniach to 503 z API: log A
 - Log `varnishncsa`: 503 to odpowiedzi backendów przekazane przez Varnisha ze średnim czasem 250 ms
   (1106 z 1183 w `s05` poniżej 1 s; 55 w 1–3 s), czyli szybkie odmowy, nie timeouty. `s025`: 2813 z 64 640 żądań
   (4,4%); `s05` do restartu: 1183 z 15 832 (7,5%).
-- Podział 503 po ścieżce: `s025`: API `products/` 869, `product-facets/` 818, strony `szukaj` 345 oraz strony
-  kategorii (`rower` 77, `turystyka` 61, `sporty-wodne` 60 itd.); `s05`: API `products/` 378, `product-facets/` 327,
-  strony `szukaj` 136, kategorie 20–28 na slug. Strony z 503 to SSR `store`, który dostał 503 od API przy
-  `products` lub `product-facets`.
-- Źródło w API: log poda `api` ma `search_unavailable` z `cause: no_slot` („No search place of this pod is free”),
-  przy jednej replice `api` (admission control wyszukiwania), oraz błędy limitera Redis („read error on connection to redis:6379”).
-  503 nie dotyczy tras `product-offers`, `similar`, `reviews`, `categories`.
+- Podział 503 po ścieżce (log Varnisha): `s025`: API `/api/v1/products` 869, `/api/v1/product-facets` 818,
+  `/api/v1/products/<id>/similar` 374; strony `szukaj` 345 i strony kategorii 407 (`rower` 77, `turystyka` 61,
+  `sporty-wodne` 60 itd.); strony produktu 0. `s05` (do restartu): `products` 378, `product-facets` 327, `similar` 183,
+  strony `szukaj` 136, kategorie 20–28 na slug. `product-offers`, `reviews`, `categories` i `products/<id>`: 0.
+  Strony produktu nie miały 503 w logu `s025` mimo 374 odpowiedzi 503 z `similar` w tym samym przebiegu; w k6
+  produkt ma 5xx 0% (0,25) i 1,66–2,11% (0,5).
+- Źródło w API (`api-log-tail.txt`: ogon logu poda `api`, tylko 17:32:56–17:34:48 UTC, czyli 112 s w `s05b`):
+  2257 odpowiedzi 503, każda z wpisem `search_unavailable` o tym samym `correlation_id`, wszystkie z
+  `surface: listing`: `products` 1193 (`no_slot`), `product-facets` 616 (`no_slot`) i 74 (`timeout`), `similar` 374
+  (`no_slot`, „No search place of this pod is free”). Odpowiedzi 503 mają `Retry-After: 5` i `Cache-Control: no-store`.
+  W tym samym logu są też błędy limitera Redis („read error on connection to redis:6379”); ich związku z 503
+  nie sprawdzano. Inne okna (`s025`, `s05`) nie mają zachowanego logu API.
 
 ### CPU węzła i podów, `steal`, iowait
 
@@ -262,11 +308,11 @@ static/other                                  110   43.6     0       3.9       1
 pages: {'page:search': 989, 'page:product': 989, 'page:listing': 981, 'page:home': 133}
 ```
 
-Wywołania API na odsłonę (stosunek liczby wywołań do liczby stron tego rodzaju w `s025`): produkt: `product-offers`
-(pojedyncze `productId`) 2995, `similar` 2995, `reviews` 2995, `products/<id>` 757; listing/wyszukiwarka:
-`products` 1127+707+1506+474 (kategoria bez/ze stroną, fraza), `product-facets` 1927+2123, `categories` 2213 (w ncsa
-`s025` łącznie 11 853 trafień, 100% hit) i `product-offers` z wieloma `productId` 6992. Pełna lista wzorców w
-`s025/ncsa.txt` (kolumny: hit/miss, status, czas µs, Host, URL).
+Liczby w tabelach `api:` to **sumy wywołań w logu Varnisha** w całym oknie (SSR sklepu i setup k6 razem), nie
+wywołania jednej odsłony. Log nie ma identyfikatora odsłony, więc wywołań nie przypisano do pojedynczych stron i nie
+wyliczono średniej na odsłonę; strony z trafieniem w Varnishu nie wywołują SSR, a setup k6 i scenariusz kasy wołają
+część tych samych tras. Liczba wywołań API na odsłonę zostaje do zmierzenia (profiler albo Sentry Tracing).
+Pełny log: `s025/ncsa.txt` (kolumny: hit/miss, status, czas µs, Host, URL).
 
 ## 2. Pętla zdarzeń Node
 
