@@ -5,6 +5,3 @@ extends:
 rules:
   # A demo project without a licence of its API.
   info-license: off
-  # `nullable: true` next to `allOf` with one `$ref` is how OpenAPI 3.0 marks a nullable reference; the generated
-  # clients (openapi-typescript) and the contract validation of the tests read it as "the schema or null".
-  nullable-type-sibling: off

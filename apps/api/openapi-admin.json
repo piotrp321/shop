@@ -15418,10 +15418,16 @@
                     },
                     "productCount": {
                         "description": "The products directly in the category (main or additional, drafts too), up to 1000; null unless asked for with `withCounts=true`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -15497,51 +15503,87 @@
                 ],
                 "properties": {
                     "paidToShip": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "awaitingPayment": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pendingRefunds": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "overdueRefunds": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "returnRequests": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "overdueComplaints": {
                         "description": "The complaints of `returnRequests` past the term of the answer; null with `returnRequests`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -15576,10 +15618,16 @@
                     },
                     "total": {
                         "description": "How many orders match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -15647,10 +15695,16 @@
                     },
                     "refund": {
                         "description": "The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderListRefund"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -15814,28 +15868,46 @@
                     },
                     "shippingAddress": {
                         "description": "The shipping address; null for an order to a pickup point.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderAddress"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pickupPoint": {
                         "description": "The copy of the pickup point of the order; null for an order to an address.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderPickupPoint"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "billingDetails": {
                         "description": "Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderBillingDetails"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -15847,46 +15919,76 @@
                     },
                     "discount": {
                         "description": "The discount code the order was placed with; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderDiscount"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "cartPromotion": {
                         "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "freeDelivery": {
                         "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "delivery": {
                         "description": "The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderDelivery"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "shipment": {
                         "description": "The shipment, only once a tracking number is written (at the shipment or afterwards); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderShipment"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -15956,10 +16058,16 @@
                     },
                     "refund": {
                         "description": "The refund of an order cancelled by staff after its payment; null for any other order (a return has its own, in `returns`).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderRefund"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -16074,10 +16182,16 @@
                         "$ref": "#/components/schemas/BackofficeReturnRequestKind"
                     },
                     "reason": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            },
+                            {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -16164,10 +16278,16 @@
                     },
                     "total": {
                         "description": "How many requests match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -16216,10 +16336,16 @@
                         "$ref": "#/components/schemas/BackofficeReturnRequestKind"
                     },
                     "reason": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            },
+                            {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -16260,10 +16386,16 @@
                                 "example": "Kurtka przeciwdeszczowa"
                             },
                             "image": {
-                                "nullable": true,
-                                "allOf": [
+                                "anyOf": [
                                     {
                                         "$ref": "#/components/schemas/BackofficeOrderLineImage"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
                                     }
                                 ]
                             }
@@ -16379,10 +16511,16 @@
                         "$ref": "#/components/schemas/BackofficeReturnRequestKind"
                     },
                     "reason": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeReturnRequestReason"
+                            },
+                            {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -16754,10 +16892,16 @@
                     },
                     "image": {
                         "description": "The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderLineImage"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -16801,10 +16945,16 @@
                     },
                     "promotion": {
                         "description": "The promotion that gave the unit price when the order was placed; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderLinePromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -17027,10 +17177,16 @@
                 "properties": {
                     "from": {
                         "description": "Null for the placement.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderStatus"
+                            },
+                            {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -17430,10 +17586,16 @@
                     },
                     "restock": {
                         "description": "The goods of the return put back on the stock; null until then.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeOrderRestock"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -17564,10 +17726,16 @@
                     },
                     "total": {
                         "description": "How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -17626,10 +17794,16 @@
                     },
                     "customer": {
                         "description": "The buyer of the order as the order has them; null only when the order is no longer known.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BackofficeBuyer"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -17661,10 +17835,16 @@
                     },
                     "completion": {
                         "description": "Null while the refund is to do.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/PaymentRefundCompletionFields"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -17785,10 +17965,16 @@
                     },
                     "refund": {
                         "description": "Null when the payment needs no refund.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/PaymentRefund"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -18219,10 +18405,16 @@
                     },
                     "total": {
                         "description": "How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -18799,10 +18991,16 @@
                     },
                     "total": {
                         "description": "How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -18844,10 +19042,16 @@
                     },
                     "productImage": {
                         "description": "The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ImageViewResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -20342,7 +20546,8 @@
                         "default": null,
                         "enum": [
                             "courier",
-                            "pickup_point"
+                            "pickup_point",
+                            null
                         ]
                     }
                 },
@@ -20424,7 +20629,8 @@
                         "default": null,
                         "enum": [
                             "courier",
-                            "pickup_point"
+                            "pickup_point",
+                            null
                         ]
                     }
                 },
@@ -21652,10 +21858,16 @@
                     },
                     "total": {
                         "description": "The count of the entries of the filters, only on the first page.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -21694,10 +21906,16 @@
                 "properties": {
                     "productCount": {
                         "description": "The estimated number of products. Null while the database has no statistics of the products yet (they are refreshed after a mass change and by the autovacuum).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/DashboardProductCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -21728,109 +21946,181 @@
                 "properties": {
                     "paidToShip": {
                         "description": "Paid orders waiting for shipping (`/orders?status=paid`). With `orders.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "awaitingPayment": {
                         "description": "Orders not paid yet (`/orders?status=new`). With `orders.pending_payments.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pendingRefunds": {
                         "description": "Refunds to do (`/orders?refund=pending`). With `finance.refunds.manage`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "overdueRefunds": {
                         "description": "Refunds past their due date (`/orders?refund=overdue`). With `finance.refunds.manage`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "outOfStockVariants": {
                         "description": "Variants with nothing available (`/inventory?level=out_of_stock`). With `inventory.stock.change`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "lowStockVariants": {
                         "description": "Variants with 1 to 5 available (`/inventory?level=low_stock`). With `inventory.stock.change`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "productsWithoutImages": {
                         "description": "Products with no image (`/products?images=none`). With `catalog.products.manage`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "paymentRefunds": {
                         "description": "Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). With `finance.refunds.manage`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pendingReviews": {
                         "description": "Reviews waiting for moderation (`/reviews?status=pending`). With `catalog.reviews.moderate`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "rejectedInKsef": {
                         "description": "Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). With `finance.invoices.manage`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "returnRequests": {
                         "description": "Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). With `returns.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "overdueComplaints": {
                         "description": "The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. With `returns.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -21922,10 +22212,16 @@
                 "properties": {
                     "catalog": {
                         "description": "Null unless the staff member has `catalog.products.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/DashboardCatalogResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -21934,10 +22230,16 @@
                     },
                     "sales": {
                         "description": "Null unless the staff member has `reports.sales.view`.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/DashboardSalesResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -23669,10 +23971,16 @@
                     },
                     "total": {
                         "description": "How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -24699,10 +25007,16 @@
                     },
                     "stock": {
                         "description": "The stored stock, null when the variant has no stock record (nothing on the shelf, nothing reserved).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ListedStockResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -24717,10 +25031,16 @@
                     },
                     "warehouse": {
                         "description": "The stock in the warehouse of `warehouseId`; null without it.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/WarehouseListedStockResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -24794,10 +25114,16 @@
                     },
                     "image": {
                         "description": "The first image of the product in the `thumbnail` size; null when it has none.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/StockListImageResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -24828,10 +25154,16 @@
                     },
                     "total": {
                         "description": "How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -25104,7 +25436,8 @@
                             "inventory_count",
                             "damage",
                             "loss",
-                            "other"
+                            "other",
+                            null
                         ]
                     },
                     "note": {
@@ -25861,10 +26194,16 @@
                     },
                     "total": {
                         "description": "How many customers match the search, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -26285,10 +26624,16 @@
                     },
                     "price": {
                         "description": "The stored price, null when the variant has no price yet.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ListedPriceResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -26358,10 +26703,16 @@
                     },
                     "total": {
                         "description": "How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -26500,10 +26851,16 @@
                     },
                     "total": {
                         "description": "How many codes match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
@@ -27092,10 +27449,16 @@
                     },
                     "total": {
                         "description": "How many promotions match the filter, up to 10 000; on the first page (no `after`) only, null on the next ones.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/BoundedCountResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }

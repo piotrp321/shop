@@ -986,7 +986,7 @@ export interface components {
             /** @description The filterable parameters of the products found, most products first (at most 10; the selected parameters are always listed, beyond that limit). */
             parameters: components["schemas"]["ParameterFacet"][];
             /** @description The lowest and the highest gross price of the variants that can be bought now and have the selected `option` values, ignoring `priceMin` and `priceMax`; null without such a variant. */
-            price: components["schemas"]["PriceRange"] | null;
+            price: components["schemas"]["PriceRange"] | (never | null);
             /**
              * @description The `total` the search would return with `available=true` added.
              * @example 18
@@ -1057,9 +1057,9 @@ export interface components {
             slug: string;
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
             /** @description The published ratings of the product, null without one. */
-            rating: components["schemas"]["ProductRatingBrief"] | null;
+            rating: components["schemas"]["ProductRatingBrief"] | (never | null);
         };
         SimilarProducts: {
             items: components["schemas"]["ProductListItem"][];
@@ -1086,7 +1086,7 @@ export interface components {
             /** @example Puls */
             brand: string | null;
             /** @description The main image, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
         };
         SuggestedCategory: {
             /** Format: uuid */
@@ -1265,13 +1265,13 @@ export interface components {
             /** @description Whether a line is not purchasable and so not part of the totals. */
             hasExcludedLines: boolean;
             /** @description The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code. */
-            discount: (components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"]) | null;
+            discount: (components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"]) | (never | null);
             /** @description The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
-            delivery: components["schemas"]["CartDelivery"] | null;
+            delivery: components["schemas"]["CartDelivery"] | (never | null);
             /** @description The automatic cart discount of the quote (R4, R5); null without one. */
-            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            cartPromotion: components["schemas"]["CartPromotion"] | (never | null);
             /** @description The free delivery promotion that makes the methods with a threshold free; null without one. */
-            freeDelivery: components["schemas"]["CartPromotion"] | null;
+            freeDelivery: components["schemas"]["CartPromotion"] | (never | null);
         };
         /** @description A cart promotion the quote applied. */
         CartPromotion: {
@@ -1339,14 +1339,14 @@ export interface components {
              */
             totalGross: number;
             /** @description The cart discount with this method; null without one. */
-            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            cartPromotion: components["schemas"]["CartPromotion"] | (never | null);
             /**
              * @description What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
              * @example 4498
              */
             codeDiscountGross: number | null;
             /** @description The free delivery promotion with this method; null without one. */
-            freeDelivery: components["schemas"]["CartPromotion"] | null;
+            freeDelivery: components["schemas"]["CartPromotion"] | (never | null);
         };
         /** @description A code the quote applied to the purchasable lines. */
         AppliedCartDiscount: {
@@ -1408,12 +1408,12 @@ export interface components {
              */
             variantId: string;
             /** @description Null when Catalog no longer knows the variant (`unavailable_product`). */
-            product: components["schemas"]["CartLineProduct"] | null;
+            product: components["schemas"]["CartLineProduct"] | (never | null);
             quantity: number;
             /** @description The current (effective) gross price, for a purchasable line from Pricing's quote; null without a current price. */
-            unitPrice: components["schemas"]["GrossAmount"] | null;
+            unitPrice: components["schemas"]["GrossAmount"] | (never | null);
             /** @description Unit price × quantity before the cart discount and the code, only for a `purchasable` line. */
-            lineTotal: components["schemas"]["GrossAmount"] | null;
+            lineTotal: components["schemas"]["GrossAmount"] | (never | null);
             /**
              * @description The first that applies: the variant is unknown to Catalog, has no current price, has no available unit, has fewer available units than the quantity; otherwise purchasable.
              * @enum {string}
@@ -1435,7 +1435,7 @@ export interface components {
              */
             variantLabel: string;
             /** @description The main image in the listing size, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
         };
         GrossAmount: {
             /**
@@ -1512,21 +1512,21 @@ export interface components {
              */
             phone: string;
             /** @description The shipping address; null for an order to a pickup point. */
-            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | (never | null);
             /** @description The copy of the pickup point of the order; null for an order to an address. */
-            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | (never | null);
             /** @description The lines of the cart, in its order. */
             lines: components["schemas"]["OrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
-            discount: components["schemas"]["OrderDiscount"] | null;
+            discount: components["schemas"]["OrderDiscount"] | (never | null);
             /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
-            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
-            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
-            delivery: components["schemas"]["OrderDelivery"] | null;
+            delivery: components["schemas"]["OrderDelivery"] | (never | null);
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
-            shipment: components["schemas"]["OrderShipment"] | null;
+            shipment: components["schemas"]["OrderShipment"] | (never | null);
             totals: components["schemas"]["OrderTotals"];
             /**
              * Format: date-time
@@ -1796,20 +1796,20 @@ export interface components {
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
             /** @description The shipping address; null for an order to a pickup point. */
-            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | (never | null);
             /** @description The copy of the pickup point of the order; null for an order to an address. */
-            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | (never | null);
             lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
-            discount: components["schemas"]["OrderDiscount"] | null;
+            discount: components["schemas"]["OrderDiscount"] | (never | null);
             /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
-            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
-            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
-            delivery: components["schemas"]["OrderDelivery"] | null;
+            delivery: components["schemas"]["OrderDelivery"] | (never | null);
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
-            shipment: components["schemas"]["OrderShipment"] | null;
+            shipment: components["schemas"]["OrderShipment"] | (never | null);
             totals: components["schemas"]["OrderTotals"];
             /**
              * Format: date-time
@@ -1853,7 +1853,7 @@ export interface components {
             /** @description The return and complaint requests of the order, by their number. */
             returnRequests: components["schemas"]["ReturnRequest"][];
             /** @description The last days of the requests of the order; null while it is not delivered. */
-            returnRequestWindow: components["schemas"]["ReturnRequestWindow"] | null;
+            returnRequestWindow: components["schemas"]["ReturnRequestWindow"] | (never | null);
         };
         /** @description The last days a request of each kind may be submitted, days of Europe/Warsaw, included. */
         ReturnRequestWindow: {
@@ -1965,7 +1965,7 @@ export interface components {
             /** @description Whether a payment can be started now (the order is new and before its deadline). A new attempt cancels a pending payment at its provider first. */
             canStartPayment: boolean;
             /** @description The newest payment of the order, null before the first one. */
-            latestPayment: components["schemas"]["LatestPayment"] | null;
+            latestPayment: components["schemas"]["LatestPayment"] | (never | null);
         };
         LatestPayment: {
             /** @enum {string} */
@@ -2065,7 +2065,7 @@ export interface components {
         OwnReviewState: {
             /** @description Whether the customer may write or change a review of the product (a delivered order with it, or a review already). */
             eligible: boolean;
-            review: components["schemas"]["OwnReview"] | null;
+            review: components["schemas"]["OwnReview"] | (never | null);
         };
         OwnReview: {
             rating: number;
