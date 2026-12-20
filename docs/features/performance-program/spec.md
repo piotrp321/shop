@@ -65,6 +65,9 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 - **Próba:** percentyle z co najmniej 1000 pomiarów na ścieżkę (p99) albo z całego przebiegu; trzy przebiegi, wynikiem
   jest środkowy; rozrzut między przebiegami podajemy w raporcie. Różnicę przed i po uznajemy za efekt tylko wtedy,
   gdy przekracza ten rozrzut.
+- **W1 dla rodzaju strony:** progi W1 obowiązują osobno dla każdego rodzaju adresu mieszanki (`load/baseline.py`:
+  strona główna, dział, liść, fraza, ich głębokie strony i listingi z filtrem), nie dla całej mieszanki. W1 jest
+  spełnione, gdy mieści się w nich każdy rodzaj; raport podaje percentyle każdego rodzaju.
 - **Mieszanka adresów:** generowana z danych (strona główna, działy, liście, frazy z nazw produktów, filtry opcji,
   ceny i dostępności, sortowania, strony głębokie), zapisana razem z wynikiem, ta sama przed i po.
 
