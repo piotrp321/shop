@@ -149,7 +149,7 @@ final readonly class ProductImport
 
     /**
      * @param array{categories: array<string, true>, owners: array<string, string>, products: array<string, Product>}|null $reads
-     *                                                                                                                         what check() read for many commands; null reads it here
+     *                                                                                                                            what check() read for many commands; null reads it here
      *
      * @return self::CREATED|self::CHANGED|self::UNCHANGED
      */
