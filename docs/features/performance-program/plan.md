@@ -57,7 +57,7 @@ nie zebrano. Pomiaru całego sklepu na obecnej architekturze (HTML wyłącznie w
 - **Trace'y Sentry:** przełącznik stawki na serwerze bez wdrożenia (cel `make -C infra/k8s`, wzorem `profiler ON=1`),
   środowisko `perf-local` dla stosu lokalnego, wykluczenie `demo-traffic:run` z trace'ów konsoli i pomiar zużycia
   („Sentry”); zmiana `docs/features/sentry/spec.md` (P4) w tym samym PR.
-- **`auto_explain`** z progiem czasu i bez wartości parametrów: plany wolnych zapytań (`docs/stack.md`, brak 3).
+- **`auto_explain`** z progiem czasu i bez wartości parametrów: plany wolnych zapytań (`docs/stack.md`, „PostgreSQL”).
 - **Grupy statystyk wyszukiwania ES** (`stats` w zapytaniu): czas i liczba zapytań według rodzaju (listing, fasety,
   podpowiedzi, panel) z natywnego `_stats/search`.
 - **Cele `hot-threads` i `pg-activity`** w `infra/k8s/Makefile`: wątki ES oraz sesje i blokady PostgreSQL w chwili
@@ -143,9 +143,19 @@ Wnioski:
 - Pod obciążeniem stawka 0,02–0,05: przy 1,0 jeden przebieg zużywa 1–2 mln spanów.
 - Trace'y mają narzut CPU, więc nigdy nie działają w przebiegu akceptacyjnym.
 
-Do potwierdzenia w etapie 0: limit 1000 spanów na transakcję i domyślne wykluczenie `messenger:consume` w wersji SDK
-z lockfile, liczenie każdego spanu potomnego jako jednostki limitu oraz dostępność widoku „Insights” i wykrywania N+1
-w planie darmowym.
+Potwierdzone w etapie 0 w kodzie SDK z `composer.lock` (`sentry/sentry` 4.39.0, `sentry/sentry-symfony` 5.17.0):
+
+- transakcja PHP zapisuje najwyżej 1000 spanów (domyślny `maxSpans` rejestratora, który zakłada `Hub::startTransaction`),
+  nadmiarowe są odrzucane, więc górne granice w tabeli obowiązują;
+- domyślna lista wykluczeń konsoli to `['messenger:consume']`; lista z konfiguracji ją zastępuje, dlatego
+  `apps/api/config/packages/sentry.yaml` powtarza `messenger:consume` obok `demo-traffic:run` (test
+  `SentryConsoleTracingTest`).
+
+Narzędzia: `make -C infra/k8s traces RATE=0.05` na okno bez wdrożenia (`RATE=0` wraca do chartu, wdrożenie też),
+środowisko `perf-local` dla stosu lokalnego (`docs/features/sentry/spec.md`, „Trace'y diagnostyczne”).
+
+Niepotwierdzone (wymaga konta Sentry, „Stats & Usage” po pierwszym oknie): czy limit liczy transakcję jako span obok
+jej spanów potomnych oraz dostępność widoku „Insights” i wykrywania N+1 w planie darmowym.
 
 ## Wnioski dla ASH
 

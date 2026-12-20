@@ -15,7 +15,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Workery | Symfony Messenger: `worker-relay` (outbox → RabbitMQ), `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing` | `infra/docker-compose.yml`, skill `messaging` |
 | Sklep | Next.js (App Router, render przy żądaniu) na Node, React, TypeScript, Tailwind CSS, shadcn/ui; dwie usługi: `store` i `store-checkout` | `apps/store` |
 | Panel | Vue 3, Vite, Pinia, Tailwind CSS, shadcn-vue; statyczny build na nginx | `apps/admin` |
-| Baza | PostgreSQL z `pg_stat_statements` i `track_io_timing` | `infra/postgres` |
+| Baza | PostgreSQL z `pg_stat_statements`, `auto_explain` i `track_io_timing` | `infra/postgres` |
 | Wyszukiwarka | Elasticsearch z wtyczką analizy polskiej | `infra/elasticsearch`, skill `search` |
 | Cache i sesje | Redis (sesje i limity), Varnish (cache API i HTML sklepu) | `infra/docker-compose.yml` |
 | Kolejki | RabbitMQ (AMQP) i transport Doctrine Messengera | skill `messaging` |
@@ -37,7 +37,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | CPU i pamięć na poziomie funkcji, flame graph | SPX: obraz `dev` lokalnie, `api-profiler` na serwerze | ✅ |
 | Przepustowość i kolejka FrankenPHP (zajęte wątki, kolejka workera, żądania w toku, crashe) | metryki Caddy/FrankenPHP z portu 9180 w Grafana Cloud | ✅ |
 | Rozkład czasów odpowiedzi API po stronie serwera (p95, p99) | kubełki histogramu Caddy w Grafana Cloud dla odpowiedzi 2xx na GET i POST (zapytanie: skill `perf`, „Diagnostyka”); błędy i inne metody tylko suma i liczba | ✅ |
-| Czas żądań w produkcji, próbkowany, z podziałem na spany (SQL, HTTP, ES) | Sentry Performance: wyłączone (`tracesSampleRate: 0`), włączane na diagnozę | ⚠️ |
+| Czas żądań w produkcji, próbkowany, z podziałem na spany (SQL, HTTP, ES) | Sentry Performance: wyłączone (`tracesSampleRate: 0`), na okno diagnostyczne `make -C infra/k8s traces RATE=0.05` bez wdrożenia (`RATE=0` wyłącza), lokalnie środowisko `perf-local` (`docs/features/sentry/spec.md`, „Trace'y diagnostyczne”); stałej stawki nie ma do pomiaru zużycia | ⚠️ |
 | Ciągłe profilowanie CPU w produkcji (bez ręcznego włączania) | nie wdrażamy: Alloy `pyroscope.ebpf` nie daje nazw PHP (FrankenPHP to PHP ZTS) ani Go i wymaga dostępu do hosta (`docs/adr/observability.md`, raport `docs/reports/pyroscope-ebpf-experiment-2026-12-05.md`) | ❌ |
 | Komendy konsoli i workery Messengera | SPX w CLI obrazu `dev` (`SPX_ENABLED=1`, worker przez ograniczone `messenger:consume`), `bin/console --profile -vvv` dla czasu i pamięci całej komendy; tylko lokalnie (skill `perf`, „Diagnostyka”) | ✅ |
 | Czas obsługi wiadomości przez handler, przepustowość workera | brak metryk per handler; widać tylko długość kolejek RabbitMQ i transportu Doctrine | ❌ |
@@ -49,8 +49,9 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Najdroższe zapytania (łączny i średni czas, I/O) | `pg_stat_statements`: `make pg-top`, `make -C infra/k8s pg-top`, `RESET=1` przed przebiegiem | ✅ |
 | Plan jednego zapytania na danych w skali | `EXPLAIN (ANALYZE, BUFFERS)`, testy planów zapytań list panelu (skill `persistence`) | ✅ |
 | Metryki serwera (połączenia, blokady, cache hit, rozmiary) | eksporter Postgres w Alloy, Grafana Cloud (lista dozwolonych metryk) | ✅ |
-| Wolne zapytania z produkcji, zapisane automatycznie | `log_min_duration_statement = 500ms` z `log_parameter_max_length = 0` (tekst zapytania bez wartości parametrów, literały maskuje Alloy), Grafana Cloud; planów (`auto_explain`) nie ma | ⚠️ |
-| Czekanie na blokady w chwili problemu | `pg_stat_activity` i `pg_locks` ręcznie przez `psql`; bez celu make ani opisu | ⚠️ |
+| Wolne zapytania z produkcji, zapisane automatycznie | `log_min_duration_statement = 500ms` z `log_parameter_max_length = 0` (tekst zapytania bez wartości parametrów, literały maskuje Alloy), Grafana Cloud | ✅ |
+| Plan wolnego zapytania | `auto_explain` z tym samym progiem 500 ms, plan szacunkowy bez `log_analyze`; linie planu mogą nieść wartości parametrów planu niestandardowego, więc Alloy zastępuje je w całości: plan czyta się w logu poda (`kubectl -n shop logs postgres-0`) albo usługi compose (`docker compose logs postgres`) | ✅ |
+| Sesje i czekanie na blokady w chwili problemu | `make pg-activity`, `make -C infra/k8s pg-activity` (`pg_stat_activity`, `pg_locks`, `pg_blocking_pids`) | ✅ |
 
 ### Elasticsearch
 
@@ -59,7 +60,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Koszt jednego zapytania rozbity na fazy i shardy | Profile API (`"profile": true`) | ✅ |
 | Wolne zapytania na serwerze | `make -C infra/k8s search-slowlog ON=1`, wpisy w Loki | ✅ |
 | Sterta JVM, GC, cache, czasy wyszukiwania | eksporter Elasticsearch w Alloy, Grafana Cloud | ✅ |
-| Gdzie CPU węzła w chwili problemu | `_nodes/hot_threads`: natywne API, bez celu make ani opisu | ⚠️ |
+| Gdzie CPU węzła w chwili problemu | `make -C infra/k8s hot-threads` (`_nodes/hot_threads`); lokalnie to samo API przez `docker compose exec elasticsearch curl` | ✅ |
 
 ### Redis
 
@@ -85,7 +86,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Wydajność stron w laboratorium (LCP, TBT, CLS) | Lighthouse CI w `e2e/lighthouse` | ✅ |
 | Metryki procesu Node w produkcji (opóźnienie i wykorzystanie pętli zdarzeń, czas GC, sterta, pamięć) | wbudowane API Node (`src/observability/process-metrics.ts`) na porcie 9464 każdej repliki `store` i `store-checkout`, Alloy w Grafana Cloud (`job` `shop/store`) | ✅ |
 | Czasy renderu tras | brak metryki na trasę; tylko trace'y Sentry na żądanie | ❌ |
-| Trace'y renderu i żądań do API | Sentry (`@sentry/nextjs`), wyłączone jak w API | ⚠️ |
+| Trace'y renderu i żądań do API | Sentry (`@sentry/nextjs`), wyłączone jak w API, włączane tym samym `traces RATE=` i `perf-local` | ⚠️ |
 | Web Vitals od prawdziwych użytkowników (RUM) | nie zbieramy; zgłoszenie [#1191](https://github.com/piotrp321/shop/issues/1191) | ❌ |
 | Rozmiar bundla JS na trasę | analizator bundla Next (wbudowany albo `@next/bundle-analyzer`): nieużywany | ❌ |
 | Render komponentów React | React DevTools Profiler: narzędzie przeglądarki, bez konfiguracji w repo | ⚠️ |
@@ -126,12 +127,9 @@ albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właści
 
 1. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
    długość kolejki.
-2. **Próbkowane trace'y w produkcji.** SPX i Symfony Profiler odpowiadają tylko na żądanie w oknie pomiarowym,
-   a ciągłego profilowania eBPF nie wdrażamy (`docs/adr/observability.md`). Zostaje stały niski sampling
-   trace'ów Sentry.
-3. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`): plany wolnych zapytań,
-   które log `log_min_duration_statement` podaje tylko z tekstem.
-4. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
-5. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
+2. **Stała stawka trace'ów w produkcji.** Okno diagnostyczne ma przełącznik `make -C infra/k8s traces RATE=`, ale stałej
+   niskiej stawki nie ma do pomiaru zużycia limitu spanów (`docs/features/performance-program/plan.md`, „Sentry”).
+3. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
+4. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
    Mniej pilne: Lighthouse pokrywa laboratorium, a ruch demo jest mały.
-6. **Metryki imgproxy, Keycloaka i Garage.** Na końcu: nie leżą na gorącej ścieżce katalogu, a każda dodaje serie.
+5. **Metryki imgproxy, Keycloaka i Garage.** Na końcu: nie leżą na gorącej ścieżce katalogu, a każda dodaje serie.
