@@ -579,8 +579,8 @@ kodem 1 i listą naruszeń, gdy:
   udziałów) albo udział ma stawkę, której nie ma żadna linia;
 - zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
   nie pasują do metody i statusu: zamówienie do punktu ma kopię punktu ze wszystkimi sześcioma polami, dane do faktury
-  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy z NIP); NIP w danych do faktury ma
-  kształt, który przyjmuje KSeF (`Nip::hasTaxOfficeCode()`); numer przesyłki ma tylko wysłane zamówienie i ma kształt
+  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy); firma w danych do faktury przy każdej metodzie ma
+  NIP, a NIP ma kształt, który przyjmuje KSeF (`Nip::hasTaxOfficeCode()`); numer przesyłki ma tylko wysłane zamówienie i ma kształt
   `TrackingNumber` (metody bez szablonu też: pracownik, a w nim symulator ruchu demo, może numer dodać, zmienić albo usunąć
   przy każdej metodzie, więc weryfikator nie sprawdza, czy numer ma metoda z szablonem, ani czy go brakuje);
 - zwrot po anulowaniu zamówienia generatora nie jest jego sumą brutto z dostawą, albo suma zwrotów towaru nie jest
