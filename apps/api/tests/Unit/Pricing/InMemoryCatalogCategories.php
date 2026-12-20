@@ -20,6 +20,8 @@ final class InMemoryCatalogCategories implements CatalogCategories
     private ?CategoryMembership $membership = null;
     /** @var list<list<string>> the variant ids of every ofVariants() call */
     public array $variantReads = [];
+    /** @var list<array<string, string>> the product by variant id given to every ofVariants() call */
+    public array $productMaps = [];
     /** @var list<array{list<string>, \DateTimeImmutable}> the product ids and the moment of every membershipSince() call */
     public array $membershipReads = [];
 
@@ -47,10 +49,11 @@ final class InMemoryCatalogCategories implements CatalogCategories
         return $this;
     }
 
-    public function ofVariants(array $variantIds): array
+    public function ofVariants(array $variantIds, array $products = []): array
     {
         $keys = array_map(static fn ($id): string => $id->toString(), $variantIds);
         $this->variantReads[] = $keys;
+        $this->productMaps[] = array_map(static fn ($id): string => $id->toString(), $products);
 
         return array_intersect_key($this->variants, array_flip($keys));
     }

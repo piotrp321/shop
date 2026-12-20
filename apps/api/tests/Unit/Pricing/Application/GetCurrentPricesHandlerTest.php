@@ -34,6 +34,9 @@ final class GetCurrentPricesHandlerTest extends TestCase
     private const string NEW = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a64';
     private const string AUTUMN = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b01';
     private const string SHOE_WEEK = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5b02';
+    private const string PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c01';
+    private const string OTHER_PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5c02';
+    private const string CATEGORY = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5d01';
     private const string NOW = '2026-11-10T12:00:00Z';
 
     private InMemoryVariantPriceRepository $prices;
@@ -118,6 +121,54 @@ final class GetCurrentPricesHandlerTest extends TestCase
         self::assertEqualsCanonicalizing([self::BOOK, self::SHOES, self::NEW], $this->promotions->priceReads[0]);
         self::assertCount(1, $this->promotions->promotionReads);
         self::assertEqualsCanonicalizing([self::BOOK, self::SHOES, self::NEW], $this->promotions->promotionReads[0]);
+    }
+
+    public function testTheProductsOfAllTheVariantsGoToThePromotionsAndTheOmnibusPriceReadsNoVariantsOfCatalog(): void
+    {
+        $this->promotions
+            ->promotion(self::AUTUMN, 'Jesień', 20, '2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z', [self::BOOK], self::CATEGORY)
+            ->price(self::BOOK, '2026-09-01T00:00:00Z', 5490);
+
+        $snapshots = ($this->handler)(new GetCurrentPrices([self::BOOK, self::SHOES], withLowestPriorPrice: true, productIds: [
+            strtoupper(self::BOOK) => strtoupper(self::PRODUCT),
+            self::SHOES => self::OTHER_PRODUCT,
+        ]));
+
+        self::assertSame([4392, 12300], array_map(static fn (PriceSnapshot $s): int => $s->gross, $snapshots));
+        self::assertSame([[self::BOOK => self::PRODUCT, self::SHOES => self::OTHER_PRODUCT]], $this->promotions->productMaps);
+        self::assertSame([], $this->categories->variantReads, 'the products come from the query');
+        self::assertCount(1, $this->categories->membershipReads);
+        self::assertSame([self::PRODUCT], $this->categories->membershipReads[0][0]);
+    }
+
+    public function testAMapMissingAVariantIsNotUsedAndTheOmnibusPriceReadsTheProductsFromCatalog(): void
+    {
+        $this->promotions
+            ->promotion(self::AUTUMN, 'Jesień', 20, '2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z', [self::BOOK], self::CATEGORY)
+            ->price(self::BOOK, '2026-09-01T00:00:00Z', 5490);
+        $this->categories->variant(self::BOOK, self::PRODUCT, [self::CATEGORY]);
+
+        ($this->handler)(new GetCurrentPrices([self::BOOK, self::SHOES], withLowestPriorPrice: true, productIds: [self::BOOK => self::PRODUCT]));
+
+        self::assertSame([[]], $this->promotions->productMaps);
+        self::assertSame([[self::BOOK]], $this->categories->variantReads);
+        self::assertSame([self::PRODUCT], $this->categories->membershipReads[0][0]);
+    }
+
+    /** @param array<string, string> $productIds */
+    #[DataProvider('rejectedProductMaps')]
+    public function testRejectsAMapWithSomethingElseThanVariantAndProductIds(array $productIds): void
+    {
+        $this->expectException(InvalidCurrentPricesQuery::class);
+
+        ($this->handler)(new GetCurrentPrices([self::BOOK], productIds: $productIds));
+    }
+
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function rejectedProductMaps(): iterable
+    {
+        yield 'key not a uuid' => [['nope' => self::PRODUCT]];
+        yield 'value not a uuid' => [[self::BOOK => 'nope']];
     }
 
     public function testWithTheFlagAndNoPromotedVariantNoHistoryIsRead(): void
