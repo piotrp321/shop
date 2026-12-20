@@ -157,6 +157,20 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertSame([['sku' => 'KOSZ-3-M', 'values' => '["S"]'], ['sku' => 'KOSZ-3-L', 'values' => '["L"]'], ['sku' => 'KOSZ-3-XL', 'values' => '["XL"]']], $this->variants($id));
     }
 
+    public function testTheValidationRefusesASkuOfDigitsOfAnotherProductAndKeepsItForItsOwner(): void
+    {
+        $this->createProduct('CYFRY', ['Rozmiar'], [['values' => ['M'], 'sku' => '1234567']]);
+        $this->createProduct('KOSZ-6', ['Rozmiar'], [['values' => ['M'], 'sku' => 'KOSZ-6-M']]);
+
+        $checks = $this->applier->check([
+            self::unit([['kod_produktu' => 'KOSZ-6', 'os_1' => 'Rozmiar', 'wartosc_1' => 'L', 'sku' => '1234567']]),
+            self::unit([['kod_produktu' => 'CYFRY', 'os_1' => 'Rozmiar', 'wartosc_1' => 'M', 'sku' => '1234567', 'nazwa' => 'Cyfry nowe']]),
+        ]);
+
+        self::assertEquals([new ImportRowError(2, 'sku', 'Kod SKU jest już używany przez inny produkt.')], $checks[0]->errors);
+        self::assertSame([], $checks[1]->errors);
+    }
+
     public function testTheRulesOfTheProductAreErrorsAtTheCellsOfTheFile(): void
     {
         $this->createProduct('INNY-1');

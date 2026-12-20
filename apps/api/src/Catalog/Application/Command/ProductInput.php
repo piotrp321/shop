@@ -67,11 +67,17 @@ final readonly class ProductInput
             return;
         }
 
-        $taken = null === $owners
-            ? array_map(static fn (Sku $sku): string => $sku->value(), $products->skusOfOtherProducts($product, $skus))
-            : array_keys(array_filter($owners, static fn (string $owner): bool => $owner !== $product->toString()));
+        // Looked up by key: a SKU of digits only is an int key of $owners (PHP), so its keys are never compared as text.
+        $taken = null === $owners ? array_map(static fn (Sku $sku): string => $sku->value(), $products->skusOfOtherProducts($product, $skus)) : [];
         foreach ($variants->toList() as $index => $variant) {
-            if (null !== $variant->sku() && \in_array($variant->sku()->value(), $taken, true)) {
+            $sku = $variant->sku()?->value();
+            if (null === $sku) {
+                continue;
+            }
+            $usedElsewhere = null === $owners
+                ? \in_array($sku, $taken, true)
+                : isset($owners[$sku]) && $owners[$sku] !== $product->toString();
+            if ($usedElsewhere) {
                 throw new SkuUsedByAnotherProduct($index);
             }
         }
