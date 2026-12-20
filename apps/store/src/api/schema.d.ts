@@ -1265,7 +1265,7 @@ export interface components {
             /** @description Whether a line is not purchasable and so not part of the totals. */
             hasExcludedLines: boolean;
             /** @description The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code. */
-            discount: components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"] | (never | null);
+            discount: (components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"]) | null;
             /** @description The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
             delivery: components["schemas"]["CartDelivery"] | null;
             /** @description The automatic cart discount of the quote (R4, R5); null without one. */
@@ -2089,10 +2089,6 @@ export interface components {
             /** @description Polish text for the customer. */
             detail: string;
         };
-        CartQuery: {
-            /** @default null */
-            discountCode: string | null;
-        };
         /** @description A variant of a product to add to the cart. */
         AddCartItemRequest: {
             /**
@@ -2121,49 +2117,6 @@ export interface components {
              * @description Id of the guest cart (UUID).
              */
             guestCartId: string;
-        };
-        ListProductsQuery: {
-            /** @default null */
-            category: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            available: "true" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "relevance" | "name" | "price_asc" | "price_desc" | "newest" | null;
-            /** @default 1 */
-            page: number;
-            /** @default 24 */
-            perPage: number;
-        };
-        ProductFacetsQuery: {
-            /** @default null */
-            category: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            available: "true" | null;
-        };
-        SearchSuggestionsQuery: {
-            /** @default null */
-            q: string | null;
         };
         /** @description A saved address of the customer. */
         AddressRequest: {
@@ -2205,10 +2158,6 @@ export interface components {
              * @default null
              */
             productIds: string[] | null;
-        };
-        PickupPointsQuery: {
-            /** @default  */
-            query: string;
         };
         /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
         BillingDetailsRequest: {
@@ -2349,12 +2298,6 @@ export interface components {
              * @default false
              */
             saveAddress: boolean;
-        };
-        CustomerOrderListQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 10 */
-            perPage: number;
         };
         /** @description The guest cart, the contact and the address of an order, the total and the lines the guest saw, the delivery method chosen and the discount code applied. */
         PlaceGuestOrderRequest: {
@@ -2518,10 +2461,6 @@ export interface components {
              * @example Wygodne i dobrze wykonane.
              */
             body: string | null;
-        };
-        ProductReviewsQuery: {
-            /** @default 1 */
-            page: number;
         };
         /** @description The promotion of the variant that gives the "from" price of a product. */
         FromPromotionResponse: {

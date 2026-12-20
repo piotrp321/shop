@@ -66,6 +66,7 @@
 
     <extensions>
         <bootstrap class="DAMA\DoctrineTestBundle\PHPUnit\PHPUnitExtension"/>
+        <bootstrap class="App\Tests\Support\Contract\ContractCoverageExtension"/>
     </extensions>
 
     <source>

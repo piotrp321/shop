@@ -3739,30 +3739,6 @@ export interface components {
             status: 409;
             detail: string;
         };
-        AuditEntryListQuery: {
-            /** @default null */
-            actorId: string | null;
-            /** @default null */
-            resourceType: string | null;
-            /** @default null */
-            resourceId: string | null;
-            /** @default null */
-            action: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            from: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            to: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
@@ -3780,21 +3756,6 @@ export interface components {
             filters: {
                 [key: string]: string;
             };
-        };
-        ExportListQuery: {
-            /** @default null */
-            after: string | null;
-            /**
-             * @default all
-             * @enum {string}
-             */
-            author: "mine" | "all";
-            /** @default null */
-            type: string | null;
-            /** @default null */
-            status: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -3830,16 +3791,6 @@ export interface components {
                 /** @description The `ETag` header of the answer to the PUT of the part. */
                 etag: string;
             }[];
-        };
-        NotificationListQuery: {
-            /**
-             * Format: uuid
-             * @description The id of the last notification of the previous page; the next page follows it.
-             * @default null
-             */
-            before: string | null;
-            /** @default 10 */
-            limit: number;
         };
         /** @description The login of the staff to the panel. */
         LoginSettingsRequest: {
@@ -3898,14 +3849,6 @@ export interface components {
              */
             expectedVersion: number;
         };
-        StaffListQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            page: number | null;
-            /** @default null */
-            perPage: number | null;
-        };
         /** @description The staff member who gets the role. */
         RoleMemberRequest: {
             /**
@@ -3913,10 +3856,6 @@ export interface components {
              * @description The id of the staff account (`GET /staff`); an unknown one is a 404.
              */
             staffId: string;
-        };
-        AccessHistoryQuery: {
-            /** @default null */
-            before: unknown;
         };
         /** @description The roles and the direct permissions of a staff member as they should be, based on the `expectedVersion` seen. */
         StaffAccessRequest: {
@@ -3934,34 +3873,6 @@ export interface components {
              * @example 0
              */
             expectedVersion: number;
-        };
-        StaffAccountListQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            page: number | null;
-            /** @default null */
-            perPage: number | null;
-            /**
-             * Format: uuid
-             * @default null
-             */
-            roleId: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "active" | "inactive" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            totp: "configured" | "missing" | "exempt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "lastName" | "-lastName" | "username" | "-username" | null;
         };
         /** @description A new staff account: it gets an invitation e-mail to set its password, and the roles and the direct permissions given. */
         StaffAccountRequest: {
@@ -4277,53 +4188,6 @@ export interface components {
              */
             name: string;
         };
-        BackofficeProductsQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "draft" | "published" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            images: "none" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            availability: "available" | "unavailable" | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            imageSize: "listing" | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        ProductSearchStatusQuery: {
-            /**
-             * The version the validation has accepted.
-             * @default null
-             * @example 3
-             */
-            version: number | null;
-        };
         /** @description The version of the product the action is based on. */
         PublicationRequest: {
             /**
@@ -4597,10 +4461,6 @@ export interface components {
              */
             version: number;
         };
-        PickupPointsQuery: {
-            /** @default  */
-            query: string;
-        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -4696,30 +4556,6 @@ export interface components {
              */
             kind: "courier" | "pickup_point" | null;
         };
-        BackofficeStockQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            level: "out_of_stock" | "low_stock" | null;
-            /** @default null */
-            productId: string | null;
-            /** @default null */
-            warehouseId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
             /**
@@ -4768,25 +4604,6 @@ export interface components {
              * @example Dostawa od Biegam sp. z o.o.
              */
             note: string | null;
-        };
-        StockHistoryQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        StockTransferListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "created" | "in_transit" | "received" | "cancelled" | null;
-            /** @default null */
-            warehouseId: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A transfer of units of variants from one warehouse to another. */
         CreateStockTransferRequest: {
@@ -4915,41 +4732,6 @@ export interface components {
              */
             version: number;
         };
-        InvoiceListQuery: {
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            kind: "invoice" | "correction" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            ksefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected" | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            issuedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            issuedTo: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            customerId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
             /**
@@ -4996,81 +4778,6 @@ export interface components {
              *     Prosi o dostawę po 16.
              */
             text: string;
-        };
-        BackofficeCustomerListQuery: {
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-lastOrderAt" | "name" | "-orderCount" | "-paidGross" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            perPage: number | null;
-        };
-        BackofficeOrderListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            refund: "pending" | "overdue" | null;
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedTo: string | null;
-            /** @default null */
-            customerId: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
-            /** @default null */
-            deliveryMethodId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        BackofficeReturnRequestListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "submitted" | "accepted" | "rejected" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            kind: "withdrawal" | "complaint" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            customerId: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description The corrected contact, shipping address or pickup point and billing details of an order before its shipment, based on the version of the order the staff member saw. */
         ChangeOrderDetailsRequest: {
@@ -5314,31 +5021,6 @@ export interface components {
              */
             reason: string;
         };
-        SalesReportQuery: {
-            /**
-             * The first day, once valid.
-             * Format: date
-             * @default null
-             */
-            from: string | null;
-            /**
-             * The last day, once valid.
-             * Format: date
-             * @default null
-             */
-            to: string | null;
-        };
-        PaymentRefundListQuery: {
-            /**
-             * @default pending
-             * @enum {string}
-             */
-            state: "pending" | "completed";
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The refund of a payment done outside the shop, with an optional note. */
         CompletePaymentRefundRequest: {
             /**
@@ -5346,23 +5028,6 @@ export interface components {
              * @example Przelew zwrotny 2026-11-06
              */
             note: string | null;
-        };
-        BackofficePricesQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            productId: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new gross price, based on the version of the price the staff member saw. */
         ChangePriceRequest: {
@@ -5376,43 +5041,6 @@ export interface components {
              * @example 1
              */
             version: number | null;
-        };
-        DiscountCodeListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "disabled" | "planned" | "active" | "expired" | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        PriceHistoryQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        PromotionListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "planned" | "active" | "ended" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            type: "catalog" | "cart" | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new promotion. */
         PromotionRequest: {
@@ -5532,19 +5160,6 @@ export interface components {
              * @example 1
              */
             version: number;
-        };
-        BackofficeReviewListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "pending" | "approved" | "rejected" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            productId: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
@@ -8246,6 +7861,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -8384,6 +8008,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8572,6 +8205,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -8641,6 +8283,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8971,6 +8622,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -9212,6 +8872,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
