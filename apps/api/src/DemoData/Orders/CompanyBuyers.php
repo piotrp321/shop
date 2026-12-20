@@ -11,7 +11,7 @@ use App\Ordering\Domain\BillingDetails;
 /**
  * The companies that buy: about 10% of the customer accounts (every order of such an account has the same company) and
  * about 10% of the orders of guests (a company of its own for each). The share is an assumption of the demo, not market
- * data. A company has a name of a small dictionary, a NIP with a valid checksum (D12) and an address in the city of the
+ * data. A company has a name of a small dictionary, a NIP with a valid checksum and a tax office code (D12) and an address in the city of the
  * person of the account or the guest, and passes the rules of BillingDetails. The draws have streams of their own, so
  * the persons, accounts, orders and deliveries are as they were without them.
  */
@@ -71,12 +71,16 @@ final readonly class CompanyBuyers
     }
 
     /**
-     * Nine digits and the checksum of D12; a sum that has no digit (10) is drawn again.
+     * Nine digits and the checksum of D12; a sum that has no digit (10) and a number without the code of a tax office
+     * the KSeF accepts (00 after the first digit, refused by BillingDetails) are drawn again.
      */
     private function nip(Prng $prng): string
     {
         while (true) {
             $digits = (string) $prng->int(100_000_000, 999_999_999);
+            if ('00' === substr($digits, 1, 2)) {
+                continue;
+            }
             $sum = 0;
             foreach (self::WEIGHTS as $position => $weight) {
                 $sum += $weight * (int) $digits[$position];

@@ -8,7 +8,7 @@ spełnieniu wymagań plan się usuwa.
 
 Serwer worf.pl: 8 współdzielonych vCPU (Ryzen 9 9900X), 32 GB RAM, profil danych `server` (10 mln produktów). Ostatni
 pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar diagnostyczny etapu 2:
-`docs/reports/perf-stage2-2026-12-20.md`.
+`docs/reports/perf-stage2-2026-12-20.md`; diagnoza etapu 3: `docs/reports/perf-stage3-2026-12-20.md`.
 
 | Wymaganie | Stan na worf.pl |
 |---|---|
@@ -93,6 +93,24 @@ wyłącznie w Varnishu. Podstawą jest zmierzony koszt CPU na stronę i suma sza
 ok. 37 ms na stronę („Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
 a nie dopiero w etapie 5.
 
+Wynik etapu 3 (2026-12-20, szacunek, bo W10 przez Varnish nie był jeszcze mierzony):
+
+- Trafienia cache HTML w mieszance `browse` z modelem `realistic` (symulacja na drzewie i liczbach produktów
+  serwera, TTL z F5): ok. 31–39% stron katalogu; dolna granica z limitem obiektów przybliżającym 512 MB Varnisha.
+  Symulacja nie ma unieważnień (zapisy, `purge-all`), więc w przebiegu z zapisami trafień będzie mniej.
+- Koszt W10 przez Varnish: ok. 87–114 ms CPU na odsłonę (render 110–133 ms na chybienie, 0,55–0,62 renderu na
+  odsłonę, `store-checkout` 12–13 ms, pozostałe usługi 14–19 ms). Render lekkiej strony to 34–37 ms CPU sklepu,
+  strony działu 59–67 ms, trasy BFF przy każdej odsłonie ok. 9 ms.
+- Pozycje techniczne backlogu (#781, P1–P7, bez pracy samego frameworka Next.js): 10–17 ms na odsłonę. Decyzje
+  o cache: D2 nakłada się z P1 (razem najwyżej ok. 4 ms), D1 daje 6–10 ms tylko z unieważnianiem HTML wyszukiwarki po
+  produktach (dłuższy TTL bez niego łamie W16). Razem ok. 17–28 ms; luka do 37 ms się nie domyka: zostaje ok. 59–97 ms
+  na odsłonę, czyli 8 vCPU unosi ok. 58–95 stron/s w 70% CPU.
+- Warianty do decyzji właściciela przed etapem 4: A obniżenie celu W10 (np. 75 stron/s; 0 EUR), B drugi węzeł 8 vCPU
+  dla sklepu i API (ok. 27–30 EUR/mies. i praca nad klastrem dwuwęzłowym), C jeden serwer 16 vCPU (cena według
+  dostawcy, przeniesienie danych), D model W10 z sesją kilku stron (zmiana `spec.md`), E druga warstwa cache stron
+  (wymaga wyraźnej zgody, niebadana). B i C dają budżet ok. 75 ms na odsłonę i nie gwarantują W10; górną część
+  przedziału pokrywa dopiero ok. 21 vCPU.
+
 ### Etap 4: strażnik liczby zapytań
 
 Każda poprawiona gorąca ścieżka (listing, strona produktu, koszyk, zamówienie) dostaje test, że liczba zapytań SQL
@@ -103,9 +121,6 @@ dokładnej liczby zapytań.
 
 Hipotezy i pozycje do sprawdzenia, nie ustalenia.
 
-- **W10:** gdzie czekają żądania: niski odsetek trafień Varnisha w mieszance ruchu, kolejka do API i ES (odmowy
-  `no_slot`, 16 miejsc na pod), generator k6 na tym samym węźle czy `steal`.
-- **Elasticsearch:** 60–95 ms CPU na listing; fasety całego katalogu 276–650 ms na jednym wątku (jeden shard).
 - **Pamięć:** limity PostgreSQL (`shared_buffers` 1 GB, limit 10 GiB) i ES (8 GiB) pochodzą z serwera 24 GB, a zmianę
   nazwy działu ograniczały odczyty PostgreSQL z dysku. Ile z 32 GB jest wolne pod obciążeniem.
 - **Zapis na dysk:** czy tempo `fsync` ogranicza zamówienia (W6, W11): test `fio` na obecnej maszynie i czas zapisu

@@ -19868,7 +19868,7 @@
                         "maxLength": 200
                     },
                     "sellerNip": {
-                        "description": "Ten digits with a valid checksum; spaces and hyphens are removed.",
+                        "description": "Ten digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum; spaces and hyphens are removed.",
                         "type": "string",
                         "example": "123-456-32-18"
                     },
@@ -20777,7 +20777,7 @@
                         "maxLength": 200
                     },
                     "nip": {
-                        "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.",
+                        "description": "The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.",
                         "type": "string",
                         "example": "526-025-02-74",
                         "nullable": true
@@ -20907,7 +20907,7 @@
                                 "maxLength": 200
                             },
                             "nip": {
-                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none for a person.",
+                                "description": "The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none for a person.",
                                 "type": "string",
                                 "example": "526-025-02-74",
                                 "nullable": true

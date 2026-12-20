@@ -22,7 +22,7 @@ use Doctrine\DBAL\Connection;
  * two succeeded payments without a mark for a refund; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
  * a customer is of a generated account; the delivery of an order is its shares by rate; an order of the generator has a delivery method, a pickup
- * point (and billing details, no shipping address) or a shipping address (a courier order has billing details only of a company, with its NIP), and a tracking number only when shipped with a template; its refund is its
+ * point (and billing details, no shipping address) or a shipping address (a courier order has billing details only of a company; a company of billing details, of any method, has a NIP, and every NIP is one the KSeF accepts), and a tracking number only when shipped (of any method: staff give one, the demo traffic too); its refund is its
  * total; its payment state is the one Order::paymentState() derives; a line of it has the SKU of its variant; the unit price of a line is the
  * effective price of its variant at the placement (the last history entry then, lowered by the best promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
@@ -38,6 +38,8 @@ final readonly class OrdersVerifier
     private const int ORDERS_PER_PRICED_ORDER = 100_000;
     // An order of the load scenario: a guest with the address of load/lib/flows.js (the generator's guests have person names).
     private const string LOAD_ORDER = "o.owner_type = 'guest' AND o.email LIKE 'load-%@example.com'";
+    // The shape of a NIP the KSeF accepts (TNrNIP of the FA(3) schema, D12 of docs/features/invoicing/spec.md): no 0 first, not 00 after it.
+    private const string NIP = '^[1-9]([0-9][1-9]|[1-9][0-9])[0-9]{7}$';
 
     public function __construct(
         private Connection $connection,
@@ -90,10 +92,11 @@ final readonly class OrdersVerifier
                  WHERE s.physical <> coalesce(w.physical, 0) ORDER BY s.variant_id'),
             ...$this->listed('A paid order has no active reservation',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
-            // The totals of an order are its lines with its delivery.
+            // The totals of an order are its lines with its delivery; the discounts of the lines are the discount of the code
+            // and the one of the cart promotion together (Order::assertDiscount, R14 of docs/features/discount-codes/spec.md).
             ...$this->listed('The lines of an order less its discount and with its delivery are not its total',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o JOIN (SELECT order_id, sum(unit_gross * quantity) AS value, sum(discount_gross) AS discount, sum(line_net) AS net, sum(line_vat) AS vat, sum(line_gross) AS gross FROM '.$lines.' GROUP BY order_id) l ON l.order_id = o.id
-                 WHERE l.value - coalesce(o.discount_gross, 0) + o.delivery_gross <> o.total_gross OR l.discount <> coalesce(o.discount_gross, 0)
+                 WHERE l.value - l.discount + o.delivery_gross <> o.total_gross OR l.discount <> coalesce(o.discount_gross, 0) + coalesce(o.cart_promotion_gross, 0)
                     OR (l.net + o.delivery_net, l.vat + o.delivery_vat, l.gross + o.delivery_gross) IS DISTINCT FROM (o.total_net, o.total_vat, o.total_gross) ORDER BY o.number'),
             ...$this->listed('The delivery of an order is not the sum of its shares by VAT rate (or a share has a rate no line has)',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o
@@ -107,11 +110,12 @@ final readonly class OrdersVerifier
                        o.delivery_method_id IS NULL OR o.delivery_method_name IS NULL
                     OR (m.id IS NOT NULL AND (m.kind = 'pickup_point') <> (o.pickup_point IS NOT NULL))
                     OR (o.pickup_point IS NULL AND (o.street IS NULL OR o.postal_code IS NULL OR o.city IS NULL
-                        OR (o.billing_details IS NOT NULL AND (o.billing_details->>'type' IS DISTINCT FROM 'company' OR o.billing_details->>'nip' !~ '^[0-9]{10}\$'))))
+                        OR (o.billing_details IS NOT NULL AND o.billing_details->>'type' IS DISTINCT FROM 'company')))
+                    OR ((o.billing_details->>'type' = 'company' OR o.billing_details->>'nip' IS NOT NULL) AND coalesce(o.billing_details->>'nip', '') !~ '".self::NIP."')
                     OR (o.pickup_point IS NOT NULL AND (o.street IS NOT NULL OR o.billing_details IS NULL
                         OR NOT jsonb_exists_all(o.pickup_point, ARRAY['code', 'name', 'street', 'postalCode', 'city', 'openingHours'])
                         OR EXISTS (SELECT 1 FROM jsonb_each(o.pickup_point) p WHERE jsonb_typeof(p.value) <> 'string' OR p.value = '\"\"'::jsonb)))
-                    OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.delivery_tracking_url_template IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
+                    OR (o.tracking_number IS NOT NULL AND (o.shipped_at IS NULL OR o.tracking_number !~ '^[A-Za-z0-9-]{1,40}$'))
                  ) ORDER BY o.number"),
             // The requests of an order are numbered in the order they came in (ReturnRequest::submit takes the next number).
             ...$this->listed('The requests of an order of the generator are not numbered in the order they were submitted',
