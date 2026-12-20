@@ -33,6 +33,9 @@
             <file>tests/Functional/Shared/InputContract/QueryStringClassesTest.php</file>
             <file>tests/Functional/Shared/InputContract/RequiredKeysBodyClassesTest.php</file>
             <file>tests/Integration/Backoffice/Export/ExportDefinitionsCompletenessTest.php</file>
+            <!-- The contract guards compare the documents with the input classes, the security of Symfony and the
+                 closed schemas of the answers (docs/features/api-contract/spec.md). -->
+            <directory>tests/Functional/Shared/Contract</directory>
         </testsuite>
         <!-- The integration tests of the demo data generator (each runs the steps of the profile small) take about two
              thirds of the integration time: two suites of their own of about the same time in CI (the tests of the
@@ -61,6 +64,7 @@
             <exclude>tests/Functional/Shared/InputContract/ClosedTextFieldListTest.php</exclude>
             <exclude>tests/Functional/Shared/InputContract/QueryStringClassesTest.php</exclude>
             <exclude>tests/Functional/Shared/InputContract/RequiredKeysBodyClassesTest.php</exclude>
+            <exclude>tests/Functional/Shared/Contract</exclude>
         </testsuite>
     </testsuites>
 
