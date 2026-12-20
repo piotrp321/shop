@@ -162,9 +162,12 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   treść (`#[MapRequestPayload]`, tylko JSON, typy bez rzutowania) to 422; oba z listą `violations`.
 - Kontrakt to `openapi.json` i `openapi-admin.json`, edytowane ręcznie (`docs/features/api-contract/spec.md`): każdy
   endpoint ma tam żądanie, odpowiedzi i błędy, a zmiana API zmienia dokument w tym samym commicie. Testy funkcjonalne
-  walidują każdą odpowiedź `/api/v1` z dokumentem (`tests/Support/Contract`); po całej suicie `functional` każda
-  operacja musi mieć test z odpowiedzią sukcesu. Nowy schemat obiektu odpowiedzi ma `additionalProperties: false`
-  (wyjątki w specyfikacji). Nie wyłączaj walidacji dla testu ani nie dopisuj pól do dokumentu „na zapas”.
+  walidują każdą odpowiedź `/api/v1` i każde żądanie z odpowiedzią sukcesu z dokumentem (`tests/Support/Contract`);
+  po całej suicie `functional` każda operacja musi mieć test z odpowiedzią sukcesu. Test celowo wysyłający wejście
+  niekanoniczne (spacje na brzegach, NBSP) woła `ApiContract::acceptNonCanonicalInput('powód')`. Strażnicy
+  w `tests/Functional/Shared/Contract` (suita `unit`) porównują z dokumentem ograniczenia klas wejścia, `security`
+  z `access_control` i `#[IsGranted]` oraz zamknięcie obiektów odpowiedzi (`additionalProperties: false`, wyjątki
+  w specyfikacji). Nie wyłączaj walidacji odpowiedzi ani nie dopisuj pól do dokumentu „na zapas”.
 - Nowy parametr zapytania albo nagłówek (`Idempotency-Key`) dostaje wiersz w teście kontraktu wejścia
   (`tests/Functional/Shared/InputContract`, `*Cases.php`). Nowe pole tekstowe treści (`string` bez `enum` i formatu
   `uuid`, `date-time`, `date`, `binary`; `email` też; pole bez `type`, obiekt albo lista bez opisu składowych) albo
