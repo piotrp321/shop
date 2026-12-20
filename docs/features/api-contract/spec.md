@@ -21,7 +21,7 @@ Zakres: `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/api/redocl
 
 ## Pilnowanie
 
-- **Walidacja w testach** (`ContractValidationSubscriber`, tylko w kernelach testowych, bez kosztu w produkcji): każda
+- **Walidacja w testach** (`ContractValidationSubscriber`, tylko w kernelach testowych `test`, `test_messaging` i `test_oidc`, bez kosztu w produkcji): każda
   odpowiedź testu funkcjonalnego na trasę pod `/api/v1` jest sprawdzana z dokumentem tej trasy (status, nagłówki,
   treść). Trasa bez operacji w dokumencie i odpowiedź niezgodna z opisem to porażka testu, który ją wysłał. Żądań walidacja
   nie sprawdza: testy celowo wysyłają wejście niekanoniczne (spacje wokół adresu e-mail, powtórzone klucze zapytania,
