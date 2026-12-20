@@ -51,6 +51,8 @@ load-unit-cost:
 	UNIT_OUT="$(UNIT_OUT)" sh load/unit-cost.sh
 
 # The table of the unit cost (load/baseline.py unit) on counters written by hand, the settings refused by load/unit-cost.sh
-# and the backend cluster on a stub of docker: python3 and the shell, no stack (load/test/test_unit_cost.py).
+# and the backend cluster on a stub of docker: python3 and the shell, no stack (load/test/test_unit_cost.py); the list of addresses
+# and the report of baseline.py on a stub of the API (load/test/test_baseline.py).
 load-unit-check:
 	python3 -I load/test/test_unit_cost.py
+	python3 -I load/test/test_baseline.py

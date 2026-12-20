@@ -24,7 +24,7 @@
 # every row in it and reads the counters of the cluster around the row (kubectl exec into postgres-0, elasticsearch, redis, every pod of
 # the API and of Varnish; cAdvisor of every node through the API server); results in MEASURE_OUT/unit (unit.md the table). It WRITES
 # guest carts and orders (the rows cart and checkout); the row panel needs MEASURE_UNIT_PANEL_MIX (a mix of load/panel_mix.py) and logs
-# the test account test-admin in like the stage shop. MEASURE_UNIT_RATE=2 views per second, MEASURE_UNIT_SECONDS=60 per row,
+# the test account test-admin in like the stage shop. MEASURE_UNIT_RATE=10 views per second, MEASURE_UNIT_SECONDS=90 per row (900 views, load/README.md "Koszt jednostkowy"),
 # MEASURE_UNIT_ROWS (default all).
 #
 #   KUBECONFIG                the kubeconfig of the cluster (default ~/.kube/config); KUBE_NAMESPACE=shop
@@ -38,7 +38,10 @@
 #                             (iterations per second of the first step, the rise per step), MEASURE_K6_MAX_VUS=300, the CPU of the pod 2
 #                             Only the kinds home, category, product and search are accepted (cart POSTs): anything else is refused with exit 2
 #                             before the cluster is touched.
-#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://store:3000 (the routes of the checkout: http://store-checkout:3000, as the ingress), http://api
+#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://varnish (W10 through Varnish with
+#   TRAFFIC=realistic, the decision of the owner of 2026-12-20: the pages with the Host of the public address of the store as the ingress
+#   sends them, so the HTML cache of Varnish takes part; the cold path of the render is watched by W1 and W9; the routes of the checkout:
+#   http://store-checkout:3000, as the ingress; shop-varnish.txt in MEASURE_OUT: the hits and misses of Varnish during the run), http://api
 #   (the API itself, not Varnish) and http://keycloak:8080, with the public address of the store (the Origin the BFF accepts) read
 #   from the Deployment store. It WRITES: guest orders (load-<n>@example.com), prices +1 gr and receipts of 1 unit through the panel
 #   under the staff member of the token. Its metrics go to Grafana (Alloy, k6 output experimental-prometheus-rw) under the label
@@ -79,7 +82,8 @@
 #                             logs it in (e2e/support/kc_login.py, the password PANEL_TEST_PASSWORD of the Secret shop-secrets by
 #                             secretKeyRef, Keycloak at http://keycloak:8080 with the Host of its public address) into an emptyDir
 #                             read by k6 (PANEL_TOKEN); the account must be enabled (make test-accounts ON=1, the window of the measurement)
-#   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
+#   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed; the stage unit uses MEASURE_SEED + 100000, so that
+#                             its rows do not read the addresses the stage w1 warmed in the same call); the same seed gives the same addresses, which are then
 #                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
 #   LOAD_SEED=1               the seed of every draw of k6 (load/lib/random.js): the same seed and the same catalog give the same pool
 #                             of the pages and the same requests. Each Job of k6 (the stages k6 and shop) first reads the pool with
@@ -131,8 +135,8 @@ step="${MEASURE_STEP_SECONDS:-60}"
 burst="${MEASURE_BURST:-100}"
 w1_rate="${MEASURE_W1_RATE:-15}"
 w1_samples="${MEASURE_W1_SAMPLES:-1000}"
-unit_rate="${MEASURE_UNIT_RATE:-2}"
-unit_seconds="${MEASURE_UNIT_SECONDS:-60}"
+unit_rate="${MEASURE_UNIT_RATE:-10}"
+unit_seconds="${MEASURE_UNIT_SECONDS:-90}"
 unit_rows="${MEASURE_UNIT_ROWS:-}"
 unit_mix="${MEASURE_UNIT_PANEL_MIX:-}"
 listings="${MEASURE_LISTINGS:-300}"
@@ -164,6 +168,9 @@ if [ -n "$unit_mix" ] && [ ! -r "$unit_mix" ]; then
 fi
 seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
+# The stage unit draws its addresses with a seed of its own (the one of the others + 100000): with the same seed in one call its rows
+# would read the addresses the stage w1 has just warmed in Varnish (listing-miss would have no misses).
+unit_seed=$((seed + 100000))
 load_seed="${LOAD_SEED:-1}"
 case "$load_seed" in "" | *[!0-9]*) echo "measure: LOAD_SEED is not a number: $load_seed" >&2; exit 2 ;; esac
 # Before anything is created in the cluster: only the scenarios that read (GET) may run, whatever the variable says.
@@ -222,6 +229,7 @@ if has shop || has w13; then
     { echo "measure: no CronJob order-expiry in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
 fi
 store_origin=
+store_host=
 if has shop || has unit; then
   store_origin="$(kc get deployment store -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="STORE_URL")].value}' < /dev/null)" ||
     { echo "measure: cannot read the Deployment store of the namespace $namespace; nothing changed" >&2; exit 1; }
@@ -230,6 +238,9 @@ if has shop || has unit; then
     https://* | http://*) ;;
     *) echo "measure: STORE_URL of the Deployment store is no http(s) address: $store_origin; nothing changed" >&2; exit 1 ;;
   esac
+  # The Host of the store requests, as the ingress sends it (Varnish hashes the URL alone, the store builds its addresses from the Host).
+  store_host="${store_origin#*://}"
+  store_host="${store_host%%/*}"
   if [ "$shop_token" = 1 ] || { has unit && [ -n "$unit_mix" ]; }; then
     # The public addresses of Keycloak and of the panel (the redirect of the client admin) for the login of the test account.
     api_env() { kc get deployment api -o "jsonpath={.spec.template.spec.containers[0].env[?(@.name==\"$1\")].value}" < /dev/null; }
@@ -269,7 +280,7 @@ EOF
 fi
 if has shop; then
   cat <<EOF
-  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 and http://store-checkout:3000 (Origin $store_origin),
+  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://varnish (the pages, with the Host $store_host as the ingress sends them) and http://store-checkout:3000 (Origin $store_origin),
     http://api and http://keycloak:8080; it WRITES guest orders, prices +1 gr and receipts of 1 unit (the staff member of the token);
     metrics to Grafana under testid=$job-shop;
 EOF
@@ -303,7 +314,7 @@ params="$MEASURE_OUT/run-parameters.txt"
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"
-  echo "stages=$stages seed=$seed load_seed=$load_seed"
+  echo "stages=$stages seed=$seed unit_seed=$unit_seed load_seed=$load_seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
   echo "w1_rate=$w1_rate w1_samples=$w1_samples w1_seconds=$w1_seconds"
   if has unit; then echo "unit_rate=$unit_rate unit_seconds=$unit_seconds unit_rows=${unit_rows:-all} unit_panel_mix=${unit_mix:-none} store_origin=$store_origin"; fi
@@ -344,7 +355,7 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "echo '##BEGIN single'"
     echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products --seed $seed || true"
     echo "need_file single single-urls.json"
-    echo "echo '##URLS single'; cat single-urls.json 2>/dev/null"
+    echo "echo '##URLS single'; cat single-urls.json 2>/dev/null; echo '##TXT single'"
     echo "\$B run single-urls.json single.jsonl --mode single; baseline_outcome single \$? single.jsonl.meta.json"
     echo "\$B report single.jsonl || true"
     echo "need_file single single.jsonl; echo '##META single'; cat single.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL single'; cat single.jsonl 2>/dev/null; echo '##END single'"
@@ -360,7 +371,7 @@ script="$MEASURE_OUT/measure-job.sh"
         echo "echo '##BEGIN $name'"
         echo "\$B urls \$API \$STORE $name-urls.json --listings $((count * per)) --products $count --seed $seed || true"
         echo "need_file $name $name-urls.json"
-        echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null"
+        echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null; echo '##TXT $name'"
         echo "\$B run $name-urls.json $name.jsonl --mode open --rate $r --duration $step --kinds $group; baseline_outcome $name \$? $name.jsonl.meta.json"
         echo "\$B report $name.jsonl || true"
         echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
@@ -372,7 +383,7 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "echo '##BEGIN burst'"
     echo "\$B urls \$API \$STORE burst-urls.json --listings $((burst * 3)) --products $((burst * 3)) --seed $seed || true"
     echo "need_file burst burst-urls.json"
-    echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null"
+    echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null; echo '##TXT burst'"
     echo "\$B run burst-urls.json burst.jsonl --mode burst --n $burst --rounds 3 --pause 90; baseline_outcome burst \$? burst.jsonl.meta.json"
     echo "\$B report burst.jsonl || true"
     echo "need_file burst burst.jsonl; echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl 2>/dev/null; echo '##END burst'"
@@ -386,7 +397,7 @@ script="$MEASURE_OUT/measure-job.sh"
       expected="$expected $name"
       echo "echo '##BEGIN $name'"
       echo "need_file $name w1-urls.json"
-      echo "echo '##URLS $name'; cat w1-urls.json 2>/dev/null"
+      echo "echo '##URLS $name'; cat w1-urls.json 2>/dev/null; echo '##TXT $name'"
       echo "\$B run w1-urls.json $name.jsonl --mode open --rate $w1_rate --duration $w1_seconds --kinds $kind --fit; baseline_outcome $name \$? $name.jsonl.meta.json"
       echo "\$B report $name.jsonl || true"
       echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
@@ -441,6 +452,7 @@ wait_job() {
       next
     }
     /^##URLS /   { ext = "urls.json"; next }
+    /^##TXT /    { ext = "txt"; next }
     /^##META /   { ext = "meta.json"; next }
     /^##JSONL /  { ext = "jsonl"; next }
     /^##END /    { stage = ""; next }
@@ -695,13 +707,35 @@ EOF
     echo "measure: the clients of the stage unit ($job-unit) were not ready within 600 s" >&2
     failed_job=1
   elif ! KUBE_NAMESPACE="$namespace" UNIT_BACKEND=cluster UNIT_POD="$unit_pod" UNIT_OUT="$MEASURE_OUT/unit" UNIT_RATE="$unit_rate" \
-    UNIT_SECONDS="$unit_seconds" UNIT_ROWS="$unit_rows" UNIT_SEED="$seed" UNIT_PANEL_MIX="$unit_mix" UNIT_STORE_ORIGIN="$store_origin" \
+    UNIT_SECONDS="$unit_seconds" UNIT_ROWS="$unit_rows" UNIT_SEED="$unit_seed" UNIT_PANEL_MIX="$unit_mix" UNIT_STORE_ORIGIN="$store_origin" \
     sh "$repo/load/unit-cost.sh" < /dev/null; then
     echo "measure: the stage unit is incomplete (see above and $MEASURE_OUT/unit)" >&2
     failed_job=1
   fi
   kc delete job "$job-unit" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
 fi
+
+# varnish_counters <file>: MAIN.client_req, MAIN.cache_hit and MAIN.cache_miss of every Varnish pod (one line per counter and pod),
+# the HTML cache of the pages that the stage shop now reads through (an unreadable counter leaves the file empty).
+varnish_counters() {
+  : > "$1"
+  for pod in $(kc get pods -l app.kubernetes.io/name=varnish --field-selector=status.phase=Running -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' < /dev/null 2> /dev/null); do
+    kc exec "$pod" -c varnish -- varnishstat -1 -f MAIN.client_req -f MAIN.cache_hit -f MAIN.cache_miss >> "$1" 2> /dev/null < /dev/null || true
+  done
+}
+
+# varnish_hits <before> <after>: the requests, hits and misses of Varnish during the run (the sums of the pods), and the share of hits.
+varnish_hits() {
+  awk -v before="$1" '
+    FILENAME == before { b[$1] += $2; nb++; next }
+    { a[$1] += $2; na++ }
+    END {
+      req = a["MAIN.client_req"] - b["MAIN.client_req"]; hit = a["MAIN.cache_hit"] - b["MAIN.cache_hit"]; miss = a["MAIN.cache_miss"] - b["MAIN.cache_miss"]
+      if (nb != na || req < 0 || hit < 0 || miss < 0) { print "varnish: the counters before and after do not match (a pod unread or restarted), the hits of the HTML cache are unknown"; exit }
+      if (req <= 0) { print "varnish: no counters read (varnishstat), the share of hits of the HTML cache is unknown"; exit }
+      printf "varnish during the run: client_req=%d cache_hit=%d cache_miss=%d hit_share_of_requests=%.1f%% (pages and API reads of the store together; pass and other requests are in client_req only)\n", req, hit, miss, 100 * hit / req
+    }' "$1" "$2"
+}
 
 if has shop; then
   shop_script="$MEASURE_OUT/measure-shop-job.sh"
@@ -779,14 +813,15 @@ spec:
       restartPolicy: Never
       enableServiceLinks: false
       automountServiceAccountToken: false
-$(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)$login
+$(network_ready varnish:80 store-checkout:3000 api:80 keycloak:8080)$login
       securityContext: {runAsNonRoot: true, runAsUser: 12345, runAsGroup: 12345, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: k6
           image: $k6_image
           command: [sh, /m/run.sh]
           env:
-            - {name: STORE_URL, value: "http://store:3000"}
+            - {name: STORE_URL, value: "http://varnish"}
+            - {name: STORE_HOST, value: "$store_host"}
             - {name: CHECKOUT_URL, value: "http://store-checkout:3000"}
             - {name: STORE_ORIGIN, value: "$store_origin"}
             - {name: API_URL, value: "http://api"}
@@ -814,7 +849,11 @@ $(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)$login
           emptyDir: {medium: Memory, sizeLimit: 1Mi}
 EOF
   echo "measure: Job $job-shop started at $(date -u +%H:%M:%S) UTC"
+  varnish_counters "$MEASURE_OUT/shop-varnish-before.txt"
   wait_job "$job-shop" measure-shop /tmp/r shop
+  varnish_counters "$MEASURE_OUT/shop-varnish-after.txt"
+  varnish_hits "$MEASURE_OUT/shop-varnish-before.txt" "$MEASURE_OUT/shop-varnish-after.txt" > "$MEASURE_OUT/shop-varnish.txt"
+  cat "$MEASURE_OUT/shop-varnish.txt"
 fi
 
 if has shop || has w13; then

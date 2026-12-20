@@ -57,7 +57,13 @@ final readonly class SellerDetails
             throw InvalidShopSettings::nip();
         }
 
-        return Nip::digits(Text::normalize($nip)) ?? throw InvalidShopSettings::nip();
+        $normalized = Text::normalize($nip);
+        $digits = str_replace([' ', '-'], '', $normalized);
+        if (1 === preg_match('/^[0-9]{10}$/D', $digits) && !Nip::hasTaxOfficeCode($digits)) {
+            throw InvalidShopSettings::nipTaxOfficeCode();
+        }
+
+        return Nip::digits($normalized) ?? throw InvalidShopSettings::nip();
     }
 
     /**

@@ -22,7 +22,7 @@ final readonly class BillingDetailsRequest implements BillingDetailsFields
         public mixed $type = null,
         #[OA\Property(type: 'string', maxLength: 200, description: 'The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.', example: 'Firma Żółw sp. z o.o.')]
         public mixed $name = null,
-        #[OA\Property(type: 'string', nullable: true, description: 'The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.', example: '526-025-02-74')]
+        #[OA\Property(type: 'string', nullable: true, description: 'The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.', example: '526-025-02-74')]
         public mixed $nip = null,
         #[OA\Property(type: 'string', maxLength: 100, description: 'Street and number, 1 to 100 characters once trimmed by the rule of texts.', example: 'ul. Długa 5/3')]
         public mixed $street = null,

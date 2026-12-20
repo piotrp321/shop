@@ -383,11 +383,20 @@ zapisać albo nie i nie są policzone. `writes.json` przerwanego przebiegu ma `f
 (`sample.variants`: wariant, produkt, część, cena i dostępność na początku) i liczbę wykonanych zmian (`changes`), bez
 kontroli zgodności.
 
+## W10 w klastrze: strony przez Varnisha
+
+Etap `shop` celu `make -C infra/k8s measure` (decyzja właściciela 2026-12-20) wysyła strony sklepu przez Service `varnish`
+z nagłówkiem `Host` publicznego adresu sklepu (`STORE_HOST`), jak ruch z ingressu. Trasy `CHECKOUT_PATHS` (kasa, koszyk,
+`/api/site`, logowanie, paczki JS) idą do `store-checkout:3000`, a API do `http://api` (bez Varnisha), tak jak je rozdziela
+ingress. Model ruchu to `TRAFFIC=realistic` (domyślny w `shop.js`; zmienia go tylko `MEASURE_SHOP_ENV`). W10 mierzy więc
+sklep z cache HTML Varnisha; zimną ścieżkę renderu pilnują W1 i W9. Po przebiegu `shop-varnish.txt` w `MEASURE_OUT` podaje
+trafienia i chybienia Varnisha z `varnishstat` (różnica liczników sprzed i po przebiegu).
+
 ## Koszt jednostkowy
 
 Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
-odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (2/s) przez
-`UNIT_SECONDS` (60 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
+odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (10/s) przez
+`UNIT_SECONDS` (90 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
 podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
 sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest resetowane.
 
@@ -413,7 +422,12 @@ Liczniki (wyłącznie natywne mechanizmy stosu):
 Kolumny Odsłony, Błędy i Chybienia pochodzą z próbek `baseline.py` (udział `cache=miss`) albo z wyniku k6 (iteracje,
 nieudane sprawdzenia i pominięte iteracje; panel: żądania, 5xx i inne 4xx). Licznik, który w trakcie wiersza spadł (restart
 usługi), nie ma wartości zamiast ujemnej. Krótki wiersz ma szum CPU usług w tle (RabbitMQ, workery); wartości CPU małych
-usług poniżej kilku ms na odsłonę nie są wynikiem.
+usług poniżej kilku ms na odsłonę nie są wynikiem. Domyślne 900 odsłon na wiersz (10/s × 90 s) bierze się z pomiaru etapu 2 (to oszacowanie przy założeniu, że szum nie rośnie
+z długością wiersza; potwierdza je dopiero powtórzony wiersz w pierwszym przebiegu): przy 120 odsłonach (2/s × 60 s) szum wynosił ±15–30 ms CPU na odsłonę, czyli 1,8–3,6 s CPU na wiersz niezależnie od liczby
+odsłon, więc przy 900 odsłonach to ok. 2–4 ms, wyraźnie poniżej 10 ms, które odróżnia poprawki etapu 4. Wiersze `cart`
+i `checkout` zapisują tyle samo (900 koszyków i zamówień na wiersz); utrzymanie 10/s przez kasę nie było jeszcze mierzone: gdy
+`checkout` kończy się kodem 99 (pominięte iteracje), obniż `UNIT_RATE` i wydłuż `UNIT_SECONDS` do tej samej liczby odsłon. Etap `unit` celu `measure` losuje adresy własnym ziarnem
+(`MEASURE_SEED` + 100000), więc wiersze `-miss` nie trafiają w adresy rozgrzane w tym samym wywołaniu przez etap `w1`.
 
 ```sh
 make load-unit-cost UNIT_OUT=/tmp/unit             # wszystkie wiersze, ok. 20 min

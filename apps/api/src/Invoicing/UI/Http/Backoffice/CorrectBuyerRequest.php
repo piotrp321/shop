@@ -33,7 +33,7 @@ final readonly class CorrectBuyerRequest implements BillingDetailsFields
         public mixed $type,
         #[OA\Property(type: 'string', maxLength: 200, description: 'The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.', example: 'Firma Żółw sp. z o.o.')]
         public mixed $name,
-        #[OA\Property(type: 'string', nullable: true, description: 'The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.', example: '526-025-02-74')]
+        #[OA\Property(type: 'string', nullable: true, description: 'The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.', example: '526-025-02-74')]
         public mixed $nip,
         #[OA\Property(type: 'string', maxLength: 100, description: 'Street and number, 1 to 100 characters once trimmed by the rule of texts.', example: 'ul. Długa 5/3')]
         public mixed $street,

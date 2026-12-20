@@ -205,10 +205,10 @@ class Cluster(unittest.TestCase):
         self.assertEqual([line.split()[1] for line in done.stdout.splitlines() if line.startswith("unit-cost: ") and "(from " in line],
                          ["idle", "panel", "listing-miss", "cart"])
         calls = log.read_text()
-        self.assertIn("urls http://varnish http://varnish urls.json --listings 18 --products 2 --seed 7", calls)
+        self.assertIn("urls http://varnish http://varnish urls.json --listings 90 --products 10 --seed 7", calls)
         self.assertIn("--kinds leaf,department --target store --fit", calls)
         self.assertIn("exec p -c k6 -- env STORE_URL=http://store:3000 CHECKOUT_URL=http://store-checkout:3000 API_URL=http://api STORE_ORIGIN=https://store.example UNIT_DATA_OUT=/out/unit-data.json", calls)
-        self.assertIn("UNIT_FLOW=cart UNIT_RATE=2 UNIT_SECONDS=1", calls)
+        self.assertIn("UNIT_FLOW=cart UNIT_RATE=10 UNIT_SECONDS=1", calls)
         rows = json.loads((tmp / "out/unit.json").read_text())
         self.assertEqual([r["row"] for r in rows], ["idle", "listing-miss", "cart"])
         listing = rows[1]

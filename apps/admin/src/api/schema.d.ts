@@ -4341,7 +4341,7 @@ export interface components {
              */
             sellerName: string;
             /**
-             * @description Ten digits with a valid checksum; spaces and hyphens are removed.
+             * @description Ten digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum; spaces and hyphens are removed.
              * @example 123-456-32-18
              */
             sellerNip: string;
@@ -4968,7 +4968,7 @@ export interface components {
              */
             name: string;
             /**
-             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.
+             * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, null or empty for a person. Another NIP than the one of the invoice gives a correction to zero and a new invoice.
              * @example 526-025-02-74
              */
             nip: string | null;
@@ -5128,7 +5128,7 @@ export interface components {
                  */
                 name: string;
                 /**
-                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none for a person.
+                 * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none for a person.
                  * @example 526-025-02-74
                  */
                 nip?: string | null;

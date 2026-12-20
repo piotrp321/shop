@@ -52,6 +52,7 @@ returning no data.
 import argparse
 import gzip
 import json
+import os
 import random
 import re
 import statistics
@@ -162,8 +163,17 @@ def build_urls(args):
     def join(base, part):
         return base + ("&" if "?" in base else "?") + part
 
+    page_counts = {}
+
+    def page_count(phrase):
+        """The pages the search of a phrase has (`pageCount` of the API); a page past it is a 404 of the store."""
+        if phrase not in page_counts:
+            first = api_json(args.api, f"/api/v1/products?q={phrase}", required=False)
+            page_counts[phrase] = int((first or {}).get("pageCount") or 0)
+        return page_counts[phrase]
+
     def listing(kind):
-        page = (rng.randint(2, 5) if kind == "phrase_deep" else rng.randint(2, 200)) if kind.endswith("deep") else 1
+        page = rng.randint(2, 200) if kind.endswith("deep") and kind != "phrase_deep" else 1
         node = rng.choice(departments if kind.startswith("department") else leaves)
         if kind.startswith("home"):
             return (f"/{page}" if page > 1 else "/"), f"/api/v1/products?page={page}"
@@ -178,6 +188,10 @@ def build_urls(args):
         if kind == "phrase":
             return store, api
         if kind == "phrase_deep":
+            pages = page_count(phrase)
+            if pages < 2:
+                return None
+            page = rng.randint(2, min(5, pages))
             return f"{store}/{page}", join(api, f"page={page}")
         choices = ["available"] + (["option"] if options else []) + (["price"] if price else []) + ([] if kind == "leaf_filter" else ["sort"])
         choice = rng.choice(choices)
@@ -200,7 +214,8 @@ def build_urls(args):
     while made < args.listings and attempts < args.listings * 20:
         kind = kinds[attempts % len(kinds)]
         attempts += 1
-        made += add(kind, *listing(kind))
+        address = listing(kind)
+        made += add(kind, *address) if address else 0
     if made < args.listings:
         fail(f"only {made} different listings of {args.listings} after {attempts} tries; the data has too few categories or phrases")
 
@@ -406,8 +421,11 @@ def report(args):
     except (OSError, ValueError, KeyError) as error:
         fail(f"cannot read {args.samples}: {error}")
     # One row per cache state of a non-warm label: only cache=miss is evidence of the cold path; hit and unconfirmed are not.
+    # measure.sh copies the meta file of <stage>.jsonl as <stage>.meta.json (the awk of wait_job): look for that name too.
+    meta_path = next((path for path in (args.samples + ".meta.json", os.path.splitext(args.samples)[0] + ".meta.json") if os.path.exists(path)),
+                     args.samples + ".meta.json")
     try:
-        with open(args.samples + ".meta.json") as file:
+        with open(meta_path) as file:
             meta = json.load(file)
         print(f"run: mode={meta['mode']} planned={meta['planned']} sent={meta['sent']} finished={meta['finished']} failures={meta['failures']} "
               f"late_over_100ms={meta['late_over_100ms']} wall_s={meta['wall_seconds']}"

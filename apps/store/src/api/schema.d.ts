@@ -2225,7 +2225,7 @@ export interface components {
              */
             name: string | null;
             /**
-             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+             * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
              * @default null
              * @example 526-025-02-74
              */
@@ -2318,7 +2318,7 @@ export interface components {
                  */
                 name: string;
                 /**
-                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
                  * @example 526-025-02-74
                  */
                 nip?: string | null;
@@ -2436,7 +2436,7 @@ export interface components {
                  */
                 name: string;
                 /**
-                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
                  * @example 526-025-02-74
                  */
                 nip?: string | null;
