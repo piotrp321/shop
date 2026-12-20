@@ -9,9 +9,6 @@ use App\Catalog\Application\Query\GetCategoryTree;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -27,21 +24,6 @@ final class CategoryTreeController
     }
 
     #[Route('/api/v1/categories', name: 'catalog_category_tree', methods: ['GET'], defaults: [PublicReadErrorCacheSubscriber::ROUTE_DEFAULT => true])]
-    #[OA\Get(
-        operationId: 'getCategoryTree',
-        summary: 'Category tree',
-        description: 'The whole category tree. Siblings at every level are sorted by name (Polish collation).',
-        tags: ['Catalog'],
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'Root categories with their descendants. Every node has its `slug` (unique among its siblings) and `path` (the slugs from the root to the node joined with `/`, e.g. `turystyka/biwak/namioty`). An empty catalogue gives an empty array.',
-                content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: CategoryNode::class))),
-            ),
-            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
-            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
-        ],
-    )]
     public function __invoke(): JsonResponse
     {
         /** @var list<CategoryNode> $tree */

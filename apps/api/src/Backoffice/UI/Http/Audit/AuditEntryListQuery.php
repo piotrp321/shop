@@ -8,7 +8,6 @@ use App\Backoffice\Application\Audit\AuditEntryFilter;
 use App\Backoffice\Application\Audit\ListAuditEntries;
 use App\Shared\Domain\Text;
 use App\Shared\Domain\WarsawDay;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -30,18 +29,12 @@ final class AuditEntryListQuery
     public const string RESOURCE_ID_WITHOUT_TYPE = 'Identyfikator zasobu podaj razem z typem zasobu.';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_ID_LENGTH)]
         public readonly mixed $actorId = null,
-        #[OA\Property(type: 'string', nullable: true, pattern: '^[a-z][a-z_]{0,31}$')]
         public readonly mixed $resourceType = null,
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_ID_LENGTH)]
         public readonly mixed $resourceId = null,
-        #[OA\Property(type: 'string', nullable: true, pattern: '^[a-z][a-z_]{0,31}$')]
         public readonly mixed $action = null,
         // `YYYY-MM-DD`, a day of Europe/Warsaw, both included.
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $from = null,
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $to = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,

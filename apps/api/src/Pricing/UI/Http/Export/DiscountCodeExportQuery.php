@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Export;
 
-use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\UI\Http\DiscountCode\DiscountCodeListQuery;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -17,9 +15,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class DiscountCodeExportQuery
 {
     public function __construct(
-        #[OA\Property(type: 'string', enum: DiscountCodeListQuery::STATUSES, nullable: true)]
         public mixed $status = null,
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: DiscountCodeValue::MAX_LENGTH)]
         public mixed $q = null,
     ) {
     }

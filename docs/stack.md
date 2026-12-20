@@ -11,7 +11,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 
 | Warstwa | Technologia | Gdzie |
 |---|---|---|
-| API | PHP 8.5 na FrankenPHP (tryb worker), Symfony 8, Doctrine ORM, Messenger, Monolog, Nelmio (OpenAPI) | `apps/api` |
+| API | PHP 8.5 na FrankenPHP (tryb worker), Symfony 8, Doctrine ORM, Messenger, Monolog; kontrakt w ręcznie utrzymywanych dokumentach OpenAPI | `apps/api` |
 | Workery | Symfony Messenger: `worker-relay` (outbox → RabbitMQ), `worker-notifications`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing` | `infra/docker-compose.yml`, skill `messaging` |
 | Sklep | Next.js (App Router, render przy żądaniu) na Node, React, TypeScript, Tailwind CSS, shadcn/ui; dwie usługi: `store` i `store-checkout` | `apps/store` |
 | Panel | Vue 3, Vite, Pinia, Tailwind CSS, shadcn-vue; statyczny build na nginx | `apps/admin` |

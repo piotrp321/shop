@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Ordering;
 
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -406,6 +407,7 @@ final class GuestOrderEndpointTest extends WebTestCase
         $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
         $email = str_repeat('a', 242).'@example.com';
 
+        ApiContract::acceptNonCanonicalInput('the longest e-mail is sent between spaces the API trims');
         $order = $this->place(self::PATH, [
             ...$this->body($cart, 12_300, [[$shoes, 1]]),
             'email' => ' '.$email.' ',

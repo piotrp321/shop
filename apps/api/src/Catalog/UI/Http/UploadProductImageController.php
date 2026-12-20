@@ -9,10 +9,6 @@ use App\Catalog\Application\Command\StoredProductImage;
 use App\Catalog\Application\Command\StoreProductImage;
 use App\Catalog\Application\Image\InvalidImageUpload;
 use App\Catalog\Application\Port\ProductImageStorageUnavailable;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -34,31 +30,6 @@ final class UploadProductImageController
     }
 
     #[Route('/api/v1/admin/product-images', name: 'catalog_upload_product_image', methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'uploadProductImage',
-        summary: 'Upload the original of a product image',
-        description: 'Stores one image file in the image storage and answers with its key and a preview. Requires the `catalog.products.manage` permission. One file per request, in the `file` field of a `multipart/form-data` body; send several files one after another. '
-            .'JPEG, PNG, WebP, AVIF and HEIC are accepted, decided by the content and not by the name, up to 64 MB and 50 megapixels. The key follows the content, so the same file always gives the same key and is stored once. '
-            .'Name the key in `images[].key` of a product write; an original that no product names stays in the storage. The `detail` of a 422 is a Polish text for the staff member.',
-        tags: ['Catalog'],
-        requestBody: new OA\RequestBody(required: true, content: new OA\MediaType(mediaType: 'multipart/form-data', schema: new OA\Schema(
-            type: 'object',
-            required: ['file'],
-            properties: [new OA\Property(property: 'file', type: 'string', format: 'binary', description: 'The image file.')],
-        ))),
-        responses: [
-            new OA\Response(
-                response: 201,
-                description: 'The original is stored.',
-                content: new OA\JsonContent(ref: new Model(type: ImageUploadResponse::class)),
-            ),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
-            new ProblemResponse(422, 'No file was sent, the file is too large, of an unsupported type, of unreadable dimensions or of too high a resolution (problem details with a Polish `detail`). The request is too large when its `Content-Length` is above `post_max_size` (70 MB) or the file above `upload_max_filesize` (64 MB).'),
-            new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was stored; the upload can be repeated.'),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(Request $request): JsonResponse
     {

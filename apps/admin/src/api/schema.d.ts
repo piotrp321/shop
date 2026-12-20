@@ -2448,7 +2448,7 @@ export interface components {
              */
             version: number;
             /** @description The products directly in the category (main or additional, drafts too), up to 1000; null unless asked for with `withCounts=true`. */
-            productCount: components["schemas"]["BoundedCountResponse"] | null;
+            productCount: components["schemas"]["BoundedCountResponse"] | (never | null);
             children: components["schemas"]["CategoryNode"][];
         };
         /** @description Problem details (RFC 9457), `application/problem+json`. */
@@ -2471,13 +2471,13 @@ export interface components {
         };
         /** @description The queues of work over the orders; null for a queue the roles of the staff member do not show. */
         OrderQueues: {
-            paidToShip: components["schemas"]["BoundedCountResponse"] | null;
-            awaitingPayment: components["schemas"]["BoundedCountResponse"] | null;
-            pendingRefunds: components["schemas"]["BoundedCountResponse"] | null;
-            overdueRefunds: components["schemas"]["BoundedCountResponse"] | null;
-            returnRequests: components["schemas"]["BoundedCountResponse"] | null;
+            paidToShip: components["schemas"]["BoundedCountResponse"] | (never | null);
+            awaitingPayment: components["schemas"]["BoundedCountResponse"] | (never | null);
+            pendingRefunds: components["schemas"]["BoundedCountResponse"] | (never | null);
+            overdueRefunds: components["schemas"]["BoundedCountResponse"] | (never | null);
+            returnRequests: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description The complaints of `returnRequests` past the term of the answer; null with `returnRequests`. */
-            overdueComplaints: components["schemas"]["BoundedCountResponse"] | null;
+            overdueComplaints: components["schemas"]["BoundedCountResponse"] | (never | null);
             /**
              * @description The limit of every count; a capped count is shown as more than it.
              * @example 1000
@@ -2493,7 +2493,7 @@ export interface components {
              */
             nextCursor: string | null;
             /** @description How many orders match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description An order in the list. Amounts in grosze. */
         BackofficeOrderListItem: {
@@ -2522,7 +2522,7 @@ export interface components {
              */
             itemCount: number;
             /** @description The refunds of the order still to make (of a cancellation by staff and of its returns); null when none is to do. */
-            refund: components["schemas"]["BackofficeOrderListRefund"] | null;
+            refund: components["schemas"]["BackofficeOrderListRefund"] | (never | null);
             paymentState: components["schemas"]["BackofficeOrderPaymentState"];
             /**
              * @description The name of the delivery method as copied at the placement; null for an order placed without one.
@@ -2589,22 +2589,22 @@ export interface components {
              */
             phone: string;
             /** @description The shipping address; null for an order to a pickup point. */
-            shippingAddress: components["schemas"]["BackofficeOrderAddress"] | null;
+            shippingAddress: components["schemas"]["BackofficeOrderAddress"] | (never | null);
             /** @description The copy of the pickup point of the order; null for an order to an address. */
-            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | (never | null);
             /** @description Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data). */
-            billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | null;
+            billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | (never | null);
             lines: components["schemas"]["BackofficeOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
-            discount: components["schemas"]["BackofficeOrderDiscount"] | null;
+            discount: components["schemas"]["BackofficeOrderDiscount"] | (never | null);
             /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
-            cartPromotion: components["schemas"]["BackofficeOrderCartPromotion"] | null;
+            cartPromotion: components["schemas"]["BackofficeOrderCartPromotion"] | (never | null);
             /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
-            freeDelivery: components["schemas"]["BackofficeOrderCartPromotion"] | null;
+            freeDelivery: components["schemas"]["BackofficeOrderCartPromotion"] | (never | null);
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
-            delivery: components["schemas"]["BackofficeOrderDelivery"] | null;
+            delivery: components["schemas"]["BackofficeOrderDelivery"] | (never | null);
             /** @description The shipment, only once a tracking number is written (at the shipment or afterwards); null without one. */
-            shipment: components["schemas"]["BackofficeOrderShipment"] | null;
+            shipment: components["schemas"]["BackofficeOrderShipment"] | (never | null);
             totals: components["schemas"]["BackofficeOrderTotals"];
             /**
              * Format: date-time
@@ -2646,7 +2646,7 @@ export interface components {
             /** @description Every change of the status, oldest first. */
             history: components["schemas"]["BackofficeOrderStatusChange"][];
             /** @description The refund of an order cancelled by staff after its payment; null for any other order (a return has its own, in `returns`). */
-            refund: components["schemas"]["BackofficeOrderRefund"] | null;
+            refund: components["schemas"]["BackofficeOrderRefund"] | (never | null);
             /** @description The returns of the order, oldest first; an order may have many (pieces of it come back at different times). */
             returns: components["schemas"]["BackofficeOrderReturn"][];
             paymentState: components["schemas"]["BackofficeOrderPaymentState"];
@@ -2675,7 +2675,7 @@ export interface components {
             /** @example R-100001/1 */
             number: string;
             kind: components["schemas"]["BackofficeReturnRequestKind"];
-            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | (null);
             status: components["schemas"]["BackofficeReturnRequestStatus"];
             /** Format: date-time */
             submittedAt: string;
@@ -2697,7 +2697,7 @@ export interface components {
             /** @description The `after` of the next page; null on the last one. */
             nextCursor: string | null;
             /** @description How many requests match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         BackofficeReturnRequestListItem: {
             /** Format: uuid */
@@ -2709,7 +2709,7 @@ export interface components {
             /** @example R-100001 */
             orderNumber: string;
             kind: components["schemas"]["BackofficeReturnRequestKind"];
-            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | (null);
             /** @description The pieces requested in all. */
             pieces: number;
             /** Format: date-time */
@@ -2724,7 +2724,7 @@ export interface components {
                 variantId: string;
                 /** @example Kurtka przeciwdeszczowa */
                 productName: string;
-                image: components["schemas"]["BackofficeOrderLineImage"] | null;
+                image: components["schemas"]["BackofficeOrderLineImage"] | (never | null);
             };
             /** @description How many lines of the order the request names. */
             lines: number;
@@ -2762,7 +2762,7 @@ export interface components {
             orderNumber: string;
             orderStatus: components["schemas"]["BackofficeOrderStatus"];
             kind: components["schemas"]["BackofficeReturnRequestKind"];
-            reason: components["schemas"]["BackofficeReturnRequestReason"] | null;
+            reason: components["schemas"]["BackofficeReturnRequestReason"] | (null);
             description: string | null;
             lines: components["schemas"]["BackofficeReturnRequestLine"][];
             status: components["schemas"]["BackofficeReturnRequestStatus"];
@@ -2901,7 +2901,7 @@ export interface components {
             /** @description The SKU of the variant at the placement; null when it had none. */
             sku: string | null;
             /** @description The main image of the product as Catalog has it now; null without one, for a product removed or in a draft, or when Catalog cannot be read. */
-            image: components["schemas"]["BackofficeOrderLineImage"] | null;
+            image: components["schemas"]["BackofficeOrderLineImage"] | (never | null);
             /** Format: uuid */
             variantId: string;
             /** @example Buty szosowe Tarvik Asfalt 200 */
@@ -2934,7 +2934,7 @@ export interface components {
              */
             lineGross: number;
             /** @description The promotion that gave the unit price when the order was placed; null without one. */
-            promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
+            promotion: components["schemas"]["BackofficeOrderLinePromotion"] | (never | null);
             /** @description The pieces of the line put back on the stock by all the restocks of the returns (0 for none fit for sale); null until a return is restocked. */
             restockedQuantity: number | null;
             /** @description The pieces of the line that came back with all the returns (0 for none); null for an order without a return. */
@@ -3032,7 +3032,7 @@ export interface components {
         /** @description An entry of the history. Only a change by `staff` names the staff member, and only it may have a note. */
         BackofficeOrderStatusChange: {
             /** @description Null for the placement. */
-            from: components["schemas"]["BackofficeOrderStatus"] | null;
+            from: components["schemas"]["BackofficeOrderStatus"] | (null);
             to: components["schemas"]["BackofficeOrderStatus"];
             /**
              * Format: date-time
@@ -3214,7 +3214,7 @@ export interface components {
             lines: components["schemas"]["BackofficeOrderReturnLine"][];
             refund: components["schemas"]["BackofficeOrderRefund"];
             /** @description The goods of the return put back on the stock; null until then. */
-            restock: components["schemas"]["BackofficeOrderRestock"] | null;
+            restock: components["schemas"]["BackofficeOrderRestock"] | (never | null);
             /**
              * Format: uuid
              * @description The request of the customer this return accepted; null for a return staff registered directly.
@@ -3259,7 +3259,7 @@ export interface components {
             /** @description Opaque cursor of the next page (send it as `after` with the same `state`), null on the last page. */
             nextCursor: string | null;
             /** @description How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description A payment to refund, or refunded. Amounts in grosze. */
         PaymentRefundListItem: {
@@ -3284,7 +3284,7 @@ export interface components {
             executedAt: string;
             refund: components["schemas"]["PaymentRefund"];
             /** @description The buyer of the order as the order has them; null only when the order is no longer known. */
-            customer: components["schemas"]["BackofficeBuyer"] | null;
+            customer: components["schemas"]["BackofficeBuyer"] | (never | null);
         };
         /** @description The refund a payment needs, by hand outside the shop, and its completion. */
         PaymentRefund: {
@@ -3299,7 +3299,7 @@ export interface components {
              */
             requiredAt: string;
             /** @description Null while the refund is to do. */
-            completion: components["schemas"]["PaymentRefundCompletionFields"] | null;
+            completion: components["schemas"]["PaymentRefundCompletionFields"] | (never | null);
         };
         /** @description Who marked the refund as done, when, and the note. */
         PaymentRefundCompletionFields: {
@@ -3344,7 +3344,7 @@ export interface components {
              */
             executedAt: string | null;
             /** @description Null when the payment needs no refund. */
-            refund: components["schemas"]["PaymentRefund"] | null;
+            refund: components["schemas"]["PaymentRefund"] | (never | null);
         };
         /** @enum {string} */
         BackofficePaymentProvider: "demo-transfer" | "demo-card";
@@ -3477,7 +3477,7 @@ export interface components {
             /** @description Opaque cursor of the next page (send it as `after` with the same filters and sort), null on the last page. */
             nextCursor: string | null;
             /** @description How many documents match the search and the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description A document in the list. Amounts in grosze. */
         BackofficeInvoiceListItem: {
@@ -3687,7 +3687,7 @@ export interface components {
             /** @description The `cursor` of the next page; null on the last one. */
             nextCursor: string | null;
             /** @description How many reviews match the status, up to 10 000; only on a first page with a next one, null otherwise. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         BackofficeReview: {
             /** Format: uuid */
@@ -3699,7 +3699,7 @@ export interface components {
             /** @description The current name of the product; null when the catalog no longer has it. */
             productName: string | null;
             /** @description The main image of the product in the `thumbnail` size; null for a product without images or one the catalog no longer has. */
-            productImage: components["schemas"]["ImageViewResponse"] | null;
+            productImage: components["schemas"]["ImageViewResponse"] | (never | null);
             /** @example Jan K. */
             authorName: string;
             rating: number;
@@ -3739,30 +3739,6 @@ export interface components {
             status: 409;
             detail: string;
         };
-        AuditEntryListQuery: {
-            /** @default null */
-            actorId: string | null;
-            /** @default null */
-            resourceType: string | null;
-            /** @default null */
-            resourceId: string | null;
-            /** @default null */
-            action: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            from: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            to: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description A new CSV export of a grid of the panel. */
         CreateExportRequest: {
             /**
@@ -3780,21 +3756,6 @@ export interface components {
             filters: {
                 [key: string]: string;
             };
-        };
-        ExportListQuery: {
-            /** @default null */
-            after: string | null;
-            /**
-             * @default all
-             * @enum {string}
-             */
-            author: "mine" | "all";
-            /** @default null */
-            type: string | null;
-            /** @default null */
-            status: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new CSV import: the file is sent next, in parts, straight to the storage. */
         CreateImportRequest: {
@@ -3830,16 +3791,6 @@ export interface components {
                 /** @description The `ETag` header of the answer to the PUT of the part. */
                 etag: string;
             }[];
-        };
-        NotificationListQuery: {
-            /**
-             * Format: uuid
-             * @description The id of the last notification of the previous page; the next page follows it.
-             * @default null
-             */
-            before: string | null;
-            /** @default 10 */
-            limit: number;
         };
         /** @description The login of the staff to the panel. */
         LoginSettingsRequest: {
@@ -3898,14 +3849,6 @@ export interface components {
              */
             expectedVersion: number;
         };
-        StaffListQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            page: number | null;
-            /** @default null */
-            perPage: number | null;
-        };
         /** @description The staff member who gets the role. */
         RoleMemberRequest: {
             /**
@@ -3913,10 +3856,6 @@ export interface components {
              * @description The id of the staff account (`GET /staff`); an unknown one is a 404.
              */
             staffId: string;
-        };
-        AccessHistoryQuery: {
-            /** @default null */
-            before: unknown;
         };
         /** @description The roles and the direct permissions of a staff member as they should be, based on the `expectedVersion` seen. */
         StaffAccessRequest: {
@@ -3934,34 +3873,6 @@ export interface components {
              * @example 0
              */
             expectedVersion: number;
-        };
-        StaffAccountListQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            page: number | null;
-            /** @default null */
-            perPage: number | null;
-            /**
-             * Format: uuid
-             * @default null
-             */
-            roleId: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "active" | "inactive" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            totp: "configured" | "missing" | "exempt" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "lastName" | "-lastName" | "username" | "-username" | null;
         };
         /** @description A new staff account: it gets an invitation e-mail to set its password, and the roles and the direct permissions given. */
         StaffAccountRequest: {
@@ -4277,53 +4188,6 @@ export interface components {
              */
             name: string;
         };
-        BackofficeProductsQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "draft" | "published" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | "price" | "-price" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            images: "none" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            availability: "available" | "unavailable" | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            imageSize: "listing" | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        ProductSearchStatusQuery: {
-            /**
-             * The version the validation has accepted.
-             * @default null
-             * @example 3
-             */
-            version: number | null;
-        };
         /** @description The version of the product the action is based on. */
         PublicationRequest: {
             /**
@@ -4597,10 +4461,6 @@ export interface components {
              */
             version: number;
         };
-        PickupPointsQuery: {
-            /** @default  */
-            query: string;
-        };
         /** @description A new delivery method. */
         CreateDeliveryMethodRequest: {
             /**
@@ -4696,30 +4556,6 @@ export interface components {
              */
             kind: "courier" | "pickup_point" | null;
         };
-        BackofficeStockQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            level: "out_of_stock" | "low_stock" | null;
-            /** @default null */
-            productId: string | null;
-            /** @default null */
-            warehouseId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
             /**
@@ -4768,25 +4604,6 @@ export interface components {
              * @example Dostawa od Biegam sp. z o.o.
              */
             note: string | null;
-        };
-        StockHistoryQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        StockTransferListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "created" | "in_transit" | "received" | "cancelled" | null;
-            /** @default null */
-            warehouseId: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A transfer of units of variants from one warehouse to another. */
         CreateStockTransferRequest: {
@@ -4915,41 +4732,6 @@ export interface components {
              */
             version: number;
         };
-        InvoiceListQuery: {
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            kind: "invoice" | "correction" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            ksefStatus: "off" | "queued" | "waiting" | "pending" | "accepted" | "rejected" | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            issuedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            issuedTo: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-issuedAt" | "issuedAt" | "-total" | "total" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            customerId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The corrected buyer of the current invoice of an order. */
         CorrectBuyerRequest: {
             /**
@@ -4996,81 +4778,6 @@ export interface components {
              *     Prosi o dostawę po 16.
              */
             text: string;
-        };
-        BackofficeCustomerListQuery: {
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-lastOrderAt" | "name" | "-orderCount" | "-paidGross" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            perPage: number | null;
-        };
-        BackofficeOrderListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            refund: "pending" | "overdue" | null;
-            /** @default null */
-            q: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
-            /** @default null */
-            after: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedFrom: string | null;
-            /**
-             * Format: date
-             * @default null
-             */
-            placedTo: string | null;
-            /** @default null */
-            customerId: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            payment: "awaiting" | "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded" | null;
-            /** @default null */
-            deliveryMethodId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        BackofficeReturnRequestListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "submitted" | "accepted" | "rejected" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            kind: "withdrawal" | "complaint" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            customerId: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description The corrected contact, shipping address or pickup point and billing details of an order before its shipment, based on the version of the order the staff member saw. */
         ChangeOrderDetailsRequest: {
@@ -5314,31 +5021,6 @@ export interface components {
              */
             reason: string;
         };
-        SalesReportQuery: {
-            /**
-             * The first day, once valid.
-             * Format: date
-             * @default null
-             */
-            from: string | null;
-            /**
-             * The last day, once valid.
-             * Format: date
-             * @default null
-             */
-            to: string | null;
-        };
-        PaymentRefundListQuery: {
-            /**
-             * @default pending
-             * @enum {string}
-             */
-            state: "pending" | "completed";
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description The refund of a payment done outside the shop, with an optional note. */
         CompletePaymentRefundRequest: {
             /**
@@ -5346,23 +5028,6 @@ export interface components {
              * @example Przelew zwrotny 2026-11-06
              */
             note: string | null;
-        };
-        BackofficePricesQuery: {
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            category: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            productId: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new gross price, based on the version of the price the staff member saw. */
         ChangePriceRequest: {
@@ -5376,43 +5041,6 @@ export interface components {
              * @example 1
              */
             version: number | null;
-        };
-        DiscountCodeListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "disabled" | "planned" | "active" | "expired" | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        PriceHistoryQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
-        PromotionListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "planned" | "active" | "ended" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            type: "catalog" | "cart" | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            after: string | null;
-            /** @default 25 */
-            perPage: number;
         };
         /** @description A new promotion. */
         PromotionRequest: {
@@ -5533,19 +5161,6 @@ export interface components {
              */
             version: number;
         };
-        BackofficeReviewListQuery: {
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            status: "pending" | "approved" | "rejected" | null;
-            /** @default null */
-            after: string | null;
-            /** @default null */
-            productId: string | null;
-            /** @default 25 */
-            perPage: number;
-        };
         /** @description A decision on a review based on the version the staff member saw. */
         ModerateReviewRequest: {
             /**
@@ -5605,7 +5220,7 @@ export interface components {
             /** @description The `after` of the next page; null on the last one. */
             nextCursor?: string | null;
             /** @description The count of the entries of the filters, only on the first page. */
-            total?: components["schemas"]["BoundedCountResponse"] | null;
+            total?: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description The number of products as the statistics of the database estimate it; the products are never counted for the dashboard. */
         DashboardProductCountResponse: {
@@ -5621,36 +5236,36 @@ export interface components {
         /** @description Catalogue numbers, from the database. */
         DashboardCatalogResponse: {
             /** @description The estimated number of products. Null while the database has no statistics of the products yet (they are refreshed after a mass change and by the autovacuum). */
-            productCount: components["schemas"]["DashboardProductCountResponse"] | null;
+            productCount: components["schemas"]["DashboardProductCountResponse"] | (never | null);
             /** @example 36 */
             categoryCount: number;
         };
         /** @description The work waiting for the staff member. Every queue is counted up to 1000 (`capped`: more than that) by the module that owns it, and is null when the staff member has no access to the queue: the roles are listed with each field. */
         DashboardQueuesResponse: {
             /** @description Paid orders waiting for shipping (`/orders?status=paid`). With `orders.view`. */
-            paidToShip: components["schemas"]["BoundedCountResponse"] | null;
+            paidToShip: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Orders not paid yet (`/orders?status=new`). With `orders.pending_payments.view`. */
-            awaitingPayment: components["schemas"]["BoundedCountResponse"] | null;
+            awaitingPayment: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Refunds to do (`/orders?refund=pending`). With `finance.refunds.manage`. */
-            pendingRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            pendingRefunds: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Refunds past their due date (`/orders?refund=overdue`). With `finance.refunds.manage`. */
-            overdueRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            overdueRefunds: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Variants with nothing available (`/inventory?level=out_of_stock`). With `inventory.stock.change`. */
-            outOfStockVariants: components["schemas"]["BoundedCountResponse"] | null;
+            outOfStockVariants: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Variants with 1 to 5 available (`/inventory?level=low_stock`). With `inventory.stock.change`. */
-            lowStockVariants: components["schemas"]["BoundedCountResponse"] | null;
+            lowStockVariants: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Products with no image (`/products?images=none`). With `catalog.products.manage`. */
-            productsWithoutImages: components["schemas"]["BoundedCountResponse"] | null;
+            productsWithoutImages: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). With `finance.refunds.manage`. */
-            paymentRefunds: components["schemas"]["BoundedCountResponse"] | null;
+            paymentRefunds: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Reviews waiting for moderation (`/reviews?status=pending`). With `catalog.reviews.moderate`. */
-            pendingReviews: components["schemas"]["BoundedCountResponse"] | null;
+            pendingReviews: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Documents rejected in KSeF (`/invoices?ksefStatus=rejected`). With `finance.invoices.manage`. */
-            rejectedInKsef: components["schemas"]["BoundedCountResponse"] | null;
+            rejectedInKsef: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description Return and complaint requests waiting for a decision (`/return-requests?status=submitted`). With `returns.view`. */
-            returnRequests: components["schemas"]["BoundedCountResponse"] | null;
+            returnRequests: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description The complaints among them past the term of the answer: 14 days from the day after the submission, in Europe/Warsaw. With `returns.view`. */
-            overdueComplaints: components["schemas"]["BoundedCountResponse"] | null;
+            overdueComplaints: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
         DashboardSalesPeriodResponse: {
@@ -5695,10 +5310,10 @@ export interface components {
         /** @description What the admin dashboard shows. */
         DashboardResponse: {
             /** @description Null unless the staff member has `catalog.products.view`. */
-            catalog: components["schemas"]["DashboardCatalogResponse"] | null;
+            catalog: components["schemas"]["DashboardCatalogResponse"] | (never | null);
             queues: components["schemas"]["DashboardQueuesResponse"];
             /** @description Null unless the staff member has `reports.sales.view`. */
-            sales: components["schemas"]["DashboardSalesResponse"] | null;
+            sales: components["schemas"]["DashboardSalesResponse"] | (never | null);
         };
         /** @description A CSV export job. */
         ExportResponse: {
@@ -6397,7 +6012,7 @@ export interface components {
              */
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description The list was read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
             degraded: boolean;
         };
@@ -6893,13 +6508,13 @@ export interface components {
              */
             label: string;
             /** @description The stored stock, null when the variant has no stock record (nothing on the shelf, nothing reserved). */
-            stock: components["schemas"]["ListedStockResponse"] | null;
+            stock: components["schemas"]["ListedStockResponse"] | (never | null);
             /** @description The stock of the variant is at the level the list is filtered by (`level`); false when the list is not filtered by one. */
             matchesLevel: boolean;
             /** @description The units on their way in dispatched transfers (to the warehouse of `warehouseId` when given); they are not available for sale. */
             inTransit: number;
             /** @description The stock in the warehouse of `warehouseId`; null without it. */
-            warehouse: components["schemas"]["WarehouseListedStockResponse"] | null;
+            warehouse: components["schemas"]["WarehouseListedStockResponse"] | (never | null);
         };
         /** @description The thumbnail of a product with signed URLs of its variants. */
         StockListImageResponse: {
@@ -6924,7 +6539,7 @@ export interface components {
             /** @description The variants of the product in presentation order; one variant with an empty label for a product without variant axes. */
             variants: components["schemas"]["StockListVariantResponse"][];
             /** @description The first image of the product in the `thumbnail` size; null when it has none. */
-            image: components["schemas"]["StockListImageResponse"] | null;
+            image: components["schemas"]["StockListImageResponse"] | (never | null);
         };
         /** @description A page of the stock list. */
         StockListResponse: {
@@ -6935,7 +6550,7 @@ export interface components {
              */
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
             degraded: boolean;
         };
@@ -7433,7 +7048,7 @@ export interface components {
              */
             nextCursor: string | null;
             /** @description How many customers match the search, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description The metrics of one period, amounts in grosze. The sales are the goods after the discounts without the delivery, by the moment of the payment; the refunds are the goods part of the refunds completed in the period. */
         SalesReportTotalsResponse: {
@@ -7579,7 +7194,7 @@ export interface components {
              */
             label: string;
             /** @description The stored price, null when the variant has no price yet. */
-            price: components["schemas"]["ListedPriceResponse"] | null;
+            price: components["schemas"]["ListedPriceResponse"] | (never | null);
         };
         /** @description A product with its variants and their prices. */
         PriceListItemResponse: {
@@ -7609,7 +7224,7 @@ export interface components {
              */
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
             /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
             degraded: boolean;
         };
@@ -7683,7 +7298,7 @@ export interface components {
             /** @description Opaque cursor of the next page (send it as `after`), null on the last page. */
             next: string | null;
             /** @description How many codes match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
         /** @description A new discount code. */
         CreateDiscountCodeRequest: {
@@ -8009,7 +7624,7 @@ export interface components {
             /** @description Opaque cursor of the next page (send it as `after`), null on the last page. */
             next: string | null;
             /** @description How many promotions match the filter, up to 10 000; on the first page (no `after`) only, null on the next ones. */
-            total: components["schemas"]["BoundedCountResponse"] | null;
+            total: components["schemas"]["BoundedCountResponse"] | (never | null);
         };
     };
     responses: never;
@@ -8246,6 +7861,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -8384,6 +8008,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8572,6 +8205,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -8641,6 +8283,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8971,6 +8622,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such job, or one the staff member may not see (problem details). */
             404: {
                 headers: {
@@ -9212,6 +8872,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member has no permission of the panel (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

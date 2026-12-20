@@ -112,9 +112,9 @@ kodu QR).
 | `make test` | testy wszystkich aplikacji |
 | `make e2e` | testy Playwright na działającym stosie (po `make up` i `make seed`) |
 | `make e2e-check` | kontrola typów pakietu `e2e` (bez usług stosu) |
-| `make api-client` | generowanie klientów TypeScript z OpenAPI (po `make -C apps/api openapi`) |
+| `make api-client` | generowanie klientów TypeScript z dokumentów OpenAPI (`apps/api/openapi*.json`) |
 | `make keycloak-reset` | import realmów Keycloak od nowa |
-| `make -C apps/<api\|store\|admin> <cel>` | cele jednej aplikacji, m.in. `check`, `test`, `shell` oraz w api `migrate`, `openapi` |
+| `make -C apps/<api\|store\|admin> <cel>` | cele jednej aplikacji, m.in. `check`, `test`, `shell` oraz w api `migrate`, `openapi-lint` |
 
 ## Testy i kontrola jakości
 

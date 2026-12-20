@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Export;
 
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -32,12 +31,9 @@ final class ExportListQuery
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // A string checked by validateAuthor; `all` when not given.
-        #[OA\Property(type: 'string', enum: [self::MINE, self::ALL], default: self::ALL)]
         public readonly mixed $author = self::ALL,
         // Strings checked against the closed lists of the kind of the jobs by types() and status().
-        #[OA\Property(type: 'string')]
         public readonly mixed $type = null,
-        #[OA\Property(type: 'string')]
         public readonly mixed $status = null,
     ) {
     }

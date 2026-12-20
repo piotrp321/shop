@@ -241,13 +241,13 @@ jobs:
         if: contains(steps.plan.outputs.parts, 'api')
         run: make -C apps/api test-unit RUN="$CI_RUN"
 
-      # The committed OpenAPI files and generated clients must equal a fresh export and generation.
+      # The generated clients must equal a fresh generation from the committed OpenAPI documents (the sources of the
+      # contract; their lint runs in `make -C apps/api check`).
       - name: Contract freshness
         if: contains(steps.plan.outputs.parts, 'contract')
         run: |
-          make -C apps/api openapi RUN="$CI_RUN"
           make api-client RUN="$CI_RUN"
-          git diff --exit-code -- apps/api/openapi.json apps/api/openapi-admin.json apps/store/src/api/schema.d.ts apps/admin/src/api/schema.d.ts
+          git diff --exit-code -- apps/store/src/api/schema.d.ts apps/admin/src/api/schema.d.ts
 
       # VCL tests: varnishtest in the image of the varnish service, without the stack.
       - name: VCL tests

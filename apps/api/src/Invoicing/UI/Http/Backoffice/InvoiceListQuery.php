@@ -11,7 +11,6 @@ use App\Invoicing\Domain\InvoiceKind;
 use App\Invoicing\Domain\KsefStatus;
 use App\Shared\Domain\Text;
 use App\Shared\Domain\WarsawDay;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -41,24 +40,17 @@ final class InvoiceListQuery
 
     public function __construct(
         // A string checked by validateSearch.
-        #[OA\Property(type: 'string', nullable: true, maxLength: InvoiceSearchTerm::MAX_LENGTH)]
         public readonly mixed $q = null,
-        #[OA\Property(type: 'string', enum: self::KINDS, nullable: true)]
         public readonly mixed $kind = null,
-        #[OA\Property(type: 'string', enum: self::KSEF_STATUSES, nullable: true)]
         public readonly mixed $ksefStatus = null,
         // `YYYY-MM-DD`, days of Europe/Warsaw, checked by validateRange.
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $issuedFrom = null,
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $issuedTo = null,
-        #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
         public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // A string checked by validateCustomer: the `sub` of an account, 1 to 255 characters without a control
         // character.
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_CUSTOMER_ID_LENGTH)]
         public readonly mixed $customerId = null,
     ) {
     }

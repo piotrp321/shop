@@ -29,7 +29,7 @@ final readonly class DbalActivePromotions implements ActivePromotions
     {
     }
 
-    public function at(array $variantIds, \DateTimeImmutable $moment): array
+    public function at(array $variantIds, \DateTimeImmutable $moment, array $products = []): array
     {
         if ([] === $variantIds) {
             return [];
@@ -58,7 +58,7 @@ final readonly class DbalActivePromotions implements ActivePromotions
             $ofCategory[$row['category_id']][] = self::active($row);
         }
         if ([] !== $ofCategory) {
-            foreach ($this->categories->ofVariants($variantIds) as $variantId => $variant) {
+            foreach ($this->categories->ofVariants($variantIds, $products) as $variantId => $variant) {
                 foreach ($variant['categoryIds'] as $categoryId) {
                     foreach ($ofCategory[$categoryId] ?? [] as $promotion) {
                         $active[$variantId][] = $promotion;

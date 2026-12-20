@@ -214,9 +214,10 @@ resources:
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # VARNISH_SIZE 512M of the cache of the pages, the API reads and the sitemap (the request holds it and 64 MiB of the threads and the
-  # VCL: a full cache cannot be reclaimed).
-  varnish: { requests: { cpu: 100m, memory: 576Mi }, limits: { memory: 768Mi } }
+  # VARNISH_SIZE 1G of the cache of the pages, the API reads and the sitemap; the request holds it and the 384 MiB of the threads, the
+  # VCL and the allocator (233 MiB at 200 threads and a third of the cache full, worf.pl 2026-12-20; 512M + 64 MiB was killed by the OOM
+  # killer at 768Mi): a full cache cannot be reclaimed.
+  varnish: { requests: { cpu: 100m, memory: 1408Mi }, limits: { memory: 1536Mi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (a Job, in the scenario generator of the budget): 402 MiB at its peak on the server profile (the report,
