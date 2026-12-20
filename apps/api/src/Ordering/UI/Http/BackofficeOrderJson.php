@@ -21,7 +21,7 @@ use App\Ordering\Domain\ReturnRequestStatus;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
- * The bodies of the order endpoints of the panel, in the schemas of nelmio_api_doc.yaml (area `admin`):
+ * The bodies of the order endpoints of the panel, in the schemas of openapi-admin.json:
  * BackofficeOrder and BackofficeOrderList. Moments in RFC 3339 and UTC.
  */
 final class BackofficeOrderJson

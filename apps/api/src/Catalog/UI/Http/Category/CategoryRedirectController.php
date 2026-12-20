@@ -9,9 +9,6 @@ use App\Catalog\Domain\Category\CategorySlugPath;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,24 +36,6 @@ final class CategoryRedirectController
     }
 
     #[Route('/api/v1/categories/redirect', name: 'catalog_category_redirect', methods: ['GET'], defaults: [PublicReadErrorCacheSubscriber::ROUTE_DEFAULT => true])]
-    #[OA\Get(
-        operationId: 'getCategoryRedirect',
-        summary: 'Current address of an old category address',
-        description: 'An address a category or one of its ancestors had before a change of a slug or a move leads to the current address of '
-            .'the category, also after further changes. The current address of a category, an address of a deleted category and an unknown '
-            .'address are 404. Both answers may be kept by a shared cache for 60 seconds.',
-        tags: ['Catalog'],
-        parameters: [
-            new OA\Parameter(name: 'path', in: 'query', required: true, description: 'The old address: 1 to 4 category slugs joined with `/`, e.g. `turystyka/namioty`.', schema: new OA\Schema(type: 'string', maxLength: 243, example: 'turystyka/namioty')),
-        ],
-        responses: [
-            new OA\Response(response: 200, description: 'The current address.', content: new OA\JsonContent(ref: new Model(type: CategoryRedirectResponse::class))),
-            new ProblemResponse(400, 'The `path` parameter is missing or not 1 to 4 slugs joined with `/` (problem details with `violations`).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
-            new ProblemResponse(404, 'The address leads to no category (problem details).'),
-            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
-        ],
-    )]
     public function __invoke(Request $request): JsonResponse
     {
         // `all()`, not `get()`: a bracketed key (`path[]=…`) must be a violation, not an exception.

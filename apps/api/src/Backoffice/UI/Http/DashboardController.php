@@ -8,11 +8,7 @@ use App\Backoffice\Application\Query\Dashboard;
 use App\Backoffice\Application\Query\GetDashboard;
 use App\Backoffice\Application\Query\QueueAccess;
 use App\Backoffice\Application\Security\PermissionCatalog;
-use App\Shared\UI\Http\ProblemResponse;
 use Doctrine\DBAL\Exception\ConnectionException;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
@@ -37,23 +33,6 @@ final class DashboardController
     }
 
     #[Route('/api/v1/admin/dashboard', name: 'backoffice_dashboard', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'getDashboard',
-        summary: 'Dashboard',
-        description: 'For every staff member, each part only with its permission: the catalogue numbers with `catalog.products.view` (`catalog` is null without it) and the queues of work: each queue only with the permission of the work it leads to (`queues` fields are null without it), counted up to 1000. The number of products is an estimate of the database (null before its first statistics). The sales of today, the last 7 and the last 30 days of completed hours only with `reports.sales.view` (`sales` is null without it). The state of the stack is `GET /admin/system`.',
-        tags: ['Staff'],
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'The dashboard.',
-                content: new OA\JsonContent(ref: new Model(type: DashboardResponse::class)),
-            ),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member has no permission at all (problem details).'),
-            new ProblemResponse(503, 'The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail).'),
-        ],
-    )]
     public function __invoke(): JsonResponse
     {
         try {

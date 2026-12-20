@@ -7,10 +7,6 @@ namespace App\Catalog\UI\Http;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Command\UnpublishProduct;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,32 +28,6 @@ final class UnpublishProductController
     }
 
     #[Route('/api/v1/admin/products/{id}/unpublish', name: 'catalog_unpublish_product', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'unpublishProduct',
-        summary: 'Withdraw a product from the store',
-        description: 'Turns a published product back into a draft: the store stops showing it. Requires the `catalog.products.manage` permission. Send the `version` of the view the action is based on: another current version is a 409 even when the product is already a draft. Withdrawing a draft changes nothing (200, same version).',
-        tags: ['Catalog'],
-        parameters: [
-            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Product id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-        ],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: PublicationRequest::class))),
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'The product after the action, or unchanged (with the same version) when it already was in the wanted status.',
-                content: new OA\JsonContent(ref: new Model(type: ProductEditViewResponse::class)),
-            ),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `catalog.products.manage` permission (problem details).'),
-            new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The `type` is product-modified: the version is not the current one.', 'ProductConflictProblem'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The `version` is missing or not a positive integer (problem details with `violations`).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_MANAGE)]
     public function __invoke(
         string $id,

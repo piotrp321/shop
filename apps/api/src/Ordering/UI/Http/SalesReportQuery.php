@@ -6,7 +6,6 @@ namespace App\Ordering\UI\Http;
 
 use App\Ordering\Application\Query\SalesReportRange;
 use App\Shared\Domain\WarsawDay;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -23,9 +22,7 @@ final readonly class SalesReportQuery
     public const string TOO_LONG = 'Zakres raportu może mieć najwyżej 3660 dni.';
 
     public function __construct(
-        #[OA\Property(type: 'string', format: 'date')]
         public mixed $from = null,
-        #[OA\Property(type: 'string', format: 'date')]
         public mixed $to = null,
     ) {
     }

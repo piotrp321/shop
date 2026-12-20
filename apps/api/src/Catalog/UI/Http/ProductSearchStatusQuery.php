@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -17,7 +16,6 @@ final readonly class ProductSearchStatusQuery
 
     public function __construct(
         // Anything the query string can carry (`version[]=1` too): checked by validateVersion, so every wrong value gets the same message.
-        #[OA\Property(type: 'integer', minimum: 1, example: 3)]
         public mixed $version = null,
     ) {
     }

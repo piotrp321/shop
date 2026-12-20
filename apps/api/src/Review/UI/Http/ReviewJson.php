@@ -14,7 +14,7 @@ use App\Review\Application\View\RatingSummaryView;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
- * The bodies of the review endpoints, in the schemas of nelmio_api_doc.yaml: ProductReviews, OwnReviewState and
+ * The bodies of the review endpoints, in the schemas of openapi.json and openapi-admin.json: ProductReviews, OwnReviewState and
  * OwnReview (store), BackofficeReviewList, BackofficeReview and RatingSummary (panel). Moments in RFC 3339 and UTC.
  */
 final class ReviewJson

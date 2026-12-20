@@ -10,8 +10,6 @@ use App\Payment\Application\PaymentProviders;
 use App\Payment\Application\Port\Clock;
 use App\Payment\Domain\ProviderCode;
 use App\Shared\Infrastructure\Http\RateLimit;
-use App\Shared\UI\Http\ProblemResponse;
-use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -39,38 +37,6 @@ final readonly class WebhookController
     }
 
     #[Route('/api/v1/payments/webhooks/{provider}', name: 'payment_webhook', methods: ['POST'], requirements: ['provider' => new EnumRequirement(ProviderCode::class)], defaults: [RateLimit::ROUTE_DEFAULT => RateLimit::PAYMENT_WEBHOOK, RateLimit::KEY_ROUTE_DEFAULT => RateLimit::BY_PROVIDER])]
-    #[OA\Post(
-        operationId: 'receivePaymentWebhook',
-        summary: 'Webhook of a payment provider',
-        description: 'Called by the provider (not by the store) when a payment session is paid or refused. The signature of the raw body is '
-            .'verified first: `demo-transfer` sends `X-Signature` (hex HMAC-SHA256 of the body), `demo-card` sends `Card-Signature: '
-            .'t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">` valid for 300 s. Each event is handled once (by its id); a repeated delivery '
-            .'answers 204 and changes nothing. A succeeded payment pays its order when it was executed before the payment deadline; '
-            .'otherwise (or for a cancelled order, or an order paid by another payment) it is kept for a refund by hand.',
-        tags: ['Payment'],
-        parameters: [
-            new OA\Parameter(name: 'provider', in: 'path', required: true, description: 'Code of the provider.', schema: new OA\Schema(type: 'string', enum: ['demo-transfer', 'demo-card'])),
-            new OA\Parameter(name: 'X-Signature', in: 'header', required: false, description: '`demo-transfer`: hex HMAC-SHA256 of the raw body with the webhook secret.', schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'Card-Signature', in: 'header', required: false, description: '`demo-card`: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`.', schema: new OA\Schema(type: 'string')),
-        ],
-        requestBody: new OA\RequestBody(
-            required: true,
-            description: 'The event as the provider sends it. `demo-transfer`: `{eventId, transactionId, merchantRef, status: PAID | REJECTED, '
-                .'amount (grosze), currency, paidAt (RFC 3339, with PAID)}`. `demo-card`: `{id, type: checkout.completed | checkout.failed, '
-                .'data: {sessionId, reference, amount ("123.45"), currency, completedAt (Unix seconds, with checkout.completed)}}`; other types '
-                .'are acknowledged and ignored.',
-            content: new OA\JsonContent(type: 'object'),
-        ),
-        responses: [
-            new OA\Response(response: 204, description: 'The event was handled, was handled before, or is of a type the shop ignores.'),
-            new ProblemResponse(400, 'Missing or wrong signature, a timestamp outside the tolerance, or a body that breaks the format of the provider (problem details, one text for every cause).'),
-            new ProblemResponse(401, 'An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.'),
-            new ProblemResponse(404, 'Unknown provider, or no payment of the session at this provider (problem details).'),
-            new ProblemResponse(422, 'The amount is not the amount of the payment; nothing changed (problem details).'),
-            new OA\Response(response: 429, description: 'Too many webhooks of this provider from this address: the rate limit of the webhooks, before the signature is verified. Nothing is handled; the provider retries later. Problem details; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new ProblemResponse(503, 'The order changed concurrently; nothing changed and the provider retries (problem details without detail).'),
-        ],
-    )]
     public function __invoke(Request $request, ProviderCode $provider): Response
     {
         $headers = [];

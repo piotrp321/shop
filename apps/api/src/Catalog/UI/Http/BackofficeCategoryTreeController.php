@@ -8,10 +8,6 @@ use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\BackofficeCategoryNode;
 use App\Catalog\Application\Query\GetBackofficeCategoryTree;
 use App\Catalog\UI\Http\Category\BackofficeCategoryNodeResponse;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\HandleTrait;
@@ -37,27 +33,6 @@ final class BackofficeCategoryTreeController
     }
 
     #[Route('/api/v1/admin/categories', name: 'catalog_backoffice_category_tree', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'getBackofficeCategoryTree',
-        summary: 'Category tree',
-        description: 'The whole category tree, for every staff member. Siblings at every level are in the order of the store: the order set by the staff, then by name (Polish collation).',
-        tags: ['Catalog'],
-        parameters: [
-            new OA\Parameter(name: 'withCounts', in: 'query', required: false, description: 'With `true` every node has the number of its direct products (`productCount`, up to 1000); without it `productCount` is null and nothing is counted.', schema: new OA\Schema(type: 'string', enum: ['true'])),
-        ],
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'Root categories with their descendants. Every node has its `slug` (unique among its siblings), `path` (the slugs from the root to the node joined with `/`, e.g. `turystyka/biwak/namioty`) and `version`. An empty catalogue gives an empty array.',
-                content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: BackofficeCategoryNodeResponse::class))),
-            ),
-            new ProblemResponse(400, '`withCounts` has another value than `true` (problem details with `violations`).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(Request $request): JsonResponse
     {

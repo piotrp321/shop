@@ -7,7 +7,7 @@ namespace App\Ordering\UI\Http;
 use App\Ordering\Application\View\ReturnRequestView;
 
 /**
- * The ReturnRequest schema of nelmio_api_doc.yaml (default area): a request as its customer sees it. Moments in
+ * The ReturnRequest schema of openapi.json: a request as its customer sees it. Moments in
  * RFC 3339 and UTC.
  */
 final class ReturnRequestJson
