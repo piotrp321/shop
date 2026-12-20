@@ -7,7 +7,7 @@
 //   UNIT_DATA (required)   the file of the products and variants of the run; with UNIT_DATA_OUT the run only reads them from the
 //                          API (lib/data.js discover) and writes them there, so that the measured runs read nothing in their setup
 //                          (the counters of the unit cost would count it)
-//   UNIT_RATE (2), UNIT_SECONDS (60)   iterations per second and the length (constant-arrival-rate)
+//   UNIT_RATE (10), UNIT_SECONDS (90)   iterations per second and the length (constant-arrival-rate)
 //   STORE_URL, CHECKOUT_URL, API_URL, DISCOVER_PRODUCTS: lib/config.js, lib/data.js
 // Writes /out/unit.json: the flow, the rate, the iterations, the requests, the failures and dropped iterations.
 // Exit code (k6): 0 done (failures are in the result); 99 the rate was not held (dropped iterations); 107 the setup failed.
@@ -25,8 +25,8 @@ const flow = text('UNIT_FLOW', dataOut === '' ? undefined : 'cart');
 if (!FLOWS[flow]) {
   throw new Error(`UNIT_FLOW must be one of ${Object.keys(FLOWS).join(', ')}, got '${flow}'`);
 }
-const rate = number('UNIT_RATE', 2);
-const seconds = number('UNIT_SECONDS', 60);
+const rate = number('UNIT_RATE', 10);
+const seconds = number('UNIT_SECONDS', 90);
 const data = dataOut === '' ? open(text('UNIT_DATA')) : null;
 
 const thresholds = { 'dropped_iterations{scenario:unit}': ['count==0'] };

@@ -42,5 +42,28 @@ class Refusals(unittest.TestCase):
                 self.assertEqual(calls, "")
 
 
+class Script(unittest.TestCase):
+    """The text of the script: what its stages need a cluster to show."""
+
+    text = SCRIPT.read_text()
+
+    def test_the_stage_shop_reads_the_pages_through_varnish_with_the_host_of_the_ingress(self):
+        self.assertIn('{name: STORE_URL, value: "http://varnish"}', self.text)
+        self.assertIn('{name: STORE_HOST, value: "$store_host"}', self.text)
+        self.assertIn('{name: CHECKOUT_URL, value: "http://store-checkout:3000"}', self.text)
+        self.assertNotIn('{name: STORE_URL, value: "http://store:3000"}', self.text)
+        self.assertIn("varnish_counters", self.text)
+
+    def test_the_unit_stage_has_its_own_seed(self):
+        self.assertIn("unit_seed=$((seed + 100000))", self.text)
+        self.assertIn('UNIT_SEED="$unit_seed"', self.text)
+        self.assertNotIn('UNIT_SEED="$seed"', self.text)
+
+    def test_the_report_of_a_stage_goes_to_its_txt_file(self):
+        stages = self.text.count("echo '##URLS ")
+        self.assertEqual(self.text.count("echo '##TXT "), stages)
+        self.assertIn('/^##TXT /    { ext = "txt"; next }', self.text)
+
+
 if __name__ == "__main__":
     unittest.main()

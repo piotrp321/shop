@@ -15,7 +15,7 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar di
 | W2, W8, W14, W16 | spełnione |
 | W1 | niespełnione: rodzaj `home_deep` ma w API p50 312 ms (próg 200), w sklepie p95 630 ms (próg 500) i p99 785 ms (2026-12-20, dzień, 14 min po restarcie PostgreSQL; 2026-12-19 API p50 214 ms). Pozostałe rodzaje w progach; większość rodzajów ma mniej niż 1000 próbek chybień, `phrase_deep` niezmierzony (błąd generatora adresów) |
 | W9 | przepustowość utrzymana; 0,04% błędów listingów (odmowy `no_slot` i przekroczenia czasu ES) |
-| W10 | niespełnione: 37,5 strony/s utrzymane (2026-12-20), przy 75 wymaganych ok. 50–57 stron/s przy pełnym węźle, strony p50 2,4–3,0 s. Etap `shop` w `measure` wysyła strony do `store:3000` z pominięciem Varnisha |
+| W10 | niespełnione: 37,5 strony/s utrzymane (2026-12-20), przy 75 wymaganych ok. 50–57 stron/s przy pełnym węźle, strony p50 2,4–3,0 s. Etap `shop` w `measure` wysyłał strony do `store:3000` z pominięciem Varnisha; od 2026-12-20 idzie przez Varnish z modelem `realistic` (decyzja właściciela), wynik wymaga ponownego pomiaru |
 | W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms 2026-12-19, 538 ms 2026-12-20) |
 | W15 | CPU 72% przy 37,5 strony/s i 92% przy próbie 75 stron/s (`steal` 0,13–0,15 rdzenia); iowait 14–23% przy zmianie nazwy działu; working set ES 81–90% limitu (cache plików indeksu); PostgreSQL 8–9 GiB z 10 GiB bez osiągnięcia limitu w W10, limit osiągany przy weryfikacji W13 |
 | W17 | tempo utrzymane, świeżość p95 12,2 s (etap 4 raportu); bez przebiegu akceptacyjnego |
