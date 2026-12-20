@@ -605,7 +605,7 @@ W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych pr
 warianty w `small`, w większych jeden na `produkty / 300000`; pozostałe sprawdzenia są pełne.
 Ograniczenia `CHECK` w tabelach odrzucają wiersz już przy `COPY`.
 
-Sprawdzenie indeksu działa w każdej postaci (pełnej, `--only-orders`, `--scoped`), jako ostatnie. Próba to
+Sprawdzenie indeksu działa w każdej postaci (pełnej, `--only-orders`, `--scoped`), jako ostatnie i tylko wtedy, gdy baza nie ma naruszeń (błąd Elasticsearcha nie może zostawić zapisu, który przebieg obalił). Próba to
 `--index-sample` produktów generatora (domyślnie 1000, `0` wyłącza) losowanych równomiernie po indeksie ze strumienia
 ziarna, więc ta sama dla tego samego ziarna; id produktu wylicza się z indeksu jak w generatorze, a istnienie sprawdza
 odczyt klucza głównego (produkty spoza generatora nie wchodzą do części losowej). W `--scoped`

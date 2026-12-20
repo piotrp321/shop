@@ -33,7 +33,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * the orders in the large profiles; `--orders` overrides the count).
  * The document checks (not with `--scoped`): a generated order shipped by the anchor without one invoice of its total, one
  * returned by the anchor without the correction of its return, a series of numbers with a gap or a repeated number.
- * The search index check (every mode, last; `--index-sample=0` leaves it out): the document of each product of a sample
+ * The search index check (every mode, last and only when the database has no violation; `--index-sample=0` leaves it out): the document of each product of a sample
  * (`--index-sample` generated products drawn uniformly by the seed, and with `--scoped` also up to as many of the products whose price or
  * stock changed) against the database: present, its status, product version and variants, the effective price and the
  * purchasability of each variant (SearchIndexVerifier); a difference is read again until it is gone or `--index-wait`
@@ -130,18 +130,18 @@ final readonly class VerifyCommand
         if (!$scoped) {
             $violations = [...$violations, ...$this->invoices->violations($context)];
         }
-        // Last: the more time the queues of the indexing have had, the fewer differences have to be read again.
-        $indexViolations = $this->searchIndex->violations($context, $indexSample, $since, $indexWait);
         if ([] !== $violations) {
+            // Before the index is read: a failure of Elasticsearch must not keep the record this run disproves.
             if (!$scoped) {
                 $this->verified->forget();
             }
-            $all = [...$violations, ...$indexViolations];
-            $io->error(\sprintf('%d violation(s):', \count($all)));
-            $io->listing($all);
+            $io->error(\sprintf('%d violation(s):', \count($violations)));
+            $io->listing($violations);
 
             return Command::FAILURE;
         }
+        // Last: the more time the queues of the indexing have had, the fewer differences have to be read again.
+        $indexViolations = $this->searchIndex->violations($context, $indexSample, $since, $indexWait);
         // The record is of the database (the orders and the stock): a difference of the index, a read model, fails the run
         // but keeps it, so the scoped check after a measurement still has the data it relies on.
         if ($scoped) {

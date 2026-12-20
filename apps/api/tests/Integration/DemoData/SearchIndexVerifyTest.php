@@ -98,6 +98,23 @@ final class SearchIndexVerifyTest extends KernelTestCase
         self::assertNotFalse($this->connection()->fetchOne('SELECT full_at FROM demo_data_verification'));
     }
 
+    public function testAViolationOfTheDatabaseForgetsTheRecordBeforeTheIndexIsRead(): void
+    {
+        $this->allSteps();
+        $sample = $this->sample();
+        $this->indexProducts($sample);
+        self::assertSame(Command::SUCCESS, $this->check()->getStatusCode());
+        $this->client()->delete(['index' => $this->alias(), 'id' => $sample[1], 'refresh' => 'true']);
+        $this->connection()->executeStatement('UPDATE inventory_stock_item SET reserved = reserved + 1 WHERE variant_id = (SELECT min(variant_id::text)::uuid FROM inventory_stock_item)');
+
+        $tester = $this->check();
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        // The index is not read (a failure of Elasticsearch could not keep the record), so its difference is not listed.
+        self::assertStringNotContainsString('search index', $this->display($tester));
+        self::assertFalse($this->connection()->fetchOne('SELECT full_at FROM demo_data_verification'));
+    }
+
     public function testASampleWithoutAnyProductIsNoPass(): void
     {
         $this->allSteps();
@@ -140,7 +157,12 @@ final class SearchIndexVerifyTest extends KernelTestCase
         [$productId, $sku] = $this->variantOf($sample, 'pr.gross_amount IS NOT NULL AND s.physical - s.reserved > 0');
         $this->connection()->executeStatement('UPDATE inventory_stock_item SET reserved = physical WHERE variant_id = (SELECT id FROM catalog_product_variant WHERE sku = ?)', [$sku]);
 
-        $this->assertViolation('A variant in the search index is not purchasable as its price and stock say: '.$productId.' (SKU '.$sku.': index purchasable, database not purchasable)');
+        // The verifier itself: the stock changed without its reservation and movement is a violation of the database, and
+        // the command does not read the index then.
+        self::assertContains(
+            'A variant in the search index is not purchasable as its price and stock say: '.$productId.' (SKU '.$sku.': index purchasable, database not purchasable); 1 in all.',
+            $this->verifier()->violations($this->context(), self::SAMPLE, null, 0),
+        );
     }
 
     public function testItListsADocumentOfAnotherProductVersion(): void
