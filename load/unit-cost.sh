@@ -55,7 +55,9 @@ seconds="${UNIT_SECONDS:-60}"
 hit="${UNIT_HIT_ADDRESSES:-10}"
 seed="${UNIT_SEED:-$(date -u +%s)}"
 backend="${UNIT_BACKEND:-compose}"
-all_rows="idle listing-miss listing-hit search-miss search-hit filter-miss filter-hit deep-miss deep-hit product-miss product-hit cart checkout panel"
+# The order of the run: panel right after idle, while the session the cluster logged in at the start of the pod is fresh
+# (Keycloak ends a session of the panel after 15 min without use).
+all_rows="idle panel listing-miss listing-hit search-miss search-hit filter-miss filter-hit deep-miss deep-hit product-miss product-hit cart checkout"
 rows="${UNIT_ROWS:-$all_rows}"
 for n in "$rate" "$seconds" "$hit" "$seed"; do
   case "$n" in "" | *[!0-9]* | 0*) fail "not a positive number: '$n'" ;; esac
@@ -63,7 +65,12 @@ done
 for row in $rows; do
   case " $all_rows " in *" $row "*) ;; *) fail "an unknown row: $row (the rows: $all_rows)" ;; esac
 done
-case " $rows " in *" idle "*) ;; *) rows="idle $rows" ;; esac
+# Always idle, and every row in the order of all_rows, whatever the order of UNIT_ROWS.
+wanted=" idle $rows "
+rows=
+for row in $all_rows; do
+  case "$wanted" in *" $row "*) rows="${rows:+$rows }$row" ;; esac
+done
 count=$((rate * seconds))
 command -v python3 > /dev/null 2>&1 || fail "python3 is not installed"
 

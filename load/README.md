@@ -382,7 +382,7 @@ kontroli zgodności.
 ## Koszt jednostkowy
 
 Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
-odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei, każdy w stałym tempie `UNIT_RATE` (2/s) przez
+odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (2/s) przez
 `UNIT_SECONDS` (60 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
 podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
 sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest resetowane.
@@ -390,10 +390,10 @@ sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest reset
 | Wiersz | Ruch |
 |---|---|
 | `idle` | brak, tło (zawsze pierwszy) |
+| `panel` | mieszanka panelu (`panel.js`, plik z `panel_mix.py`); w klastrze tylko z `MEASURE_UNIT_PANEL_MIX`; zaraz po `idle`, bo sesję panelu w klastrze loguje start poda, a Keycloak kończy ją po 15 min bez użycia |
 | `listing-*`, `search-*`, `filter-*`, `deep-*`, `product-*` | strony sklepu przez Varnisha z listy `baseline.py urls` (rodzaje: leaf i department; phrase; leaf_filter i phrase_filter; home_deep, department_deep i phrase_deep; product); `-miss` każdy adres raz z nowej listy (`--fit`), `-hit` `UNIT_HIT_ADDRESSES` (10) adresów na zmianę po jednym przejściu rozgrzewającym (`--reuse`) |
 | `cart` | koszyk gościa: dodanie sztuki, odczyt koszyka i jego strony (`unit.js`) |
 | `checkout` | zamówienie gościa na 1 sztukę z rozpoczęciem płatności (`unit.js`); zapisuje do sklepu jak scenariusz `shop` |
-| `panel` | mieszanka panelu (`panel.js`, plik z `panel_mix.py`); w klastrze tylko z `MEASURE_UNIT_PANEL_MIX` |
 
 Liczniki (wyłącznie natywne mechanizmy stosu):
 

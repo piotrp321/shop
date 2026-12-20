@@ -198,8 +198,12 @@ class Cluster(unittest.TestCase):
         snapshot(tmp / "out/search-miss/after", 10, "9 9 0", es(0, 0, {}), 0, 0, 0, 0)
         done = run_script({"PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(log), "STUB_DIR": str(tmp), "KUBECONFIG": str(tmp / "kubeconfig"),
                            "UNIT_OUT": str(tmp / "out"), "UNIT_BACKEND": "cluster", "UNIT_POD": "p", "UNIT_STORE_ORIGIN": "https://store.example",
-                           "UNIT_ROWS": "listing-miss cart", "UNIT_SECONDS": "1", "UNIT_SEED": "7"})
+                           "UNIT_ROWS": "cart listing-miss panel", "UNIT_SECONDS": "1", "UNIT_SEED": "7"})
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # The rows in the fixed order whatever UNIT_ROWS says: panel right after idle, while the session logged in with the pod is fresh
+        # (here without a mix, so it is skipped).
+        self.assertEqual([line.split()[1] for line in done.stdout.splitlines() if line.startswith("unit-cost: ") and "(from " in line],
+                         ["idle", "panel", "listing-miss", "cart"])
         calls = log.read_text()
         self.assertIn("urls http://varnish http://varnish urls.json --listings 18 --products 2 --seed 7", calls)
         self.assertIn("--kinds leaf,department --target store --fit", calls)
