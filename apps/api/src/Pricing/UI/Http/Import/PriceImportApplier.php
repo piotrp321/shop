@@ -113,7 +113,7 @@ final readonly class PriceImportApplier implements ImportApplier
     public function check(array $units): array
     {
         $rows = array_map(self::read(...), $units);
-        $prices = $this->prices(array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows))));
+        $prices = $this->prices(array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows), static fn (?string $sku): bool => null !== $sku)));
 
         return array_map(static function (array $row) use ($prices): ImportCheck {
             $errors = self::errors($row, $prices);

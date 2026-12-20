@@ -206,6 +206,21 @@ final class StockImportApplierTest extends KernelTestCase
         self::assertSame([[], [3], []], array_map(static fn ($check) => array_map(static fn (ImportRowError $error): int => $error->row, $check->errors), $checks));
     }
 
+    public function testTheCheckFindsTheSkuAndTheWarehouseOfTheCodeZero(): void
+    {
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, '0', 'Zero', 3, 1)", [Uuid::v7()->toRfc4122()]);
+        $this->variant('0', 5);
+        $this->variant('IMP-0', 5);
+
+        $checks = $this->applier->check([
+            self::unit(2, ['sku' => '0', 'magazyn' => '0', 'stan_fizyczny' => '3']),
+            self::unit(3, ['sku' => 'IMP-0', 'magazyn' => 'GLOWNY', 'stan_fizyczny' => '5']),
+        ]);
+
+        self::assertSame([[], []], array_map(static fn ($check) => $check->errors, $checks));
+        self::assertSame([ImportOutcome::Changed, ImportOutcome::Unchanged], array_map(static fn ($check) => $check->outcome, $checks));
+    }
+
     public function testTheKeyOfARowIsTheSkuInTheWarehouseSoOnlyTheSamePairRepeats(): void
     {
         self::assertSame(['sku:IMP-A/GLOWNY'], self::keysOf(['sku' => 'IMP-A', 'magazyn' => 'GLOWNY', 'stan_fizyczny' => '1']));

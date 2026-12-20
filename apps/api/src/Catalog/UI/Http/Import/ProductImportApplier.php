@@ -210,7 +210,7 @@ final readonly class ProductImportApplier implements ImportApplier
     private function prepare(array $units, ?ImportAuthor $author): array
     {
         $reads = array_map(ProductImportRow::read(...), $units);
-        $codes = array_values(array_unique(array_filter(array_map(static fn (ProductImportRow $read): ?string => $read->code, $reads))));
+        $codes = array_values(array_unique(array_filter(array_map(static fn (ProductImportRow $read): ?string => $read->code, $reads), static fn (?string $code): bool => null !== $code)));
         $ids = [];
         foreach (array_chunk($codes, GetProductIdsByCodes::MAX_CODES) as $chunk) {
             $ids = [...$ids, ...$this->askMap(new GetProductIdsByCodes($chunk))];

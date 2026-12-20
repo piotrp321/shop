@@ -123,8 +123,8 @@ final readonly class StockImportApplier implements ImportApplier
     {
         $rows = array_map(self::read(...), $units);
         $stock = $this->stock(
-            array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows))),
-            array_values(array_filter(array_map(static fn (array $row): ?string => $row['code'], $rows))),
+            array_values(array_filter(array_map(static fn (array $row): ?string => $row['sku'], $rows), static fn (?string $sku): bool => null !== $sku)),
+            array_values(array_filter(array_map(static fn (array $row): ?string => $row['code'], $rows), static fn (?string $code): bool => null !== $code)),
         );
 
         return array_map(static function (array $row) use ($stock): ImportCheck {

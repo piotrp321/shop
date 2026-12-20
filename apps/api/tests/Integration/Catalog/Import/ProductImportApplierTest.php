@@ -157,6 +157,18 @@ final class ProductImportApplierTest extends KernelTestCase
         self::assertSame([['sku' => 'KOSZ-3-M', 'values' => '["S"]'], ['sku' => 'KOSZ-3-L', 'values' => '["L"]'], ['sku' => 'KOSZ-3-XL', 'values' => '["XL"]']], $this->variants($id));
     }
 
+    public function testTheValidationFindsTheProductOfTheCodeZero(): void
+    {
+        $this->createProduct('0', ['Rozmiar'], [['values' => ['M'], 'sku' => 'ZERO-M']]);
+
+        $checks = $this->applier->check([
+            self::unit([['kod_produktu' => '0', 'os_1' => 'Rozmiar', 'wartosc_1' => 'M', 'sku' => 'ZERO-M', 'nazwa' => 'Zero nowe']]),
+        ]);
+
+        self::assertSame([], $checks[0]->errors);
+        self::assertSame(ImportOutcome::Changed, $checks[0]->outcome);
+    }
+
     public function testTheValidationRefusesASkuOfDigitsOfAnotherProductAndKeepsItForItsOwner(): void
     {
         $this->createProduct('CYFRY', ['Rozmiar'], [['values' => ['M'], 'sku' => '1234567']]);
