@@ -231,7 +231,7 @@ jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `n
 | wstępny baseline na 10 mln na limitach ES z chartu | pomiary na serwerze demo i wybór konfiguracji |
 
 Wynik #781 (`docs/reports/es-tuning-2026-12-19.md`, serwer demo, ES z uwierzytelnianiem z #773): konfiguracja chartu
-zostaje bez zmian. Sterta 3 GiB, limit 12 GiB i cache zapytań 20% sterty (PERF P4), `refresh_interval` 5 s, paczka 500, 24 repliki przy przebudowie,
+został bez zmian. Wartości po #781 i PERF P4: sterta 3 GiB, limit 12 GiB, cache zapytań 20% sterty, `refresh_interval` 5 s, paczka 500, 24 repliki przy przebudowie,
 domyślne pule wątków, cache i scalanie. Żadna inna wartość nie dała zysku ponad rozrzut powtórzeń przy spełnionych
 kryteriach. Ograniczeniem serwera jest CPU węzła, nie ES:
 - pełna przebudowa zajmuje cały procesor (W19 60–86 min zależnie od `steal`);

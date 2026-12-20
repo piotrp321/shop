@@ -240,8 +240,8 @@ dostarcza Elasticsearch). Żaden transport nie dostaje 0. Pomiar czasu najdłuż
 
 | Ustawienie | Dziś | Proponowane | Kiedy |
 |---|---|---|---|
-| sterta | 2 GiB (`-Xms2g -Xmx2g`) | 2 GiB (D3): lokalnie na profilu `server` sterta 3 GiB nie zmieniła wyniku W8, a po GC zajmowała 0,6–0,7 z 2 GiB bez wyłączników (raport, sekcja 10.1) | teraz; potwierdzone strojeniem na worf.pl |
-| limit pamięci | 4 GiB | 8 GiB, request 4 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
+| sterta | 3 GiB (`-Xms3g -Xmx3g`), cache zapytań 20% sterty | 3 GiB (D3, PERF P4): cache zapytań przy 10% z 2 GiB przelewał się na 40 mln dokumentów Lucene (5% trafień) | teraz; do potwierdzenia pomiarem na worf.pl |
+| limit pamięci | 12 GiB | 12 GiB, request 5 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
 | request CPU | 1 | 1,5 (Z2: typowe zużycie; szczyt 2,2 rdzenia pod obciążeniem PERF-2B) | teraz |
 | `node.processors`, pule wątków | domyślne | bez zmiany (brak limitu CPU; pule to PERF-3) | – |
 | `bootstrap.memory_lock` | – | bez zmiany (węzeł bez swapu) | – |
@@ -351,7 +351,7 @@ Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, system
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
 wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 17,7–19,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
-vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 30,5 GiB (overcommit).
+vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 34,5 GiB (overcommit).
 
 ## Ryzyka
 
