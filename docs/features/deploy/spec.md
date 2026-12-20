@@ -358,7 +358,7 @@ w chartcie w tym samym PR.
 
 - Endpoint `/api/site` (route handler, dynamiczny, `Cache-Control: public, max-age=300`: zmiana
   przełącznika dociera do przeglądarki najpóźniej po 5 minutach od odświeżenia kopii w Varnishu, która żyje 5 minut i jest
-  czyszczona purge'em `pages` po wdrożeniu; obsługuje go `store` za Varnishem) zwraca `{ demoNotice, customerAccounts }`
+  czyszczona purge'em `pages` po wdrożeniu; obsługuje go `store-checkout` za Varnishem) zwraca `{ demoNotice, customerAccounts }`
   ze zmiennych serwera `STORE_DEMO_NOTICE` i `STORE_CUSTOMER_ACCOUNTS`. Domyślnie (lokalnie, w testach):
   `demoNotice: false`, `customerAccounts: true`, czyli zachowanie lokalne.
 - Komponent klienta w layoutcie pokazuje przy dole okna (przypięty, poza przepływem strony, pod oknami dialogowymi)

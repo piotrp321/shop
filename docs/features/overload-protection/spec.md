@@ -232,9 +232,10 @@ płatności demo.
   - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
   - `/_next/static`, bo strony kasy są komponentami klienta bez `assetPrefix`. Bez tego martwy `store` zatrzymałby
     kasę mimo osobnego procesu.
-  - `/api/site` czyta `SiteSwitchesProvider` na każdej stronie; ma go Varnish (trasa `store-site`, kopia 5 minut pod tagiem
-    `pages`, po wygaśnięciu do godziny stara kopia, gdy `store` nie odpowiada), więc martwy `store` nie zatrzymuje kasy,
-    dopóki kopia jest w cache; bez niej przeglądarka przyjmuje stan domyślny (`SiteSwitchesProvider`).
+  - `/api/site` czyta `SiteSwitchesProvider` na każdej stronie; idzie ścieżką `Exact` (limit body jak `/api/`) przez
+    Varnisha (trasa `store-site`), który pyta `store-checkout`: kopia 5 minut pod tagiem `pages`, po wygaśnięciu do godziny
+    stara kopia. Martwy `store` nie dotyka przełączników ani kasy; do `store-checkout` trafia jedno żądanie na 5 minut
+    na pod Varnisha.
 - Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;

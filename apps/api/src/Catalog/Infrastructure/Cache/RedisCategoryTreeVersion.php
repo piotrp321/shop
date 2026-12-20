@@ -31,6 +31,9 @@ final readonly class RedisCategoryTreeVersion implements CategoryTreeVersion
 
     public function bump(): void
     {
-        ($this->pool)()->delete(self::KEY);
+        // delete() answers false when the key could not be removed: the copies would stay valid, so the caller must retry.
+        if (!($this->pool)()->delete(self::KEY)) {
+            throw new \RuntimeException('The version of the category tree could not be removed.');
+        }
     }
 }

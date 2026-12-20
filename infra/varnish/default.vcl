@@ -39,6 +39,16 @@ acl purgers {
     "192.168.0.0"/16;
 }
 
+# The second server of the store, the one of the cart, the checkout and the login (docs/features/overload-protection/spec.md,
+# R6): it answers /api/site, so a dead `store` does not leave the checkout without the switches of the deployment. In compose
+# without the profile `checkout` the name is an alias of `store`.
+backend store_checkout {
+    .host = "store-checkout";
+    .port = "3000";
+    .first_byte_timeout = 15s;
+    .between_bytes_timeout = 5s;
+}
+
 sub vcl_init {
     # The PURGE token. Without it the VCL does not load, so Varnish does not start.
     if (!std.getenv("VARNISH_PURGE_SECRET") || std.getenv("VARNISH_PURGE_SECRET") == "") {
@@ -88,9 +98,9 @@ sub vcl_recv {
 
     # The switches of the deployment for the browser (apps/store/app/api/site/route.ts): the same for every client and
     # constant for a deployment, so one copy serves everyone. Only this exact URL; with a query string, or a method other
-    # than GET and HEAD, it goes to the store as it is. The tag `pages` makes the purge of a deployment remove it.
+    # than GET and HEAD, it goes to the store as it is (the ingress sends only the exact path here). The tag `pages` makes the purge of a deployment remove it.
     if (req.url == "/api/site") {
-        set req.backend_hint = store;
+        set req.backend_hint = store_checkout;
         unset req.http.X-Shop-Page;
         if (req.method != "GET" && req.method != "HEAD") {
             return (pass);

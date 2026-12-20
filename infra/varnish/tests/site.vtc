@@ -1,4 +1,4 @@
-varnishtest "/api/site of the store: one copy for every client, the tag pages, only the exact URL with GET or HEAD"
+varnishtest "/api/site of the store (served by store-checkout): one copy for every client, the tag pages, only the exact URL with GET or HEAD"
 
 server s1 -listen 127.0.0.1:3000 {
 	# The first request: nothing of the client reaches the store, and a header that names the kind of a page is dropped.

@@ -156,11 +156,11 @@ class IngressTest(unittest.TestCase):
 
     def test_the_switches_of_the_store_go_through_varnish(self):
         """`/api/site` is the same for everyone and constant for a deployment: Varnish caches it (tag `pages`), the ingress does not
-        send it to store-checkout; the path is longer than `/api/`, so it wins over the BFF route of `store`."""
+        send it to store-checkout (Varnish asks store-checkout itself); the exact path wins over the BFF route `/api/` of `store`, and the body limit is the one of `/api/`."""
         for case in ("prod", "ci"):
             ingresses = {name(i): i for i in of_kind(case, "Ingress")}
-            self.assertEqual([("/api/site", "Prefix", "varnish", 80)], paths_of(ingresses["store-site"]), case)
-            self.assertNotIn(BUFFERING, middlewares_of(ingresses["store-site"]), case)
+            self.assertEqual([("/api/site", "Exact", "varnish", 80)], paths_of(ingresses["store-site"]), case)
+            self.assertIn(BUFFERING, middlewares_of(ingresses["store-site"]), case)
             self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-site"]["spec"]["rules"][0]["host"], case)
 
     def test_the_store_is_at_its_subdomain_in_prod_and_at_the_domain_elsewhere(self):
@@ -195,7 +195,7 @@ class IngressTest(unittest.TestCase):
         """E4: the middleware buffers the response too, so no page, RSC response, panel, Keycloak and image goes through it."""
         for case in ("prod", "ci", "prod-domain", "load"):
             buffered = {name(i) for i in of_kind(case, "Ingress") if {BUFFERING, BUFFERING_UPLOAD} & set(middlewares_of(i))}
-            self.assertEqual({"api", "api-upload", "store-api", "store-checkout-api"}, buffered, case)
+            self.assertEqual({"api", "api-upload", "store-api", "store-checkout-api", "store-site"}, buffered, case)
 
     def test_the_limits_of_the_body_are_1_and_71_mib(self):
         for case in ("prod", "ci"):

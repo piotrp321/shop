@@ -7,7 +7,7 @@ body before it reaches the backend, so a slow body holds a connection of Traefik
 refuses a body over the limit with 413. It buffers the response too (E4), so it is only on the routes that answer JSON:
 the host `api` (1 MiB) and `/api/` of the store (the routes of the BFF, 1 MiB), never on the pages and the RSC
 responses of the store, which are streamed. `/api/site` (the same for everyone, constant for a deployment) goes to Varnish, which caches it
-under the tag `pages` (ingress `store-site`). The cart, the checkout, the login and the JS chunks go to `store-checkout`
+under the tag `pages` (ingress `store-site`, the exact path, with the body limit of `/api/`); Varnish asks `store-checkout` for it. The cart, the checkout, the login and the JS chunks go to `store-checkout`
 (docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The uploads (a product photo, the own avatar) have their own ingress with the larger limit: the path is
 `Exact`, so a longer path, another case and a different prefix get the limit of the host. The pages of the store go through
 Varnish (docs/features/frontend-cache/spec.md): it caches the pages of the catalog, passes the rest to `store` and serves the sitemap
@@ -29,7 +29,7 @@ other paths of `auth` (the authorization request, the pages, JWKS, resources) ha
   (dict "name" "store-api" "sub" $.Values.global.storeSubdomain "service" "store" "port" 3000 "paths" (list "/api/") "buffering" "buffering")
   (dict "name" "store-checkout" "sub" $.Values.global.storeSubdomain "service" "store-checkout" "port" 3000 "paths" (list "/cart" "/checkout" "/auth" "/_next/static"))
   (dict "name" "store-checkout-api" "sub" $.Values.global.storeSubdomain "service" "store-checkout" "port" 3000 "paths" (list "/api/cart" "/api/checkout") "buffering" "buffering")
-  (dict "name" "store-site" "sub" $.Values.global.storeSubdomain "service" "varnish" "port" 80 "paths" (list "/api/site"))
+  (dict "name" "store-site" "sub" $.Values.global.storeSubdomain "service" "varnish" "port" 80 "paths" (list "/api/site") "pathType" "Exact" "buffering" "buffering")
   (dict "name" "admin" "sub" "admin" "service" "admin" "port" 8080 "paths" (list "/"))
   (dict "name" "api" "sub" "api" "service" "api" "port" 80 "paths" (list "/") "buffering" "buffering")
   (dict "name" "api-upload" "sub" "api" "service" "api" "port" 80 "paths" (list "/api/v1/admin/product-images" "/api/v1/admin/profile/avatar") "pathType" "Exact" "buffering" "buffering-upload")

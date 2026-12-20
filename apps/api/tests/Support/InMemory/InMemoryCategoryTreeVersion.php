@@ -9,6 +9,7 @@ use App\Catalog\Application\Port\CategoryTreeVersion;
 final class InMemoryCategoryTreeVersion implements CategoryTreeVersion
 {
     public bool $down = false;
+    public bool $failNextBump = false;
     private int $version = 1;
 
     public function current(): string
@@ -22,6 +23,11 @@ final class InMemoryCategoryTreeVersion implements CategoryTreeVersion
 
     public function bump(): void
     {
+        if ($this->failNextBump) {
+            $this->failNextBump = false;
+
+            throw new \RuntimeException('Redis is down');
+        }
         ++$this->version;
     }
 }
