@@ -209,10 +209,10 @@ if grep -E -n '^(DETAIL|HINT|QUERY|CONTEXT|STATEMENT):|(^|[]] )(DETAIL|HINT|QUER
   fail "the log has lines DETAIL, HINT, QUERY, CONTEXT or STATEMENT"; head -n 5 "$out/found" >&2
 else ok "no line DETAIL, HINT, QUERY, CONTEXT or STATEMENT"; fi
 # The values and the texts of the queries of the scenarios that are not errors of data: nothing of them is in the log, apart from the
-# lines of the slow statements, which have the text with its literals, and the lines of their plans (auto_explain), which start with a
-# tab and can hold the values of the parameters in their conditions (Alloy masks both: the corpus of the masking test).
+# lines of the slow statements, which have the text with its literals, and the lines of their plans (auto_explain: the tab-indented
+# lines right after `plan:`), which can hold the values of the parameters in their conditions (Alloy masks both: the corpus of the masking test).
 # (The e-mail address of the violation; the SQL of the deadlock, the wait and the cancelled query: UPDATE, SELECT pg_sleep.)
-if grep -v -e 'LOG:  duration: ' -e "^$(printf '\t')" "$out/log" | grep -n -e "jan\.$canary" -e "$canary-[abcde]" -e 'UPDATE lockme' -e 'pg_sleep' -e 'INSERT INTO customer' > "$out/found"; then
+if awk -v tab="$(printf '\t')" '/LOG:  duration: /{ plan = / plan:$/; next } plan && index($0, tab) == 1 { next } { plan = 0; print }' "$out/log" | grep -n -e "jan\.$canary" -e "$canary-[abcde]" -e 'UPDATE lockme' -e 'pg_sleep' -e 'INSERT INTO customer' > "$out/found"; then
   fail "the log has a value or the text of a query"; head -n 5 "$out/found" >&2
 else ok "no value and no text of a query in the log of the violation, the deadlock, the wait and the cancelled query"; fi
 # Only the errors of data keep the value of the input in the main message: the corpus of the masking test (docs/features/runtime-config/spec.md).
