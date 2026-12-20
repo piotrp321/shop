@@ -149,7 +149,14 @@ case "$backend" in
       kc exec "$pod" -c k6 -- env $args sh -c "cd /tmp/l/load && k6 run --quiet $script" < /dev/null
     }
     # A file of the pod that is missing leaves no empty file behind (an empty result would read as a broken one).
-    pull() { kc exec "$pod" -c py -- cat "/w/$1" > "$2.part" < /dev/null && mv "$2.part" "$2" || { rm -f "$2.part"; return 1; }; }
+    pull() {
+      if kc exec "$pod" -c py -- cat "/w/$1" > "$2.part" < /dev/null; then
+        mv "$2.part" "$2"
+      else
+        rm -f "$2.part"
+        return 1
+      fi
+    }
     k6_store="STORE_URL=http://store:3000"
     k6_checkout="CHECKOUT_URL=http://store-checkout:3000"
     k6_api="API_URL=http://api"
