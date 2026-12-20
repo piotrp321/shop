@@ -132,10 +132,10 @@ workers:
   # Two replicas of worker-jobs: two export or import tasks run at once (docs/features/csv-transfer/spec.md, W1).
   jobs:
     replicas: 2
-  # Two replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
-  # decision of 2026-12-07, docs/features/async-indexing/spec.md, "Kolejki i workery").
+  # Four replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
+  # decision of 2026-12-20 after docs/reports/indexing-replicas-2026-12-20.md, docs/features/async-indexing/spec.md, "Kolejki i workery").
   indexing:
-    replicas: 2
+    replicas: 4
     rebuildReplicas: 24
     maxReplicas: 24
 
