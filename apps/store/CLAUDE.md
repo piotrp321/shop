@@ -58,6 +58,8 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
   nic nie jest wbudowane w obraz poza `NEXT_DEPLOYMENT_ID` (rewizja, `deploymentId` Next, podaje `deploy.yml`). Build
   nie woła API.
 - `compress: false`: kompresuje Cloudflare (`docs/adr/k3s-argo-cd.md`).
+- Limit sterty Node (`--max-old-space-size`) ustawia chart przez `NODE_OPTIONS` tylko dla Deploymentu `store`
+  (`docs/features/overload-protection/spec.md`); obraz go nie ustawia. Wydajność mierz w kontenerze z `--memory=1g`, nie bez limitu.
 - Mapy źródeł Sentry nigdy nie zostają w obrazie (skill `store-sentry`).
 
 ## Struktura i dane

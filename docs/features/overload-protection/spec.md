@@ -250,6 +250,12 @@ płatności demo.
   - Request `store-checkout` pokrywa zmierzony szczyt. Limit to jego dwukrotność, bo OOM tego procesu zatrzymuje
     koszyk i kasę.
   - Limit `store` zostaje 1 Gi: przeciążenie renderów i jego pamięć należą do PERF-5 (D16).
+  - `store` ma `NODE_OPTIONS=--max-old-space-size=2048` (`store.maxOldSpaceMiB` w chartcie; `store-checkout` bez niego). V8
+    wylicza limit starej przestrzeni z limitu pamięci kontenera (536 MB przy 1 Gi) i przy niskim limicie mniej rozszerza
+    stertę, więc GC (wątki `node-V8Worker`) zabiera 20–30% CPU renderu; 2048 MB daje zachowanie jak bez limitu. Kosztem
+    jest szczyt pamięci o ok. 110 MB pod obciążeniem (przy 400 równoległych żądaniach 980–1020 MiB zamiast 830 MiB),
+    więc przy limicie 1 Gi zapas na przeciążenie jest mniejszy. `store-checkout` (512 Mi) przy tej wartości dochodziło
+    do limitu, dlatego jej nie dostaje.
   - Budżet węzła mieści zmianę bez zmiany serwera. Test `tests/budget.py` (`make -C infra/k8s check`) liczy requesty
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.

@@ -321,6 +321,10 @@ redis:
 # The replicas of the Deployment store (the catalog), behind Varnish.
 store:
   replicas: 1
+  # --max-old-space-size of the Node.js process of `store` in MiB (NODE_OPTIONS; 0: the default of V8, 536 MB at the limit of 1 GiB).
+  # Above the memory limit on purpose: the heap is far smaller, and V8 grows it by a lower factor the lower this limit is, so 2 GiB
+  # saves 20-30% of the CPU of a render at the price of about 110 MB of peak memory under load.
+  maxOldSpaceMiB: 2048
 
 # The replicas of the Deployment store-checkout (the BFF: cart, checkout, login, the three requests of every page and the JS chunks). A replica
 # answers on one event loop, so the replicas set how many event loops take the BFF traffic and the CPU request (resources) its share
