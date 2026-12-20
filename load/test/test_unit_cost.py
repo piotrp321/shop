@@ -113,6 +113,22 @@ class Table(unittest.TestCase):
         self.assertEqual((panel["views"], panel["failed"]), (20, 3))
         self.assertAlmostEqual(panel["per_view"]["sql_calls"], 2.0)
 
+    def test_a_row_of_k6_without_its_result_has_no_views_and_the_table_is_still_written(self):
+        snapshot(self.dir / "checkout/before", 0, "0 0 0", es(0, 0, {}), 0, 0, 0, 0)
+        snapshot(self.dir / "checkout/after", 10, "40 4.0 0", es(0, 0, {}), 0, 20, 0, 0)
+        (self.dir / "checkout/unit.json").write_text("")
+        rows, md = self.unit()
+        self.assertEqual(rows[0]["views"], 0)
+        self.assertIn("| checkout | 0 |", md)
+
+    def test_a_stats_group_first_used_in_the_row_counts_from_zero(self):
+        snapshot(self.dir / "listing-miss/before", 0, "0 0 0", es(5, 10, {"panel-products": (5, 10)}), 0, 0, 0, 0)
+        snapshot(self.dir / "listing-miss/after", 10, "0 0 0", es(9, 18, {"panel-products": (5, 10), "store-page": (4, 8)}), 0, 0, 0, 0)
+        (self.dir / "listing-miss/samples.jsonl").write_text(sample() + "\n" + sample() + "\n")
+        rows, _ = self.unit()
+        self.assertAlmostEqual(rows[0]["per_view"]["es_group:store-page"], 2.0)
+        self.assertAlmostEqual(rows[0]["per_view"]["es_group_ms:store-page"], 4.0)
+
     def test_no_row_is_an_error(self):
         done = subprocess.run(["python3", "-I", str(BASELINE), "unit", str(self.dir)], capture_output=True, text=True)
         self.assertEqual(done.returncode, 2)
@@ -177,6 +193,9 @@ class Cluster(unittest.TestCase):
         (tmp / "bin/docker").chmod(0o755)
         (tmp / "kubeconfig").write_text("apiVersion: v1\n")
         log = tmp / "log"
+        # A row of an earlier run in the same UNIT_OUT is not in the table of this one.
+        snapshot(tmp / "out/search-miss/before", 0, "0 0 0", es(0, 0, {}), 0, 0, 0, 0)
+        snapshot(tmp / "out/search-miss/after", 10, "9 9 0", es(0, 0, {}), 0, 0, 0, 0)
         done = run_script({"PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "STUB_LOG": str(log), "STUB_DIR": str(tmp), "KUBECONFIG": str(tmp / "kubeconfig"),
                            "UNIT_OUT": str(tmp / "out"), "UNIT_BACKEND": "cluster", "UNIT_POD": "p", "UNIT_STORE_ORIGIN": "https://store.example",
                            "UNIT_ROWS": "listing-miss cart", "UNIT_SECONDS": "1", "UNIT_SEED": "7"})

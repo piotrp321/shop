@@ -514,6 +514,15 @@ def unit_counters(snap):
     return out
 
 
+def read_json(path):
+    """A result file of k6, or None when it is missing, empty or broken (k6 ended before its summary)."""
+    text = read_text(path)
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
 def unit_views(row_dir):
     """The views of a row and its failures: the samples of baseline.py, the result of unit.js or of panel.js."""
     samples = f"{row_dir}/samples.jsonl"
@@ -522,13 +531,13 @@ def unit_views(row_dir):
         rows = [json.loads(line) for line in text.splitlines() if line.strip()]
         miss = sum(1 for s in rows if cache_state(s) == "miss")
         return {"views": len(rows), "failed": sum(1 for s in rows if not s["ok"]), "miss_share": round(miss / len(rows), 3) if rows else None}
-    k6 = read_text(f"{row_dir}/unit.json")
+    k6 = read_json(f"{row_dir}/unit.json")
     if k6 is not None:
-        r = json.loads(k6)
+        r = k6
         return {"views": r["iterations"], "failed": r["failed_checks"] + r["dropped"], "miss_share": None}
-    panel = read_text(f"{row_dir}/panel.json")
+    panel = read_json(f"{row_dir}/panel.json")
     if panel is not None:
-        f = json.loads(panel)["panel"]
+        f = panel["panel"]
         return {"views": f["requests"], "failed": round(f["server_error_rate"] * f["requests"]) + f["other_4xx"], "miss_share": None}
     return {"views": 0, "failed": 0, "miss_share": None}
 
@@ -543,6 +552,11 @@ def unit(args):
             continue
         seconds = float(after) - float(before)
         a, b = unit_counters(f"{row_dir}/before"), unit_counters(f"{row_dir}/after")
+        # Elasticsearch names a stats group only once a search used it: a group new in the row started from 0.
+        if "es_queries" in a:
+            for k in b:
+                if k.startswith("es_group") and k not in a:
+                    a[k] = 0
         # A counter that fell (a restarted pod, a reset) has no difference: the figure is missing, not negative.
         delta = {k: b[k] - a[k] for k in a.keys() & b.keys() if b[k] >= a[k]}
         if name == "idle":

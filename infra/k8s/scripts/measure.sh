@@ -153,8 +153,8 @@ if has w1 && [ $((w1_seconds * 9)) -ge "$timeout" ]; then
   exit 2
 fi
 for row in $unit_rows; do
-  case " idle listing-miss listing-hit search-miss search-hit filter-miss filter-hit deep-miss deep-hit product-miss product-hit cart checkout panel " in
-    *" $row "*) ;;
+  case "$row" in
+    idle | listing-miss | listing-hit | search-miss | search-hit | filter-miss | filter-hit | deep-miss | deep-hit | product-miss | product-hit | cart | checkout | panel) ;;
     *) echo "measure: an unknown row of MEASURE_UNIT_ROWS: $row (load/unit-cost.sh)" >&2; exit 2 ;;
   esac
 done

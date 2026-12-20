@@ -40,7 +40,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
 # tools.sh (the pinned images) finds the repository by REPO_ROOT.
-REPO_ROOT="$repo"
+export REPO_ROOT="$repo"
 # shellcheck source=k6.sh
 . "$here/k6.sh"
 
@@ -79,10 +79,12 @@ case "$backend" in
     [ -n "$network" ] || fail "cannot find the network of the API container"
     store_origin="$(docker compose exec -T store printenv STORE_URL 2> /dev/null || true)"
     [ -n "$store_origin" ] || fail "the store of the stack is not running or has no STORE_URL"
+    # shellcheck source=../infra/k8s/scripts/tools.sh
     . "$repo/infra/k8s/scripts/tools.sh"
     work="$(mktemp -d)"
     secrets="$(mktemp -d)"
     name="unit-cost-$$"
+    # shellcheck disable=SC2329 # run by the trap
     cleanup() {
       docker rm -f "$name-py" "$name-k6" > /dev/null 2>&1 || true
       rm -rf "$work" "$secrets"
@@ -111,7 +113,9 @@ case "$backend" in
     dc() { docker compose exec -T "$@"; }
     counters() {
       dc postgres psql -X -U postgres -d postgres -At -F ' ' -c "select (select coalesce(sum(calls), 0) from pg_stat_statements s join pg_database d on d.oid = s.dbid where d.datname = 'shop'), (select coalesce(sum(total_exec_time), 0) from pg_stat_statements s join pg_database d on d.oid = s.dbid where d.datname = 'shop'), (select dealloc from pg_stat_statements_info)" > "$1/pg.txt" 2> /dev/null || rm -f "$1/pg.txt"
+      # shellcheck disable=SC2016 # expanded in the container
       dc elasticsearch sh -c 'curl -s -u "shop:$ELASTICSEARCH_PASSWORD" "http://localhost:9200/products*/_stats/search?groups=*&filter_path=_all.total.search"' > "$1/es.json" 2> /dev/null || rm -f "$1/es.json"
+      # shellcheck disable=SC2016 # expanded in the container
       dc redis sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli INFO commandstats' > "$1/redis.txt" 2> /dev/null || rm -f "$1/redis.txt"
       dc api php -r 'echo file_get_contents("http://localhost:9180/metrics");' 2> /dev/null | grep '^caddy_http_request_duration_seconds_count' > "$1/caddy.txt" || rm -f "$1/caddy.txt"
       dc varnish varnishstat -1 -f MAIN.client_req -f MAIN.cache_hit -f MAIN.cache_miss > "$1/varnish.txt" 2> /dev/null || rm -f "$1/varnish.txt"
@@ -130,6 +134,7 @@ case "$backend" in
     [ -n "$store_origin" ] || fail "the backend cluster needs UNIT_STORE_ORIGIN"
     exclude="${UNIT_EXCLUDE:-perf-measure}"
 
+    # shellcheck source=../infra/k8s/scripts/tools.sh
     . "$repo/infra/k8s/scripts/tools.sh"
     require_kubeconfig unit-cost
     namespace="${KUBE_NAMESPACE:-shop}"
@@ -143,7 +148,8 @@ case "$backend" in
       # shellcheck disable=SC2086 # the settings are separate words
       kc exec "$pod" -c k6 -- env $args sh -c "cd /tmp/l/load && k6 run --quiet $script" < /dev/null
     }
-    pull() { kc exec "$pod" -c py -- cat "/w/$1" > "$2" < /dev/null; }
+    # A file of the pod that is missing leaves no empty file behind (an empty result would read as a broken one).
+    pull() { kc exec "$pod" -c py -- cat "/w/$1" > "$2.part" < /dev/null && mv "$2.part" "$2" || { rm -f "$2.part"; return 1; }; }
     k6_store="STORE_URL=http://store:3000"
     k6_checkout="CHECKOUT_URL=http://store-checkout:3000"
     k6_api="API_URL=http://api"
@@ -151,6 +157,7 @@ case "$backend" in
     pods_of() { kc get pods -l "app.kubernetes.io/name=$1" --field-selector=status.phase=Running -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}' < /dev/null; }
     counters() {
       kc exec postgres-0 -c postgres -- psql -X -U postgres -d postgres -At -F ' ' -c "select (select coalesce(sum(calls), 0) from pg_stat_statements s join pg_database d on d.oid = s.dbid where d.datname = 'shop'), (select coalesce(sum(total_exec_time), 0) from pg_stat_statements s join pg_database d on d.oid = s.dbid where d.datname = 'shop'), (select dealloc from pg_stat_statements_info)" > "$1/pg.txt" 2> /dev/null < /dev/null || rm -f "$1/pg.txt"
+      # shellcheck disable=SC2016 # expanded in the container
       kc exec statefulset/elasticsearch -- sh -c 'curl -s -u "shop:$ELASTICSEARCH_PASSWORD" "http://localhost:9200/products*/_stats/search?groups=*&filter_path=_all.total.search"' > "$1/es.json" 2> /dev/null < /dev/null || rm -f "$1/es.json"
       kc exec statefulset/redis -- sh -c 'redis-cli INFO commandstats' > "$1/redis.txt" 2> /dev/null < /dev/null || rm -f "$1/redis.txt"
       # Every replica of the API and of Varnish: their counters are summed by baseline.py unit.
@@ -212,8 +219,10 @@ data() {
   data_ready=1
 }
 
+# The results of an earlier run in the same UNIT_OUT never join the table of this one.
+for row in $all_rows; do rm -rf "${out:?}/$row"; done
+rm -f "$out/unit.md" "$out/unit.json"
 for row in $rows; do
-  rm -rf "${out:?}/$row"
   mkdir -p "$out/$row"
   echo "unit-cost: $row (from $(date +%H:%M:%S))"
   case "$row" in
