@@ -21,14 +21,14 @@ Zakres: `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/api/redocl
 
 ## Pilnowanie
 
-- **Walidacja w testach** (`ContractValidationSubscriber`, tylko w kernelach testowych `test`, `test_messaging` i `test_oidc`, bez kosztu w produkcji): każda
-  odpowiedź testu funkcjonalnego na trasę pod `/api/v1` jest sprawdzana z dokumentem tej trasy (status, nagłówki,
-  treść). Trasa bez operacji w dokumencie i odpowiedź niezgodna z opisem to porażka testu, który ją wysłał. Żądań walidacja
-  nie sprawdza: testy celowo wysyłają wejście niekanoniczne (spacje wokół adresu e-mail, powtórzone klucze zapytania,
-  które walidator czyta jako jedną wartość), a wejście pilnują testy kontraktu wejścia
-  (`docs/features/api-input-contract/spec.md`). Poza kontraktem: trasy bez `/api/v1` (symulator płatności, `/health`),
-  trasy testowe `/api/v1/_test`, żądania bez dopasowanej trasy (404, 405 routera), ścieżka z końcowym `/`, której trasa
-  go nie ma, i nieoczekiwany błąd 500 (porażka testu sama w sobie).
+- **Walidacja w testach** (`ContractValidationSubscriber`, tylko w kernelach testowych `test`, `test_messaging` i
+  `test_oidc`, bez kosztu w produkcji): każda odpowiedź testu funkcjonalnego na trasę pod `/api/v1` jest sprawdzana z
+  dokumentem tej trasy (status, nagłówki, treść). Trasa bez operacji w dokumencie i odpowiedź niezgodna z opisem to
+  porażka testu, który ją wysłał. Żądań walidacja nie sprawdza: testy celowo wysyłają wejście niekanoniczne (spacje
+  wokół adresu e-mail, powtórzone klucze zapytania, które walidator czyta jako jedną wartość), a wejście pilnują testy
+  kontraktu wejścia (`docs/features/api-input-contract/spec.md`). Poza kontraktem: trasy bez `/api/v1` (symulator
+  płatności, `/health`), trasy testowe `/api/v1/_test`, żądania bez dopasowanej trasy (404, 405 routera), ścieżka z
+  końcowym `/`, której trasa go nie ma, i nieoczekiwany błąd 500 (porażka testu sama w sobie).
 - **Strażnik pokrycia** (`ContractCoverageExtension`): po całej suicie `functional` (bez `--filter` i grup) każda
   operacja obu dokumentów musi mieć choć jedną zwalidowaną odpowiedź sukcesu; brak to ostrzeżenie PHPUnit, które
   kończy uruchomienie błędem, z listą operacji. Operacja opisana bez trasy też tu wychodzi.
