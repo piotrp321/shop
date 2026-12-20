@@ -11,7 +11,8 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8.
 
 | Wymaganie | Stan na worf.pl |
 |---|---|
-| W1, W2, W8, W14, W16 | spełnione (w W1 API strona `home_deep` ma p50 214 ms przy progu 200 ms) |
+| W2, W8, W14, W16 | spełnione |
+| W1 | strony sklepu spełnione; API niespełnione dla jednego rodzaju strony: `home_deep` ma p50 214 ms przy progu 200 ms (cała mieszanka: p50 21, p95 217, p99 279 ms) |
 | W9 | przepustowość utrzymana; 0,04% błędów listingów (odmowy `no_slot` i przekroczenia czasu ES) |
 | W10 | niespełnione: tempo nieutrzymane już przy 37 stronach/s (cel 150), strony p50 3,0–3,9 s |
 | W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms) |
