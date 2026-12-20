@@ -71,6 +71,16 @@ final readonly class ProductData
         return $this->available[$id->toString()] ?? 0;
     }
 
+    /**
+     * The same data with these current prices instead of the ones read.
+     *
+     * @param array<string, Money> $prices by variant id
+     */
+    public function withPrices(array $prices): self
+    {
+        return clone($this, ['prices' => $prices]);
+    }
+
     public function offerFor(VariantId $id): ProductOffer
     {
         return new ProductOffer(null !== $this->price($id), $this->available($id));

@@ -182,7 +182,7 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
         return $prices;
     }
 
-    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
+    public function quote(array $lines, ?string $discountCode, array $methods = [], array $pricedOnly = []): CartQuoteResult
     {
         $this->quoteCalls[] = [array_map(static fn (CartQuoteLine $line): string => $line->variantId->toString(), $lines), $discountCode];
         $quoted = [];
@@ -195,7 +195,14 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
             }
         }
 
-        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::of(0, Currency::PLN), Money::of($subtotal, Currency::PLN), null);
+        $units = [];
+        foreach ($pricedOnly as $id) {
+            if (isset($this->prices[$id->toString()])) {
+                $units[$id->toString()] = Money::of($this->prices[$id->toString()], Currency::PLN);
+            }
+        }
+
+        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::of(0, Currency::PLN), Money::of($subtotal, Currency::PLN), null, pricedOnly: $units);
     }
 
     public function of(array $ids): array

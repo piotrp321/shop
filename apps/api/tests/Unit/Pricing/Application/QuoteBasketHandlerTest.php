@@ -9,6 +9,7 @@ use App\Pricing\Application\Query\InvalidBasketQuery;
 use App\Pricing\Application\Query\QuoteBasket;
 use App\Pricing\Application\Query\QuoteBasketHandler;
 use App\Pricing\Application\Query\QuoteBasketLine;
+use App\Pricing\Application\Query\QuoteDeliveryOption;
 use App\Pricing\Application\Query\QuotedBasket;
 use App\Pricing\Application\Query\QuotedBasketLine;
 use App\Pricing\Application\Query\QuotedDiscount;
@@ -258,6 +259,56 @@ final class QuoteBasketHandlerTest extends TestCase
         $lines = array_map(static fn (int $i): QuoteBasketLine => self::line(\sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), 99), range(0, 49));
 
         self::assertSame([], $this->quote($lines)->lines, 'variants without a price are left out');
+    }
+
+    public function testTheVariantsPricedOnlyGetTheirEffectiveUnitGrossFromTheSameReadOutsideTheTotals(): void
+    {
+        $this->promotions->promotion(self::AUTUMN, 'Jesień', 20, '2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z', [self::BOOK]);
+        $this->codes->store(self::code(DiscountValue::of(DiscountKind::Percent, 10)));
+
+        $quote = ($this->handler)(new QuoteBasket([self::line(self::SHOES, 2)], 'witaj10', [], [self::BOOK, self::NO_PRICE]));
+
+        self::assertSame([self::BOOK => 4392], $quote->pricedOnly, 'the effective unit gross; no effective price, no entry');
+        self::assertSame([self::SHOES], array_map(static fn (QuotedBasketLine $line): string => $line->variantId, $quote->lines));
+        self::assertSame([24600, 2460, 22140], [$quote->subtotalGross, $quote->discountGross, $quote->gross], 'the code over the lines only');
+        self::assertEquals([[[self::SHOES, self::BOOK], new \DateTimeImmutable(self::NOW)]], $this->promotions->activeReads, 'one read of the promotions');
+    }
+
+    public function testWithoutLinesOnlyThePricesOfTheVariantsPricedOnlyAreReadAndNothingIsQuoted(): void
+    {
+        $this->codes->store(self::code(DiscountValue::of(DiscountKind::Percent, 10), limit: 2));
+        $this->use(1);
+        $this->journal->entries = [];
+
+        $quote = ($this->handler)(new QuoteBasket([], 'WITAJ10', [new QuoteDeliveryOption('m1', 1_999, null)], [self::BOOK, self::NO_PRICE]));
+
+        self::assertEquals(new QuotedBasket([], 0, 0, 0, 0, 0, 'PLN', null, null, pricedOnly: [self::BOOK => 5490]), $quote);
+        self::assertSame([], $this->promotions->cartReads, 'no cart promotion is read');
+        self::assertSame([], $this->journal->entries, 'the usages of the code are not counted');
+    }
+
+    /**
+     * @return iterable<string, array{list<QuoteBasketLine>, list<string>}>
+     */
+    public static function invalidPricedOnly(): iterable
+    {
+        yield 'no line and no variant priced only' => [[], []];
+        yield 'a variant priced only that is no UUID' => [[self::line(self::SHOES, 1)], ['not-a-uuid']];
+        yield 'a line priced only' => [[self::line(self::SHOES, 1)], [strtoupper(self::SHOES)]];
+        yield 'a variant priced only twice' => [[], [self::BOOK, self::BOOK]];
+        yield '50 lines and a variant priced only' => [array_map(static fn (int $i): QuoteBasketLine => self::line(\sprintf('0192f0c4-7c1a-7c4e-9a6e-%012d', $i), 1), range(0, 49)), [self::BOOK]];
+    }
+
+    /**
+     * @param list<QuoteBasketLine> $lines
+     * @param list<string>          $pricedOnly
+     */
+    #[DataProvider('invalidPricedOnly')]
+    public function testVariantsPricedOnlyOutsideTheLimitsAreAnInvalidQuery(array $lines, array $pricedOnly): void
+    {
+        $this->expectException(InvalidBasketQuery::class);
+
+        ($this->handler)(new QuoteBasket($lines, null, [], $pricedOnly));
     }
 
     /**
