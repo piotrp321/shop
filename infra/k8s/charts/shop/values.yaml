@@ -339,7 +339,7 @@ varnish:
   # one of them is cached; they live 1 hour, and the whole is purged by the tag `sitemap` after each run of sitemap-generate. A full cache
   # evicts the least recently used objects (an evicted page is rendered again). The limit of the container (resources.varnish) holds
   # this size plus 64 MiB of overhead (tests/budget.py).
-  size: 512M
+  size: 1G
 
 keycloak:
   javaHeap: -Xms256m -Xmx768m
@@ -387,7 +387,7 @@ resources:
   storeCheckout: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
   admin: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
   imgproxy: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 768Mi } }
-  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 768Mi } }
+  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1536Mi } }
   # varnish-otel, the sidecar of the counters of Varnish (about 10 MiB, measured without traffic).
   varnishMetrics: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
   # The Jobs and the CronJobs that change data or run the code of the api on many rows.
