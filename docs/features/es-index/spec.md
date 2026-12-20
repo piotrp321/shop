@@ -235,7 +235,9 @@ zostaje bez zmian. Sterta 2 GiB i limit 8 GiB, `refresh_interval` 5 s, paczka 50
 domyślne pule wątków, cache i scalanie. Żadna inna wartość nie dała zysku ponad rozrzut powtórzeń przy spełnionych
 kryteriach. Ograniczeniem serwera jest CPU węzła, nie ES:
 - pełna przebudowa zajmuje cały procesor (W19 60–86 min zależnie od `steal`);
-- masowa promocja przy 12 replikach `worker-indexing` spowalnia odczyty ponad W1; przy 4 replikach W1 trzyma.
+- masowa promocja przy 12 replikach `worker-indexing` spowalnia odczyty ponad W1; przy 4 replikach W1 trzyma;
+- zmiana nazwy działu z 20% katalogu (W18) trwa 43 min przy 2 replikach i 26 min przy 4, ograniczona odczytami
+  PostgreSQL z dysku; liczba replik w zwykłej pracy (dziś 2) jest decyzją właściciela.
 
 Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
 wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.
