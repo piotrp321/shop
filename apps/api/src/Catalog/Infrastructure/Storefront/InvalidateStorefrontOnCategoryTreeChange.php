@@ -31,7 +31,14 @@ final readonly class InvalidateStorefrontOnCategoryTreeChange
      */
     public function __invoke(CategoryTreeChanged $event): void
     {
-        $this->treeVersion->bump();
+        // A shared version that is down means every process reads the tree itself, so the purge must not wait for it.
+        try {
+            $this->treeVersion->bump();
+        } catch (\Throwable $failure) {
+            $this->cache->invalidateTags([CacheTags::CATALOG]);
+
+            throw $failure;
+        }
         $this->cache->invalidateTags([CacheTags::CATALOG]);
     }
 }

@@ -307,10 +307,11 @@ sub page_backend_response {
 
 # The switches are kept for the 5 minutes the store lets the browser keep them (Cache-Control: public, max-age=300), and
 # an hour longer when the store does not answer (the cart and the checkout, which read them in the browser, go on). Any
-# answer but a plain 200 is passed to this client only; a failed refresh of an old copy keeps the old copy.
+# answer but a plain 200 is passed to this client only (the answer of the store, also a 5xx); a failed refresh of an old
+# copy, an answer or a connection error, keeps the old copy.
 sub site_backend_response {
     if (beresp.status != 200 || beresp.http.Set-Cookie) {
-        if (bereq.is_bgfetch || beresp.status >= 500) {
+        if (bereq.is_bgfetch) {
             return (abandon);
         }
         set beresp.ttl = 0s;
@@ -328,7 +329,7 @@ sub site_backend_response {
 sub vcl_backend_error {
     # Garage not answering during a background fetch keeps the stale copy instead of a synthetic 503; the store not
     # answering is a failed render (page_backend_response).
-    if ((bereq.is_bgfetch && bereq.backend == garage) || bereq.http.X-Shop-Page) {
+    if ((bereq.is_bgfetch && (bereq.backend == garage || bereq.url == "/api/site")) || bereq.http.X-Shop-Page) {
         return (abandon);
     }
 }
