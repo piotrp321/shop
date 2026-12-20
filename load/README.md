@@ -422,10 +422,11 @@ Liczniki (wyłącznie natywne mechanizmy stosu):
 Kolumny Odsłony, Błędy i Chybienia pochodzą z próbek `baseline.py` (udział `cache=miss`) albo z wyniku k6 (iteracje,
 nieudane sprawdzenia i pominięte iteracje; panel: żądania, 5xx i inne 4xx). Licznik, który w trakcie wiersza spadł (restart
 usługi), nie ma wartości zamiast ujemnej. Krótki wiersz ma szum CPU usług w tle (RabbitMQ, workery); wartości CPU małych
-usług poniżej kilku ms na odsłonę nie są wynikiem. Domyślne 900 odsłon na wiersz (10/s × 90 s) bierze się z pomiaru etapu 2:
-przy 120 odsłonach (2/s × 60 s) szum wynosił ±15–30 ms CPU na odsłonę, czyli 1,8–3,6 s CPU na wiersz niezależnie od liczby
+usług poniżej kilku ms na odsłonę nie są wynikiem. Domyślne 900 odsłon na wiersz (10/s × 90 s) bierze się z pomiaru etapu 2 (to oszacowanie przy założeniu, że szum nie rośnie
+z długością wiersza; potwierdza je dopiero powtórzony wiersz w pierwszym przebiegu): przy 120 odsłonach (2/s × 60 s) szum wynosił ±15–30 ms CPU na odsłonę, czyli 1,8–3,6 s CPU na wiersz niezależnie od liczby
 odsłon, więc przy 900 odsłonach to ok. 2–4 ms, wyraźnie poniżej 10 ms, które odróżnia poprawki etapu 4. Wiersze `cart`
-i `checkout` zapisują tyle samo (900 koszyków i zamówień na wiersz). Etap `unit` celu `measure` losuje adresy własnym ziarnem
+i `checkout` zapisują tyle samo (900 koszyków i zamówień na wiersz); utrzymanie 10/s przez kasę nie było jeszcze mierzone: gdy
+`checkout` kończy się kodem 99 (pominięte iteracje), obniż `UNIT_RATE` i wydłuż `UNIT_SECONDS` do tej samej liczby odsłon. Etap `unit` celu `measure` losuje adresy własnym ziarnem
 (`MEASURE_SEED` + 100000), więc wiersze `-miss` nie trafiają w adresy rozgrzane w tym samym wywołaniu przez etap `w1`.
 
 ```sh

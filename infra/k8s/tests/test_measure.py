@@ -64,6 +64,29 @@ class Script(unittest.TestCase):
         self.assertEqual(self.text.count("echo '##TXT "), stages)
         self.assertIn('/^##TXT /    { ext = "txt"; next }', self.text)
 
+    def hits(self, before, after):
+        directory = pathlib.Path(tempfile.mkdtemp())
+        (directory / "before").write_text(before)
+        (directory / "after").write_text(after)
+        function = self.text[self.text.index("varnish_hits() {"):]
+        function = function[:function.index("\n}\n") + 3]
+        done = subprocess.run(["sh", "-c", f'{function}\nvarnish_hits "$1" "$2"', "sh", str(directory / "before"), str(directory / "after")],
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_varnish_hits_are_the_difference_of_the_counters(self):
+        before = "MAIN.client_req 10 x\nMAIN.cache_hit 4 x\nMAIN.cache_miss 3 x\n"
+        after = "MAIN.client_req 110 x\nMAIN.cache_hit 84 x\nMAIN.cache_miss 13 x\n"
+        self.assertIn("client_req=100 cache_hit=80 cache_miss=10 hit_share_of_requests=80.0%", self.hits(before, after))
+
+    def test_varnish_hits_refuse_counters_that_do_not_match(self):
+        before = "MAIN.client_req 10 x\nMAIN.cache_hit 4 x\nMAIN.cache_miss 3 x\n"
+        after = "MAIN.client_req 110 x\nMAIN.cache_hit 84 x\nMAIN.cache_miss 13 x\n"
+        for name, b, a in (("unread before", "", after), ("a counter fell", after, before), ("nothing read", "", "")):
+            with self.subTest(name):
+                self.assertIn("unknown", self.hits(b, a))
+
 
 if __name__ == "__main__":
     unittest.main()
