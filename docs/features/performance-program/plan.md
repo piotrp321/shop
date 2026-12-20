@@ -20,7 +20,7 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8.
 | W17 | tempo utrzymane, świeżość p95 12,2 s (etap 4 raportu); bez przebiegu akceptacyjnego |
 | W18 | 43,3 min przy 2 replikach `worker-indexing`, 26,3 min przy 4 (limit 30 min) |
 | W19 | 60–86 min zależnie od `steal` (limit 60 min) |
-| W13 | zaliczone w zakresie scenariusza; zgodności indeksu z bazą i podwójnych płatności nie sprawdza żadne polecenie |
+| W13 | zaliczone w zakresie scenariusza; `demo-data:verify` sprawdza też zgodność indeksu z bazą na próbie produktów i podwójne płatności, jeszcze bez przebiegu na serwerze |
 | W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
 
 Skala luki w W10: przy 37 stronach/s węzeł zużywa 6,3–7,1 rdzenia, czyli co najmniej 170–190 ms CPU na stronę łącznie
@@ -63,8 +63,9 @@ nie zebrano. Pomiaru całego sklepu na obecnej architekturze (HTML wyłącznie w
 - **Cele `hot-threads` i `pg-activity`** w `infra/k8s/Makefile`: wątki ES oraz sesje i blokady PostgreSQL w chwili
   problemu.
 - **Etap „koszt jednostkowy”** w istniejącym `measure` i `baseline.py` („Koszt jednostkowy”), bez nowego narzędzia.
-- **W13:** `demo-data:verify` sprawdza zgodność indeksu wyszukiwarki z bazą na próbie produktów i brak dwóch udanych
-  płatności jednego zamówienia, z testami.
+- **W13 (zrobione):** `demo-data:verify` sprawdza zgodność indeksu wyszukiwarki z bazą na próbie produktów (cena,
+  możliwość zakupu, istnienie dokumentu, status, wersja) i brak dwóch udanych płatności jednego zamówienia bez oznaczenia
+  do zwrotu, w każdej postaci, także `--scoped` wołanej przez `measure`, z testami i testami planów.
 
 ### Koszt jednostkowy
 

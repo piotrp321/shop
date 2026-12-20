@@ -9,20 +9,17 @@ use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Profile\RunContext;
 use App\Ordering\Domain\OrderNumber;
-use App\Pricing\Domain\Combination\Combinations;
-use App\Pricing\Domain\Combination\DiscountType;
 use App\Pricing\Domain\Price\GrossPrice;
 use App\Pricing\Domain\Promotion\BenefitKind;
 use App\Pricing\Domain\Promotion\CatalogPromotion;
 use App\Pricing\Domain\Promotion\EffectivePrice;
-use App\Pricing\Domain\Promotion\PromotionBenefit;
-use App\Pricing\Domain\Promotion\PromotionId;
 use Doctrine\DBAL\Connection;
 
 /**
  * The order and stock checks of demo-data:verify (steps 5 to 7, spec "Spójność"): every order of the generator exists (the
  * orders with the number index from 0 to the orders of the profile, index = number - the first number); every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
- * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
+ * movement is its stock; a paid order has an active reservation and a succeeded payment of its total, and no order has
+ * two succeeded payments without a mark for a refund; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
  * a customer is of a generated account; the delivery of an order is its shares by rate; an order of the generator has a delivery method, a pickup
  * point (and billing details, no shipping address) or a shipping address (a courier order has billing details only of a company, with its NIP), and a tracking number only when shipped with a template; its refund is its
@@ -71,6 +68,7 @@ final readonly class OrdersVerifier
         $orders = $scoped ? '(SELECT x.* FROM demo_verify_order c JOIN ordering_order x ON x.id = c.order_id)' : 'ordering_order';
         $items = $scoped ? '(SELECT x.* FROM demo_verify_variant c JOIN inventory_stock_item x ON x.variant_id = c.variant_id)' : 'inventory_stock_item';
         $lines = $scoped ? '(SELECT x.* FROM demo_verify_order c JOIN ordering_order_line x ON x.order_id = c.order_id)' : 'ordering_order_line';
+        $payments = $scoped ? '(SELECT x.* FROM demo_verify_order c JOIN payment_payment x ON x.order_id = c.order_id)' : 'payment_payment';
         $reserving = $scoped ? ' AND l.variant_id IN (SELECT variant_id FROM demo_verify_variant)' : '';
         // The last movement of every variant in one pass (a sort of the movements, not a lookup per variant); of the variants of the scope, a lookup each.
         $last = $scoped
@@ -152,6 +150,12 @@ final readonly class OrdersVerifier
                  WHERE '.self::inRange('o', (string) $context->profile->orders).' AND l.sku IS DISTINCT FROM v.sku ORDER BY o.number'),
             ...$this->listed('A paid order has no succeeded payment of its total',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
+            // P5 of docs/features/payment/spec.md: one succeeded payment pays the order, an exceptional second one is kept
+            // with its mark for a refund (refund_required_reason). The payments are grouped first and only the orders found
+            // are joined (each table read once, whatever the number of the violations).
+            ...$this->listed('An order has two or more succeeded payments without a mark for a refund (paid twice)',
+                "SELECT o.number, count(*) OVER () FROM (SELECT p.order_id FROM $payments p WHERE p.status = 'succeeded' AND p.refund_required_reason IS NULL GROUP BY p.order_id HAVING count(*) > 1) d
+                 JOIN ordering_order o ON o.id = d.order_id ORDER BY o.number"),
             ...$this->listed('An order with a discount code has no usage of the code',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o WHERE o.discount_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pricing_discount_code_usage u JOIN pricing_discount_code c ON c.id = u.code_id WHERE u.order_id = o.id AND c.code = o.discount_code) ORDER BY o.number'),
             ...$this->foreignCustomers($context, $orders),
@@ -324,20 +328,11 @@ final readonly class OrdersVerifier
             $sample = \sprintf('(CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every);
             $sample = ' WHERE '.$sample.' OR NOT ('.self::inRange('o', (string) $generated).')';
         }
-        // One row per promotion that covers the variant of a line at the placement, by a listed variant or by a category
-        // (the main or an additional one of its product, or any ancestor: the path of a category names its ancestors).
         $rows = $this->connection->iterateAssociative(
             'SELECT o.number, l.position, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.promotion_amount_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
-                    p.id AS active_id, p.benefit_kind AS active_kind, p.benefit_value AS active_value, p.combines_with_cart, p.combines_with_code, p.combines_with_free_delivery
-             FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id
-             LEFT JOIN LATERAL (SELECT pr.id, pr.benefit_kind, pr.benefit_value, pr.combines_with_cart, pr.combines_with_code, pr.combines_with_free_delivery FROM pricing_promotion pr
-                                WHERE pr.type = \'catalog\' AND pr.starts_at <= o.placed_at AND o.placed_at < pr.ends_at
-                                  AND (EXISTS (SELECT 1 FROM pricing_promotion_variant pv WHERE pv.promotion_id = pr.id AND pv.variant_id = l.variant_id)
-                                       OR (pr.category_id IS NOT NULL AND EXISTS (
-                                            SELECT 1 FROM catalog_product_variant v JOIN catalog_product cp ON cp.id = v.product_id
-                                            JOIN catalog_category c ON c.id = cp.primary_category_id OR c.id IN (SELECT pc.category_id FROM catalog_product_category pc WHERE pc.product_id = cp.id)
-                                            WHERE v.id = l.variant_id AND c.path LIKE \'%/\'||pr.category_id::text||\'/%\')))) p ON true'.$sample.'
+                    '.CatalogPromotionRows::columns('p', 'active_').'
+             FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id'.CatalogPromotionRows::join('l.variant_id', 'o.placed_at', 'p').$sample.'
              ORDER BY o.number, l.position',
         );
         /** @var array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}> $lines */
@@ -345,12 +340,9 @@ final readonly class OrdersVerifier
         foreach ($rows as $row) {
             $key = Sql::string($row['number']).'/'.Sql::int($row['position']);
             $lines[$key] ??= ['row' => $row, 'promotions' => []];
-            if (null !== $row['active_id']) {
-                $lines[$key]['promotions'][] = new CatalogPromotion(
-                    PromotionId::fromString(Sql::string($row['active_id'])),
-                    PromotionBenefit::of(BenefitKind::from(Sql::string($row['active_kind'])), Sql::int($row['active_value'])),
-                    Combinations::of(DiscountType::Catalog, false, true === $row['combines_with_cart'], true === $row['combines_with_code'], true === $row['combines_with_free_delivery']),
-                );
+            $promotion = CatalogPromotionRows::promotion($row, 'active_');
+            if (null !== $promotion) {
+                $lines[$key]['promotions'][] = $promotion;
             }
         }
         $numbers = [];

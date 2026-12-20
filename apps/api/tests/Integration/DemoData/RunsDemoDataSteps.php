@@ -48,13 +48,14 @@ trait RunsDemoDataSteps
     }
 
     /**
-     * demo-data:verify on the data of the steps of the database.
+     * demo-data:verify on the data of the steps of the database. The steps do not write the search index, so its check is
+     * left out unless the test asks for it (`--index-sample`).
      *
      * @param array<string, mixed> $input
      */
     private function verify(array $input = []): CommandTester
     {
-        return $this->step('demo-data:verify', $input);
+        return $this->step('demo-data:verify', $input + ['--index-sample' => 0]);
     }
 
     private function catalogSteps(): void

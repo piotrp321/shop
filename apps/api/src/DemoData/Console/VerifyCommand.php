@@ -9,6 +9,7 @@ use App\DemoData\Verify\CatalogVerifier;
 use App\DemoData\Verify\InvoicesVerifier;
 use App\DemoData\Verify\OrdersVerifier;
 use App\DemoData\Verify\PricingVerifier;
+use App\DemoData\Verify\SearchIndexVerifier;
 use App\DemoData\Verify\VerifiedState;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -32,11 +33,17 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * the orders in the large profiles; `--orders` overrides the count).
  * The document checks (not with `--scoped`): a generated order shipped by the anchor without one invoice of its total, one
  * returned by the anchor without the correction of its return, a series of numbers with a gap or a repeated number.
+ * The search index check (every mode, last and only when the database has no violation; `--index-sample=0` leaves it out): the document of each product of a sample
+ * (`--index-sample` generated products drawn uniformly by the seed, and with `--scoped` also up to as many of the products whose price or
+ * stock changed) against the database: present, its status, product version and variants, the effective price and the
+ * purchasability of each variant (SearchIndexVerifier); a difference is read again until it is gone or `--index-wait`
+ * seconds pass (the delay of the indexing).
  * After a run of the load scenario (W13 of docs/features/performance-program/spec.md): the line prices of every order past
  * the range of the generator are checked, `--wait-load-orders=<s>` waits first until no order of the scenario is new
- * (paid or expired; one still new after the wait is a violation) and `--only-orders` runs only the order and stock checks (the catalog and the prices change under the writes of the scenario).
+ * (paid or expired; one still new after the wait is a violation) and `--only-orders` leaves out the catalog and price checks (the catalog and the prices change under the writes of the scenario).
  * A verification that finds no violation of the orders and the stock is recorded (VerifiedState: the moment it started);
- * one that finds a violation forgets the record. `--scoped` is the check after a measurement of the load scenario that
+ * one that finds a violation forgets the record. A difference of the search index alone fails the run (exit 1) but keeps
+ * and moves the record as a pass would: the record is of the database, the index is a read model. `--scoped` is the check after a measurement of the load scenario that
  * does not repeat the full one: it needs that record (without it nothing is checked, exit 1), checks only the order and
  * stock checks of the orders and variants that changed since the moment up to which the data is verified (less a margin
  * for the clocks), every line price of them, and on a pass moves the record to the start of its own check. The full
@@ -47,6 +54,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final readonly class VerifyCommand
 {
     private const int LOAD_ORDERS_POLL_SECONDS = 5;
+    private const int INDEX_SAMPLE = 1000;
+    private const int INDEX_WAIT_SECONDS = 60;
 
     public function __construct(
         private RunContextFactory $contexts,
@@ -55,6 +64,7 @@ final readonly class VerifyCommand
         private OrdersVerifier $orders,
         private InvoicesVerifier $invoices,
         private VerifiedState $verified,
+        private SearchIndexVerifier $searchIndex,
     ) {
     }
 
@@ -72,15 +82,21 @@ final readonly class VerifyCommand
         ?int $orders = null,
         #[Option(description: 'Seconds to wait first until no order of the load scenario is new')]
         ?int $waitLoadOrders = null,
-        #[Option(description: 'Only the order and stock checks')]
+        #[Option(description: 'Without the catalog and price checks (they change under the writes of the load scenario)')]
         bool $onlyOrders = false,
         #[Option(description: 'Only the order and stock checks of what changed since the last verification (needs the record of a full one)')]
         bool $scoped = false,
+        #[Option(description: 'Products whose search index document is compared with the database (0: none)')]
+        int $indexSample = self::INDEX_SAMPLE,
+        #[Option(description: 'Seconds a difference of the search index may take to disappear (the delay of the indexing)')]
+        int $indexWait = self::INDEX_WAIT_SECONDS,
     ): int {
-        if (null !== $waitLoadOrders && $waitLoadOrders < 0) {
-            $io->error('--wait-load-orders must be 0 or more seconds');
+        foreach (['--wait-load-orders must be 0 or more seconds' => $waitLoadOrders ?? 0, '--index-sample must be 0 or more products' => $indexSample, '--index-wait must be 0 or more seconds' => $indexWait] as $error => $value) {
+            if ($value < 0) {
+                $io->error($error);
 
-            return Command::FAILURE;
+                return Command::FAILURE;
+            }
         }
         try {
             $context = $this->contexts->create($demoProfile, $seed, $products, $anchor, $orders);
@@ -115,6 +131,7 @@ final readonly class VerifyCommand
             $violations = [...$violations, ...$this->invoices->violations($context)];
         }
         if ([] !== $violations) {
+            // Before the index is read: a failure of Elasticsearch must not keep the record this run disproves.
             if (!$scoped) {
                 $this->verified->forget();
             }
@@ -123,14 +140,22 @@ final readonly class VerifyCommand
 
             return Command::FAILURE;
         }
+        // Last: the more time the queues of the indexing have had, the fewer differences have to be read again.
+        $indexViolations = $this->searchIndex->violations($context, $indexSample, $since, $indexWait);
+        // The record is of the database (the orders and the stock): a difference of the index, a read model, fails the run
+        // but keeps it, so the scoped check after a measurement still has the data it relies on.
         if ($scoped) {
             $this->verified->scoped($startedAt);
-            $io->success('the data that changed is consistent');
-
-            return Command::SUCCESS;
+        } else {
+            $this->verified->full($startedAt);
         }
-        $this->verified->full($startedAt);
-        $io->success('the generated data is consistent');
+        if ([] !== $indexViolations) {
+            $io->error(\sprintf('%d violation(s) of the search index (the database is consistent and recorded as verified):', \count($indexViolations)));
+            $io->listing($indexViolations);
+
+            return Command::FAILURE;
+        }
+        $io->success($scoped ? 'the data that changed is consistent' : 'the generated data is consistent');
 
         return Command::SUCCESS;
     }
