@@ -300,8 +300,9 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 
 ### Varnish
 
-- `VARNISH_SIZE` jawnie: kandydat 256M przy limicie 512 MiB; wartość z `varnishstat` (`SMA.s0.g_bytes`,
-  `MAIN.n_lru_nuked`, liczba obiektów) przy mieszance adresów PERF-0 lokalnie. **[PERF-0]**
+- `VARNISH_SIZE` jawnie: 1G przy limicie 1536 MiB (request 1408 MiB); narzut ponad cache (wątki, VCL, alokator) zmierzony
+  na serwerze z `varnishstat` (`SMA.s0.g_bytes`, `MAIN.threads`) i pamięcią kontenera, budżet z narzutem 384 MiB pilnuje
+  `infra/k8s/tests/budget.py`.
 - Transient: `SMA.Transient.g_bytes` w tym samym pomiarze; ograniczamy go tylko, gdy szczyt zagraża limitowi poda.
 
 ### Keycloak i imgproxy

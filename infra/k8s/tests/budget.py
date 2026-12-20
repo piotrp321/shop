@@ -52,8 +52,9 @@ POSTGRES_PROCESSES = 384 * MIB
 # Redis writes its RDB in a forked process whose pages are copied when they change: up to the size of the data, so the limit is twice the
 # maxmemory, and what a client buffer and the fragmentation add on top is the overhead.
 REDIS_OVERHEAD = 64 * MIB
-# Varnish keeps its cache (VARNISH_SIZE) in its own memory, and the threads, the VCL and the transient storage come on top.
-VARNISH_OVERHEAD = 64 * MIB
+# Varnish keeps its cache (VARNISH_SIZE) in its own memory, and the threads, the VCL, the transient storage and the allocator come on
+# top: 233 MiB at 200 threads with a third of the cache full on the server (2026-12-20), with a margin for the rest of the cache.
+VARNISH_OVERHEAD = 384 * MIB
 
 STEADY_KINDS = ("Deployment", "StatefulSet")
 # Everything that makes a pod. A kind of this list that the budget does not count is an error: a pod it leaves out is a pod it cannot see.
