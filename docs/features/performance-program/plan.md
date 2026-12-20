@@ -48,8 +48,8 @@ nie zebrano. Pomiaru całego sklepu na obecnej architekturze (HTML wyłącznie w
 | 0. Narzędzia i kontrola poprawności | jeden epik, jeden PR do `develop` („Etap 0”) | Sonnet `medium` | od razu, bez serwera |
 | 1. Koszt jednostkowy lokalnie | tabela kosztu każdej ścieżki na `perf-server`, potem `nominal` i `capacity` całego sklepu | Sonnet `medium`, przebiegi w tle | etap 0 w `develop`, host bez innego pomiaru |
 | 2. Potwierdzenie na worf.pl | jedno okno nocne: ta sama tabela, W10 na stopniach 0,25 i 0,5 z trace'ami, slowlogiem, `pg-top` i trafieniami Varnisha; „Pytania do etapów 1–2” | Sonnet `medium` | etap 0 wdrożony, zgoda na okno |
-| 3. Diagnoza | profilowanie tylko ścieżek wskazanych przez tabelę; backlog w #781 z dowodem i szacowanym zyskiem w ms CPU na stronę; zakres poprawek wybiera właściciel | Opus `high`, jedna sesja | raport etapu 2 |
-| 4. Poprawki | każda poprawka ma wynik przed i po z tej samej tabeli lokalnie; paczka niezależnych poprawek kończy się jednym nocnym przebiegiem kontrolnym | Sonnet `medium`, `verifier` przy gwarancjach | zakres z etapu 3 |
+| 3. Diagnoza | profilowanie tylko ścieżek wskazanych przez tabelę; backlog w #781 z dowodem i szacowanym zyskiem w ms CPU na stronę; ocena osiągalności W10 („Decyzja o W10 po etapie 3”); zakres poprawek wybiera właściciel | Opus `high`, jedna sesja | raport etapu 2 |
+| 4. Poprawki | każda poprawka ma wynik przed i po z tej samej tabeli lokalnie; paczka niezależnych poprawek kończy się jednym nocnym przebiegiem kontrolnym | Sonnet `medium`, `verifier` przy gwarancjach | zakres z etapu 3 i decyzja o W10 |
 | 5. Akceptacja | pełne W1–W20, trzy przebiegi każdego profilu na jednej rewizji; wymaganie nieosiągalne na 8 vCPU wraca do właściciela z wariantami | Sonnet `medium` | przebieg kontrolny w zasięgu wymagań |
 
 ### Etap 0
@@ -82,6 +82,13 @@ panelu. Wynik to różnica liczników sprzed i po przebiegu podzielona przez lic
 | trafienia cache HTML | `varnishstat` |
 
 Ta sama tabela służy do porównania przed i po w etapie 4.
+
+### Decyzja o W10 po etapie 3
+
+Etap 3 kończy się oceną, czy W10 (150 stron/s) jest osiągalne na 8 vCPU przy obecnym frameworku sklepu i cache HTML
+wyłącznie w Varnishu. Podstawą jest zmierzony koszt CPU na stronę i suma szacowanych zysków z backlogu wobec budżetu
+ok. 37 ms na stronę („Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
+a nie dopiero w etapie 5.
 
 ### Etap 4: strażnik liczby zapytań
 
