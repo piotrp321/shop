@@ -25,8 +25,9 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar di
 | W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
 
 Skala luki w W10 (2026-12-20, strony bez Varnisha): węzeł zużywa 126–149 ms CPU na stronę łącznie we wszystkich
-usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). 150 stron/s w 70%
-z 8 vCPU (W15) to średnio ok. 37 ms na stronę. Przy 75 stronach/s strony czekają 2,4–3,0 s, a lekkie trasy sklepu 20 ms;
+usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). W15 (70% CPU) obowiązuje przy
+obciążeniu nominalnym (75 stron/s z pozostałymi ścieżkami w połowie tempa): budżet ok. 75 ms CPU na odsłonę; przy pełnym
+tempie W10 granicą jest W1, realnie ok. 45–53 ms na odsłonę. Przy 75 stronach/s strony czekają 2,4–3,0 s, a lekkie trasy sklepu 20 ms;
 PostgreSQL i pula `search` ES nie mają kolejki, API odmawia części zapytań ES (`no_slot`), wolne zapytania ES to
 w 97% fasety. Trafienie Varnisha kosztuje praktycznie nic.
 
@@ -90,7 +91,7 @@ w `load/README.md`, „Koszt jednostkowy”. Ta sama tabela służy do porównan
 
 Etap 3 kończy się oceną, czy W10 (150 stron/s) jest osiągalne na 8 vCPU przy obecnym frameworku sklepu i cache HTML
 wyłącznie w Varnishu. Podstawą jest zmierzony koszt CPU na stronę i suma szacowanych zysków z backlogu wobec budżetu
-ok. 37 ms na stronę („Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
+ok. 75 ms na odsłonę przy obciążeniu nominalnym (W15, „Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
 a nie dopiero w etapie 5.
 
 Wynik etapu 3 (2026-12-20, szacunek, bo W10 przez Varnish nie był jeszcze mierzony):
@@ -110,6 +111,11 @@ Wynik etapu 3 (2026-12-20, szacunek, bo W10 przez Varnish nie był jeszcze mierz
   dostawcy, przeniesienie danych), D model W10 z sesją kilku stron (zmiana `spec.md`), E druga warstwa cache stron
   (wymaga wyraźnej zgody, niebadana). B i C dają budżet ok. 75 ms na odsłonę i nie gwarantują W10; górną część
   przedziału pokrywa dopiero ok. 21 vCPU.
+
+Diagnoza etapu 3c (2026-12-20, `docs/reports/perf-stage3c-diagnosis-2026-12-20.md`): W10 przez Varnish zmierzony,
+węzeł zużywa ok. 220 ms CPU na odsłonę (ES 65, sklep 47, API 30, PostgreSQL 23, `store-checkout` 15, k3s i kernel
+20). Szacunek etapu 3 i warianty A–E zastępuje backlog P1–P10 z tego raportu (#781); warianty sprzętowe wracają
+dopiero po wdrożeniu i pomiarze poprawek.
 
 ### Etap 4: strażnik liczby zapytań
 
