@@ -33,7 +33,7 @@ final readonly class ElasticsearchSubtreeProductIds implements SubtreeProductIds
             $body['search_after'] = [strtolower($afterId)];
         }
 
-        $response = ElasticsearchErrorClassifier::whole('search subtree products', ElasticsearchErrorClassifier::request('search subtree products', fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => $body]))->asArray());
+        $response = ElasticsearchErrorClassifier::whole('search subtree products', ElasticsearchErrorClassifier::request('search subtree products', fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => SearchStatsGroup::Subtree->on($body)]))->asArray());
         $hits = \is_array($response['hits'] ?? null) ? ($response['hits']['hits'] ?? null) : null;
         if (!\is_array($hits)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
