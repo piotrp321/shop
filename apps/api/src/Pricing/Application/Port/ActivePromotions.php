@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Port;
 
 use App\Pricing\Domain\Basket\CartPromotion;
+use App\Pricing\Domain\Price\ProductId;
 use App\Pricing\Domain\Price\VariantId;
 
 /**
@@ -16,14 +17,16 @@ interface ActivePromotions
 {
     /**
      * One read of the promotions of the variants and, only when a promotion of a category is active, one read of the
-     * categories of their products.
+     * categories of their products (by product when $products names the product of every variant, see
+     * CatalogCategories::ofVariants).
      *
-     * @param list<VariantId> $variantIds 1 to 4800 distinct ids
+     * @param list<VariantId>          $variantIds 1 to 4800 distinct ids
+     * @param array<string, ProductId> $products   the product of each variant, by variant id, when the caller has it
      *
      * @return array<string, non-empty-list<ActivePromotion>> by variant id, only the variants with a promotion active
      *                                                        at the moment (start ≤ moment < end)
      */
-    public function at(array $variantIds, \DateTimeImmutable $moment): array;
+    public function at(array $variantIds, \DateTimeImmutable $moment, array $products = []): array;
 
     /**
      * The cart promotions active at the moment (few rows, a partial index), ordered by id.
