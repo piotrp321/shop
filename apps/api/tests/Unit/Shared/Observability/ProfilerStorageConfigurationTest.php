@@ -4,28 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Observability;
 
+use App\Kernel;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Yaml\Yaml;
 
 final class ProfilerStorageConfigurationTest extends TestCase
 {
     /**
-     * FrameworkBundle bakes the dsn into the compiled container (the cache is warmed in the image build), where an
-     * env() parameter with a %parameter% default stays literal and api-profiler fails to start ("Unable to create the
-     * storage directory (%kernel.project_dir%/var/profiler)"). The dsn of the profiler environment is a fixed path.
+     * FrameworkBundle bakes the dsn into the compiled container (the cache of the image is warmed in the build, with no
+     * PROFILER_DIR), where an env() parameter with a %parameter% default stays literal and api-profiler fails to start
+     * ("Unable to create the storage directory (%kernel.project_dir%/var/profiler)"). So the compiled container of the
+     * profiler environment is what is checked, not the YAML.
      */
-    public function testTheProfilerEnvironmentStoresProfilesUnderAFixedPathOfTheVolume(): void
+    public function testTheCompiledProfilerEnvironmentStoresProfilesUnderTheVolumeOfApiProfiler(): void
     {
-        $config = Yaml::parseFile(__DIR__.'/../../../../config/packages/web_profiler.yaml');
+        putenv('PROFILER_DIR');
+        unset($_ENV['PROFILER_DIR'], $_SERVER['PROFILER_DIR']);
 
-        self::assertIsArray($config);
-        $profilerEnvironment = $config['when@profiler'] ?? null;
-        self::assertIsArray($profilerEnvironment);
-        $framework = $profilerEnvironment['framework'] ?? null;
-        self::assertIsArray($framework);
-        $profiler = $framework['profiler'] ?? null;
-        self::assertIsArray($profiler);
+        $kernel = new Kernel('profiler', true);
+        $kernel->boot();
 
-        self::assertSame('file:/var/profiler/symfony', $profiler['dsn'] ?? null);
+        try {
+            self::assertSame('file:/var/profiler/symfony', $kernel->getContainer()->getParameter('profiler.storage.dsn'));
+        } finally {
+            $kernel->shutdown();
+        }
     }
 }
