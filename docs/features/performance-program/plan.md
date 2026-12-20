@@ -127,7 +127,7 @@ dokładnej liczby zapytań.
 
 Hipotezy i pozycje do sprawdzenia, nie ustalenia.
 
-- **Pamięć:** limity PostgreSQL (`shared_buffers` 1 GB, limit 10 GiB) i ES (8 GiB) pochodzą z serwera 24 GB, a zmianę
+- **Pamięć:** limity PostgreSQL (`shared_buffers` 1 GB, limit 10 GiB) i ES (12 GiB) pochodzą z serwera 24 GB, a zmianę
   nazwy działu ograniczały odczyty PostgreSQL z dysku. Ile z 32 GB jest wolne pod obciążeniem.
 - **Zapis na dysk:** czy tempo `fsync` ogranicza zamówienia (W6, W11): test `fio` na obecnej maszynie i czas zapisu
   WAL w przebiegu zamówień. PostgreSQL ma domyślne `synchronous_commit`.
