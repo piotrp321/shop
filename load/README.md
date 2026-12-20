@@ -361,7 +361,11 @@ czas do zgodności. Kontrola zakłada, że w trakcie przebiegu nikt poza scenari
 klienta może dać fałszywą niezgodność).
 
 Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze ekran „Stan systemu” panelu albo `kubectl -n shop exec deploy/worker-scheduled -- bin/console messenger:failed:show`,
-lokalnie `docker compose exec api bin/console messenger:failed:show`.
+lokalnie `docker compose exec api bin/console messenger:failed:show`. Resztę W13 sprawdza `demo-data:verify` (na serwerze
+etap `shop` celu `measure`, lokalnie `docker compose exec api bin/console demo-data:verify --only-orders --scoped`):
+zamówienia, płatności (także dwie udane płatności jednego zamówienia), stany i zgodność indeksu wyszukiwarki z bazą na
+próbie produktów, w tym produktów zmienionych przez przebieg (cena i możliwość zakupu); różnicę, która nie zniknie w czasie
+`--index-wait` (domyślnie 60 s), podaje z produktem i polem (`docs/features/demo-data/spec.md`).
 
 ### Trwałe skutki i stan po przerwaniu
 

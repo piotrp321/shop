@@ -571,6 +571,9 @@ kodem 1 i listą naruszeń, gdy:
 - suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, sumy netto,
   VAT i brutto linii z `delivery_net`, `delivery_vat` i `delivery_gross` różnią się od sum zamówienia, opłacone
   zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu;
+- zamówienie ma dwie albo więcej udanych płatności bez oznaczenia do zwrotu (`refund_required_reason`; druga udana
+  płatność z oznaczeniem to dopuszczony wyjątek P5 `docs/features/payment/spec.md`, generator takie tworzy), jednym
+  zapytaniem agregującym płatności przed złączeniem z zamówieniami;
 - dostawa zamówienia (`delivery_*`) nie jest sumą jego udziałów w `ordering_order_delivery_vat` (darmowa dostawa nie ma
   udziałów) albo udział ma stawkę, której nie ma żadna linia;
 - zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
@@ -591,11 +594,27 @@ kodem 1 i listą naruszeń, gdy:
   być dowolnego klienta);
 - zamówienie generatora wysłane do chwili odniesienia nie ma jednej faktury swojej sumy, zwrócone nie ma korekty zwrotu,
   która oddaje zwrot, dokument ma stan KSeF inny niż wynika z jego daty (D14), albo seria numerów ma lukę, powtórzenie lub numer niezgodny z serią i kolejnym numerem
-  (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`).
+  (zamówienia wysłane i zwrócone później dostają dokumenty od Invoicing z kolejki; tych sprawdzeń nie ma `--scoped`);
+- dokument indeksu wyszukiwarki (alias `products`, także szkice) produktu z próby nie zgadza się z bazą: nie istnieje,
+  ma inny status albo `product_version`, inną liczbę wariantów, wariant ma inną cenę skuteczną (`gross`: cena katalogowa
+  z bieżącą stawką VAT po najlepszej aktywnej promocji katalogowej, regułą Pricing `EffectivePrice`) albo inną możliwość
+  zakupu (cena i co najmniej 1 dostępna sztuka). Pozostałych pól dokumentu nie porównuje, bo wymagałoby to powtórzenia
+  budowy dokumentu. Naruszenie podaje produkt i różnicę (pole, wariant, wartość w indeksie i w bazie).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie
 warianty w `small`, w większych jeden na `produkty / 300000`; pozostałe sprawdzenia są pełne.
 Ograniczenia `CHECK` w tabelach odrzucają wiersz już przy `COPY`.
+
+Sprawdzenie indeksu działa w każdej postaci (pełnej, `--only-orders`, `--scoped`), jako ostatnie. Próba to
+`--index-sample` produktów generatora (domyślnie 1000, `0` wyłącza) losowanych równomiernie po indeksie ze strumienia
+ziarna, więc ta sama dla tego samego ziarna; id produktu wylicza się z indeksu jak w generatorze, a istnienie sprawdza
+odczyt klucza głównego (produkty spoza generatora nie wchodzą do części losowej). W `--scoped`
+próba obejmuje też do `--index-sample` produktów, których cena albo rekord stanu zmieniły się po zapisie weryfikacji
+(sekwencyjny odczyt `pricing_variant_price` i `inventory_stock_item` po `updated_at`, jak zakres zamówień), bo losowa
+próba 10 mln produktów prawie nigdy nie trafia w produkty zmienione przez przebieg. Opóźnienie indeksowania: różnice
+sprawdza ponownie co 2 s przez najwyżej `--index-wait` sekund (domyślnie 60) i zgłasza tylko te, które zostały;
+polecenie uruchamia się po opróżnieniu kolejek (po przebiegu pomiaru: po `--wait-load-orders`). Dokumenty czyta `mget`
+po id, bazę jednym zapytaniem na paczkę 500 produktów.
 
 Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru; `--wait-load-orders=<s>` czeka najpierw,
 aż żadne zamówienie scenariusza obciążenia nie jest `new`) ma dwie postacie. Pełne obejmuje całe tabele; ostatni ruch
