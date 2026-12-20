@@ -74,14 +74,15 @@ panelu. Wynik to różnica liczników sprzed i po przebiegu podzielona przez lic
 
 | Wielkość | Źródło |
 |---|---|
-| zapytania SQL i ich czas | `pg_stat_statements` (`RESET=1` przed przebiegiem) |
+| zapytania SQL i ich czas | `pg_stat_statements` (różnica liczników, bez resetu) |
 | zapytania ES i ich czas według rodzaju | `_stats/search` z grupami |
 | polecenia Redisa | `INFO commandstats` |
 | wywołania API na stronę | licznik żądań Caddy |
-| ms CPU na usługę | CPU kontenerów (cAdvisor, lokalnie `docker stats`) |
+| ms CPU na usługę | CPU kontenerów (cAdvisor, lokalnie licznik cgroup kontenera, ten sam co w `docker stats`) |
 | trafienia cache HTML | `varnishstat` |
 
-Ta sama tabela służy do porównania przed i po w etapie 4.
+Narzędzie: `load/unit-cost.sh` (`make load-unit-cost` lokalnie, etap `unit` w `make -C infra/k8s measure`), opis
+w `load/README.md`, „Koszt jednostkowy”. Ta sama tabela służy do porównania przed i po w etapie 4.
 
 ### Decyzja o W10 po etapie 3
 

@@ -25,6 +25,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   potwierdzonych, odrzuconych i bez odpowiedzi, porównanie z indeksem, dobór próby) w kontenerze k6, bez sieci i bez stosu
   (`test/write-state.sh`). CI uruchamia ten cel po testach E2E.
 - `sh load/writes.sh` – scenariusz zapisów (niżej, „Scenariusz zapisów”), lokalnie albo wobec serwera.
+- `make load-unit-cost UNIT_OUT=<katalog>` – koszt jednostkowy każdej ścieżki na stosie compose tego worktree
+  (`unit-cost.sh`, niżej „Koszt jednostkowy”); w klastrze etap `unit` w `make -C infra/k8s measure`. `make load-unit-check` –
+  test tabeli na licznikach zapisanych ręcznie, odrzucanych ustawień i ścieżki klastra na zaślepce `docker`, bez stosu
+  (należy do `make test`).
 - `make -C infra/k8s load LOAD_OUT=<katalog poza repo>` – pomiar (`infra/k8s/scripts/load.sh`): rozgrzanie (`warmup.js`),
   przebieg rosnący do nasycenia (`saturate.js`), przebieg stały (`steady.js`), na danych z seeda albo z generatora
   (`LOAD_DATA=seed|medium|server|full`). Opis, kody wyjścia i ustawienia są w nagłówku skryptu i w `CLAUDE.md`.
@@ -38,7 +42,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem, na puli i modelu ruchu pomiaru |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
-| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
+| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów), burst i w1 (osobny przebieg na rodzaj adresu); raport ma wiersz na cel, rodzaj i stan cache, a kolumna `p99_basis` mówi, czy p99 opiera się na 1000 pełnych próbkach (`1000+`), czy tylko na całym przebiegu (`whole-run-<n>`); `run --reuse N` i `--fit` dla kosztu jednostkowego; użycie i kody wyjścia w nagłówku |
+| `unit-cost.sh` | koszt jednostkowy: każda ścieżka osobno w stałym tempie, liczniki stosu przed i po wierszu, tabela `unit.md` („Koszt jednostkowy”) |
+| `unit.js` | wiersze `cart` i `checkout` kosztu jednostkowego (koszyk gościa; zamówienie gościa na 1 sztukę z rozpoczęciem płatności) w stałym tempie |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: sesja konta testowego `test-admin`, mieszanka z danych, k6, trzy przebiegi, raport |
 | `panel.js` | scenariusz k6 panelu (mieszanka w modelu otwartym, wątki najgorszych przypadków, ruch sklepu dla P4) |
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
@@ -372,6 +378,48 @@ warianty próby z ceną różną od początkowej o najwyżej 1 gr i wyższym sta
 zapisać albo nie i nie są policzone. `writes.json` przerwanego przebiegu ma `finished: false`, listę wariantów próby
 (`sample.variants`: wariant, produkt, część, cena i dostępność na początku) i liczbę wykonanych zmian (`changes`), bez
 kontroli zgodności.
+
+## Koszt jednostkowy
+
+Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
+odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei, każdy w stałym tempie `UNIT_RATE` (2/s) przez
+`UNIT_SECONDS` (60 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
+podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
+sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest resetowane.
+
+| Wiersz | Ruch |
+|---|---|
+| `idle` | brak, tło (zawsze pierwszy) |
+| `listing-*`, `search-*`, `filter-*`, `deep-*`, `product-*` | strony sklepu przez Varnisha z listy `baseline.py urls` (rodzaje: leaf i department; phrase; leaf_filter i phrase_filter; home_deep, department_deep i phrase_deep; product); `-miss` każdy adres raz z nowej listy (`--fit`), `-hit` `UNIT_HIT_ADDRESSES` (10) adresów na zmianę po jednym przejściu rozgrzewającym (`--reuse`) |
+| `cart` | koszyk gościa: dodanie sztuki, odczyt koszyka i jego strony (`unit.js`) |
+| `checkout` | zamówienie gościa na 1 sztukę z rozpoczęciem płatności (`unit.js`); zapisuje do sklepu jak scenariusz `shop` |
+| `panel` | mieszanka panelu (`panel.js`, plik z `panel_mix.py`); w klastrze tylko z `MEASURE_UNIT_PANEL_MIX` |
+
+Liczniki (wyłącznie natywne mechanizmy stosu):
+
+| Kolumna | Źródło |
+|---|---|
+| SQL zapytań, SQL ms | `pg_stat_statements` bazy `shop` (suma `calls` i `total_exec_time`); `*` przy wartości, gdy w trakcie wiersza wypadły z niego wpisy (`dealloc`), więc liczba jest zaniżona |
+| ES zapytań, ES ms i tabela grup | `_stats/search?groups=*` indeksów `products*`, grupy z `docs/features/search/spec.md`, „Grupy statystyk” |
+| Redis poleceń | `INFO commandstats` (suma `calls`) |
+| Żądania API | `caddy_http_request_duration_seconds_count` handlera `vars` serwera `srv0` (jedno na żądanie), suma podów API |
+| Varnish hit, miss | `MAIN.cache_hit`, `MAIN.cache_miss` z `varnishstat`, suma podów (strona sklepu i jej wywołania API przechodzą przez Varnisha) |
+| CPU ms i tabela usług | compose: `usage_usec` z `cpu.stat` cgroupy każdego kontenera (ten sam licznik, który pokazuje `docker stats`); klaster: `container_cpu_usage_seconds_total` z cAdvisora każdego węzła, suma podów usługi, bez podów klientów (`perf-measure*`) |
+
+Kolumny Odsłony, Błędy i Chybienia pochodzą z próbek `baseline.py` (udział `cache=miss`) albo z wyniku k6 (iteracje,
+nieudane sprawdzenia i pominięte iteracje; panel: żądania, 5xx i inne 4xx). Licznik, który w trakcie wiersza spadł (restart
+usługi), nie ma wartości zamiast ujemnej. Krótki wiersz ma szum CPU usług w tle (RabbitMQ, workery); wartości CPU małych
+usług poniżej kilku ms na odsłonę nie są wynikiem.
+
+```sh
+make load-unit-cost UNIT_OUT=/tmp/unit             # wszystkie wiersze, ok. 20 min
+make load-unit-cost UNIT_OUT=/tmp/unit UNIT_ROWS="listing-miss listing-hit" UNIT_SECONDS=30
+```
+
+Wyniki w `UNIT_OUT`: `<wiersz>/{before,after}/` surowe liczniki z `time.txt`, próbki albo wynik k6 wiersza,
+`unit-parameters.txt`, tabela `unit.md` i `unit.json`. Ustawienia i kody wyjścia: nagłówek `unit-cost.sh`. W klastrze skrypt
+woła `make -C infra/k8s measure MEASURE_STAGES=unit` (Job klientów z etykietą `perf-measure`, nagłówek
+`infra/k8s/scripts/measure.sh`); wynik w `MEASURE_OUT/unit`.
 
 ## Ograniczenia
 

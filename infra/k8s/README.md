@@ -801,3 +801,23 @@ pamięć i CPU Postgresa i Elasticsearcha, restarty kontenerów) i zapisuje rapo
 `[OK]` generatora, rozmiary, szczyt dysku, wynik sprawdzenia). Liczby z raportu opisują ten serwer i ten profil; liczby
 `server` przed jego przebiegiem i wszystkie liczby `full` to ekstrapolacja z `medium`, a pełna skala (10 mln produktów,
 50 mln zamówień) nie jest zweryfikowana.
+
+### Pomiar na klastrze (`measure`)
+
+`make -C infra/k8s measure MEASURE_OUT=<katalog poza repo> MEASURE_STAGES=<etapy>` mierzy sklep w działającym klastrze Jobami
+z etykietą `perf-measure` w namespace sklepu (na serwerze tylko za zgodą na okno pomiarowe, z kontami testowymi i ruchem demo
+według sekcji 7, „Konta testowe panelu”). Etapy, zmienne i kody wyjścia: nagłówek `scripts/measure.sh` (jedyne źródło).
+Etapy spoza domyślnego zestawu:
+
+- `w1` – W1 dla każdego rodzaju adresu mieszanki osobno (decyzja właściciela: progi W1 obowiązują osobno dla rodzaju): jedna
+  lista adresów, potem osobny przebieg otwarty na rodzaj (`MEASURE_W1_RATE`, domyślnie 15 żądań/s; `MEASURE_W1_SAMPLES`
+  domyślnie 1000 próbek na rodzaj i cel), raport `w1-<rodzaj>.txt`. Kolumna `p99_basis` mówi, czy p99 opiera się na
+  1000 pełnych zimnych próbkach; rodzaj z mniejszą liczbą adresów w danych (strona główna, działy) ma p99 z całego przebiegu.
+  Etap odmawia, gdy 9 przebiegów nie mieści się w `MEASURE_TIMEOUT`.
+- `unit` – koszt jednostkowy każdej ścieżki (`load/README.md`, „Koszt jednostkowy”): Job `<job>-unit` trzyma klientów
+  (kontenery `py` i `k6`), a `load/unit-cost.sh` na tym komputerze uruchamia w nim wiersze i czyta liczniki
+  (`pg_stat_statements` w `postgres-0`, `_stats/search` Elasticsearcha, `INFO commandstats` Redisa, metryki Caddy podów API,
+  `varnishstat` podów Varnisha, cAdvisor każdego węzła przez serwer API). Wiersze `MEASURE_UNIT_ROWS` (domyślnie wszystkie),
+  tempo `MEASURE_UNIT_RATE` i długość `MEASURE_UNIT_SECONDS`; wiersz `panel` tylko z `MEASURE_UNIT_PANEL_MIX` (plik
+  `load/panel_mix.py`), wtedy initContainer loguje `test-admin`. Wiersze `cart` i `checkout` ZAPISUJĄ do sklepu (koszyki
+  i zamówienia gościa), a `panel` czyta panel. Wynik: `MEASURE_OUT/unit/unit.md`.

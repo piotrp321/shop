@@ -6,9 +6,10 @@ connection every time, so every sample carries the same network cost.
 
   baseline.py urls  API STORE OUT.json [--listings N] [--products N] [--seed S]
   baseline.py run   URLS.json OUT.jsonl --mode single
-  baseline.py run   URLS.json OUT.jsonl --mode open  --rate R --duration S [--kinds k1,k2]
+  baseline.py run   URLS.json OUT.jsonl --mode open  --rate R --duration S [--kinds k1,k2] [--target store|api] [--reuse N | --fit]
   baseline.py run   URLS.json OUT.jsonl --mode burst --n N [--rounds 3] [--pause 90] [--kinds k1,k2]
   baseline.py report OUT.jsonl
+  baseline.py unit  DIR
 
 urls draws the mix from the data and saves it; a comparison before and after a change runs the same saved list (run reads
 it in its order, so the same --mode and options send the same addresses). A list used before is cold again only once its
@@ -20,7 +21,8 @@ product pages as store pages and API calls. Reading the data touches only listin
 category tree and the sitemap files of the store (/sitemap.xml and the chunk files), never a product page of the mix.
 
 run, single: every address once (cold), then at once again (warm). open: an open model, requests leave at a constant rate
-whatever the earlier ones do, each address used once; a request that left more than 100 ms late is a failure; the run stops
+whatever the earlier ones do, each address used once (with --reuse N the first N addresses in turn, the warm path: the cache
+hit of the unit cost; with --fit at most as many requests as the list has addresses, so the run ends with the list); a request that left more than 100 ms late is a failure; the run stops
 sending once more than 20% of at least 20 finished requests failed (exit 1). burst: N
 addresses released together, rounds apart. Every sample keeps the status, the curl timings (DNS, TCP connect, TLS, first
 byte, total), the cache headers and the contract check.
@@ -31,11 +33,18 @@ listing: the product grid or the empty result and the price facet; store product
 is from the headers of its own target: hit when X-Cache or cf-cache-status says HIT or STALE; miss only when X-Cache of
 Varnish in front of the target says MISS (the API, and the store in the cluster); otherwise unconfirmed (a store reached
 without Varnish names no state).
-report gives every non-warm label one row per state: only the miss rows are evidence of the cold path (W1, W3); hit and
-unconfirmed rows are shown, never counted as cold.
+report gives every non-warm label one row per target, kind and state (W1 holds for every kind of address apart): only the miss rows
+are evidence of the cold path (W1, W3); hit and unconfirmed rows are shown, never counted as cold. The column p99_basis says whether
+the p99 of a row rests on 1000 full samples (1000+) or only on the whole run (whole-run-<n>).
 
 Network estimate: the TCP connect time is one round trip; the time to the first byte minus the TLS end and one round trip
 is the estimated server time. Both are estimates, reported next to the client times, never instead of them.
+
+unit: the table of the unit cost (docs/features/performance-program/plan.md, "Koszt jednostkowy") from the counters that
+load/unit-cost.sh saved around every row in DIR/<row>/{before,after}/ (pg.txt, es.json, redis.txt, caddy.txt, varnish.txt and
+cpu.txt or cpu.prom) with DIR/<row>/views.json; writes DIR/unit.md and DIR/unit.json. Every figure is the difference of the
+counters divided by the views of the row, less the background of the row idle (the counters of the stack without traffic, per
+second of the row).
 
 Exit codes: 0 done; 1 the run had failures (the samples are written); 2 wrong arguments, a missing file, the API down or
 returning no data.
@@ -123,7 +132,8 @@ def build_urls(args):
     departments = [n for n in nodes if n["depth"] == 1]
     leaves = [n for n in nodes if n["leaf"]]
     phrases, options, price = set(), set(), None
-    for node in rng.sample(nodes, min(10, len(nodes))):
+    # The phrases come from the names of the products of the sampled categories: a longer list reads more of them (50 listings each).
+    for node in rng.sample(nodes, min(max(10, args.listings // 50), len(nodes))):
         listing = api_json(args.api, f"/api/v1/products?category={node['id']}&perPage=48", required=False)
         if listing is None:
             continue
@@ -301,6 +311,13 @@ def run(args):
                 fail("open needs --rate and --duration")
             count = int(args.rate * args.duration)
             meta["planned"] = count
+            if args.reuse:
+                # The warm path: the first --reuse addresses in turn, as many requests as the rate and the length give.
+                entries = [entries[i % min(args.reuse, len(entries))] for i in range(count)]
+            if args.fit and not args.reuse:
+                # As many as the list has, at most rate x duration: a kind with few addresses (the home page, the departments) ends sooner.
+                count = min(count, len(entries))
+                meta["planned"] = count
             if count > len(entries):
                 fail(f"open needs {count} unused addresses, the list has {len(entries)}; run urls with more --listings")
             threads, start = [], time.monotonic() + 1
@@ -400,7 +417,8 @@ def report(args):
             print(f"run: ABORTED: {meta['aborted']}")
     except (OSError, ValueError, KeyError):
         print("run: no .meta.json next to the samples (an older run)")
-    print("label\ttarget\tkind\tcache\tn\tfull\tp50\tp95\tp99\tmax\tserver_est_p50\tserver_est_p95\trtt_p50\tstatuses")
+    # p99_basis: the p99 of a row rests on 1000 full samples (the spec, "Próba") or only on the whole run it has.
+    print("label\ttarget\tkind\tcache\tn\tfull\tp50\tp95\tp99\tmax\tserver_est_p50\tserver_est_p95\trtt_p50\tp99_basis\tstatuses")
     for (label, target, kind, cache), rows in sorted(groups.items()):
         full = [s for s in rows if s["ok"]]
         statuses = {}
@@ -409,7 +427,185 @@ def report(args):
         totals = [s["total"] for s in full]
         est = [s["server_est"] for s in full]
         print("\t".join(str(v) for v in (label, target, kind, cache, len(rows), len(full), pct(totals, 50), pct(totals, 95), pct(totals, 99),
-                                          pct(totals, 100), pct(est, 50), pct(est, 95), pct([s["rtt"] for s in rows if "rtt" in s], 50), statuses)))
+                                          pct(totals, 100), pct(est, 50), pct(est, 95), pct([s["rtt"] for s in rows if "rtt" in s], 50),
+                                          "1000+" if len(full) >= 1000 else f"whole-run-{len(full)}", statuses)))
+
+
+# The rows of the unit cost in their order (load/unit-cost.sh writes the same names); idle is the background, never a path.
+UNIT_ROWS = ["idle", "listing-miss", "listing-hit", "search-miss", "search-hit", "filter-miss", "filter-hit", "deep-miss", "deep-hit",
+             "product-miss", "product-hit", "cart", "checkout", "panel"]
+CADVISOR = re.compile(r'^container_cpu_usage_seconds_total\{(?P<labels>[^}]*)\}\s+(?P<value>\S+)')
+LABEL = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
+CADDY = re.compile(r'^caddy_http_request_duration_seconds_count\{(?P<labels>[^}]*)\}\s+(?P<value>\S+)')
+
+
+def read_text(path):
+    try:
+        with open(path) as file:
+            return file.read()
+    except OSError:
+        return None
+
+
+def service_of(pod):
+    """The workload of a pod: api-7d9f8b6c4-x2k9q -> api (Deployment), postgres-0 -> postgres (StatefulSet)."""
+    pod = re.sub(r"-[a-z0-9]{6,10}-[a-z0-9]{5}$", "", pod)
+    return re.sub(r"-[0-9]+$", "", pod)
+
+
+def unit_counters(snap):
+    """One snapshot of load/unit-cost.sh as flat counters; a missing or unreadable source is missing, never zero."""
+    out = {}
+    pg = read_text(f"{snap}/pg.txt")
+    if pg and len(pg.split()) == 3:
+        calls, ms, dealloc = pg.split()
+        out.update({"sql_calls": float(calls), "sql_ms": float(ms), "pg_dealloc": float(dealloc)})
+    es = read_text(f"{snap}/es.json")
+    if es:
+        try:
+            search = json.loads(es)["_all"]["total"]["search"]
+            out["es_queries"] = float(search["query_total"])
+            out["es_ms"] = float(search["query_time_in_millis"]) + float(search.get("fetch_time_in_millis", 0))
+            for group, g in search.get("groups", {}).items():
+                out[f"es_group:{group}"] = float(g["query_total"])
+                out[f"es_group_ms:{group}"] = float(g["query_time_in_millis"]) + float(g.get("fetch_time_in_millis", 0))
+        except (ValueError, KeyError, TypeError):
+            pass
+    redis = read_text(f"{snap}/redis.txt")
+    if redis is not None:
+        calls = [int(m) for m in re.findall(r"^cmdstat_[^:]+:calls=(\d+)", redis, re.M)]
+        if calls:
+            out["redis_calls"] = float(sum(calls))
+    caddy = read_text(f"{snap}/caddy.txt")
+    if caddy is not None:
+        total, seen = 0.0, False
+        for line in caddy.splitlines():
+            m = CADDY.match(line)
+            if m:
+                labels = dict(LABEL.findall(m["labels"]))
+                if labels.get("server") == "srv0" and labels.get("handler") == "vars":
+                    total += float(m["value"])
+                    seen = True
+        if seen:
+            out["api_requests"] = total
+    varnish = read_text(f"{snap}/varnish.txt")
+    if varnish is not None:
+        for name, key in (("MAIN.cache_hit", "varnish_hit"), ("MAIN.cache_miss", "varnish_miss"), ("MAIN.client_req", "varnish_requests")):
+            values = [float(v) for v in re.findall(rf"^{re.escape(name)}\s+(\d+)", varnish, re.M)]
+            if values:
+                out[key] = sum(values)
+    cpu = read_text(f"{snap}/cpu.txt")
+    if cpu is not None:
+        for line in cpu.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                out[f"cpu_ms:{parts[0]}"] = out.get(f"cpu_ms:{parts[0]}", 0.0) + int(parts[1]) / 1000
+    prom = read_text(f"{snap}/cpu.prom")
+    if prom is not None:
+        for line in prom.splitlines():
+            m = CADVISOR.match(line)
+            if not m:
+                continue
+            labels = dict(LABEL.findall(m["labels"]))
+            if labels.get("container", "") in ("", "POD") or not labels.get("pod"):
+                continue
+            key = f"cpu_ms:{service_of(labels['pod'])}"
+            out[key] = out.get(key, 0.0) + float(m["value"]) * 1000
+    return out
+
+
+def unit_views(row_dir):
+    """The views of a row and its failures: the samples of baseline.py, the result of unit.js or of panel.js."""
+    samples = f"{row_dir}/samples.jsonl"
+    text = read_text(samples)
+    if text is not None:
+        rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+        miss = sum(1 for s in rows if cache_state(s) == "miss")
+        return {"views": len(rows), "failed": sum(1 for s in rows if not s["ok"]), "miss_share": round(miss / len(rows), 3) if rows else None}
+    k6 = read_text(f"{row_dir}/unit.json")
+    if k6 is not None:
+        r = json.loads(k6)
+        return {"views": r["iterations"], "failed": r["failed_checks"] + r["dropped"], "miss_share": None}
+    panel = read_text(f"{row_dir}/panel.json")
+    if panel is not None:
+        f = json.loads(panel)["panel"]
+        return {"views": f["requests"], "failed": round(f["server_error_rate"] * f["requests"]) + f["other_4xx"], "miss_share": None}
+    return {"views": 0, "failed": 0, "miss_share": None}
+
+
+def unit(args):
+    rows = []
+    background = None
+    for name in UNIT_ROWS:
+        row_dir = f"{args.dir}/{name}"
+        before, after = read_text(f"{row_dir}/before/time.txt"), read_text(f"{row_dir}/after/time.txt")
+        if before is None or after is None:
+            continue
+        seconds = float(after) - float(before)
+        a, b = unit_counters(f"{row_dir}/before"), unit_counters(f"{row_dir}/after")
+        # A counter that fell (a restarted pod, a reset) has no difference: the figure is missing, not negative.
+        delta = {k: b[k] - a[k] for k in a.keys() & b.keys() if b[k] >= a[k]}
+        if name == "idle":
+            background = {k: v / seconds for k, v in delta.items()} if seconds > 0 else {}
+            rows.append({"row": name, "seconds": round(seconds, 1), "per_second": {k: round(v, 3) for k, v in background.items()}})
+            continue
+        views = unit_views(row_dir)
+        per_view = {}
+        if views["views"]:
+            for k, v in delta.items():
+                if k == "pg_dealloc":
+                    continue
+                # Less the background of the stack over the same time (the counters of the idle row per second).
+                if background is not None and k in background:
+                    v -= background[k] * seconds
+                per_view[k] = v / views["views"]
+        rows.append({"row": name, "seconds": round(seconds, 1), **views, "sql_evicted": delta.get("pg_dealloc", 0) > 0,
+                     "background_subtracted": background is not None, "per_view": per_view})
+    if not rows:
+        fail(f"no rows with both snapshots in {args.dir}")
+    with open(f"{args.dir}/unit.json", "w") as file:
+        json.dump(rows, file, indent=1)
+
+    def num(value, digits=1):
+        return "–" if value is None else f"{value:.{digits}f}"
+
+    measured = [r for r in rows if r["row"] != "idle"]
+    lines = ["# Koszt jednostkowy", "",
+             "Na odsłonę (wiersz cart i checkout: na iterację przepływu, panel: na żądanie), po odjęciu tła (wiersz idle na sekundę × czas wiersza).", "",
+             "| Ścieżka | Odsłony | Błędy | Chybienia | SQL zapytań | SQL ms | ES zapytań | ES ms | Redis poleceń | Żądania API | Varnish hit | Varnish miss | CPU ms |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in measured:
+        v = r["per_view"]
+        cpu = [x for k, x in v.items() if k.startswith("cpu_ms:")]
+        lines.append("| " + " | ".join([
+            r["row"], str(r["views"]), str(r["failed"]), "–" if r["miss_share"] is None else f"{r['miss_share'] * 100:.0f}%",
+            num(v.get("sql_calls")) + ("*" if r["sql_evicted"] else ""), num(v.get("sql_ms"), 2), num(v.get("es_queries"), 2), num(v.get("es_ms"), 2),
+            num(v.get("redis_calls")), num(v.get("api_requests"), 2), num(v.get("varnish_hit"), 2), num(v.get("varnish_miss"), 2),
+            num(sum(cpu) if cpu else None)]) + " |")
+    if any(r["sql_evicted"] for r in measured):
+        lines += ["", "\\* pg_stat_statements usunął wpisy w czasie wiersza (dealloc): liczba i czas SQL są zaniżone."]
+    groups = sorted({k.split(":", 1)[1] for r in measured for k in r["per_view"] if k.startswith("es_group:")})
+    if groups:
+        lines += ["", "## Elasticsearch według grup (zapytań / ms na odsłonę)", "", "| Ścieżka | " + " | ".join(groups) + " |",
+                  "|---|" + "---:|" * len(groups)]
+        for r in measured:
+            v = r["per_view"]
+            lines.append("| " + r["row"] + " | " + " | ".join(
+                f"{num(v.get('es_group:' + g), 2)} / {num(v.get('es_group_ms:' + g), 2)}" for g in groups) + " |")
+    services = sorted({k.split(":", 1)[1] for r in measured for k in r["per_view"] if k.startswith("cpu_ms:")})
+    if services:
+        lines += ["", "## CPU według usługi (ms na odsłonę)", "", "| Ścieżka | " + " | ".join(services) + " |", "|---|" + "---:|" * len(services)]
+        for r in measured:
+            lines.append("| " + r["row"] + " | " + " | ".join(num(r["per_view"].get("cpu_ms:" + s)) for s in services) + " |")
+    idle = next((r for r in rows if r["row"] == "idle"), None)
+    if idle is None:
+        lines += ["", "Bez wiersza idle: tło nie jest odjęte."]
+    else:
+        lines += ["", f"Tło (idle, {idle['seconds']} s, na sekundę): " + ", ".join(f"{k} {v}" for k, v in sorted(idle["per_second"].items())
+                                                                              if not k.startswith(("es_group", "cpu_ms:", "pg_dealloc")))]
+    with open(f"{args.dir}/unit.md", "w") as file:
+        file.write("\n".join(lines) + "\n")
+    print("\n".join(lines))
 
 
 def main():
@@ -433,10 +629,14 @@ def main():
     r.add_argument("--pause", type=float, default=90)
     r.add_argument("--kinds")
     r.add_argument("--target", choices=["store", "api"])
+    r.add_argument("--reuse", type=int)
+    r.add_argument("--fit", action="store_true")
     p = sub.add_parser("report")
     p.add_argument("samples")
+    c = sub.add_parser("unit")
+    c.add_argument("dir")
     args = parser.parse_args()
-    {"urls": build_urls, "run": run, "report": report}[args.command](args)
+    {"urls": build_urls, "run": run, "report": report, "unit": unit}[args.command](args)
 
 
 if __name__ == "__main__":
