@@ -925,6 +925,7 @@ właściwej gałęzi.
 | O10 | złożenie koszyka z dwiema liniami równolegle z usunięciem jednej | albo zamówienie z obiema (usunięcie spóźnione niczego nie zmienia: `RemoveCartItem` brakującej linii to sukces), albo `CartContentChanged` i koszyk z jedną linią |
 | O11 | dwa złożenia z różnymi kluczami z jednego koszyka: lista aktualna i lista nieaktualna | dokładnie jedno zamówienie, z listą aktualną; nieaktualne dostaje `CartContentChanged` albo `CartEmpty` |
 | O12 | dwa warianty w tej samej cenie; złożenie z listą A × 2, B × 1 równolegle ze zmianami ilości w innej karcie na A × 1, B × 2 (ta sama kwota). Wariant pierwszy: zmiana B przed uruchomieniem (koszyk startuje z A × 2, B × 2), równolegle tylko zmiana A; drugi: obie zmiany równolegle od A × 2, B × 1; każdy w obu kolejnościach | zamówienie dokładnie z listy tylko przy złożeniu pierwszym od A × 2, B × 1 (zmiany trafiają w opróżniony koszyk, `CartLineNotFound`); inaczej `CartContentChanged` i koszyk A × 1, B × 2; nigdy zamówienie A × 1, B × 2 |
+| O13 | 10 koszyków gości z tymi samymi 5 wariantami (po 2 szt.), każdy w innej kolejności linii, stan każdego wariantu 6, równoległe złożenia | dokładnie 3 zamówienia i 7 × `InsufficientStockForOrder`; każdy wariant `reserved` = 6 i wersja o 3 wyższa; brak zakleszczeń |
 
 Po każdej rundzie i każdej kolejności: `reserved` każdego wariantu = suma ilości aktywnych rezerwacji, każde zamówienie ma rezerwację
 o kluczu `orderId` z tymi samymi liniami, a jego linie są równe `expectedLines` żądania, które je złożyło.

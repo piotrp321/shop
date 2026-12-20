@@ -104,7 +104,7 @@ final readonly class ChangeStockTransferStatusHandler
         foreach ($transfer->lines() as $line) {
             ($items[$line->variantId->toString()] ?? throw new \LogicException('A line without a shortage has a stock.'))->transferOut($transfer->source(), $line->quantity, $transfer->reference(), $origin);
         }
-        $this->saveAll($items);
+        $this->stock->save(...array_values($items));
     }
 
     private function putIn(StockTransfer $transfer, WarehouseId $warehouse, StockChangeOrigin $origin): void
@@ -115,7 +115,7 @@ final readonly class ChangeStockTransferStatusHandler
             $item = $items[$line->variantId->toString()] ?? throw new \LogicException('A variant in transit has no stock.');
             $item->transferIn($warehouse, $line->quantity, $transfer->reference(), $origin);
         }
-        $this->saveAll($items);
+        $this->stock->save(...array_values($items));
     }
 
     /**
@@ -129,15 +129,5 @@ final readonly class ChangeStockTransferStatusHandler
         }
 
         return $items;
-    }
-
-    /**
-     * @param array<string, StockItem> $items
-     */
-    private function saveAll(array $items): void
-    {
-        foreach ($items as $item) {
-            $this->stock->save($item);
-        }
     }
 }

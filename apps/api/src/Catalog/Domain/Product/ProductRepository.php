@@ -31,6 +31,16 @@ interface ProductRepository
     public function get(ProductId $id): Product;
 
     /**
+     * get() of many products in a fixed number of reads, whatever their number; a product that does not exist is
+     * absent from the result. Every call gives objects of its own.
+     *
+     * @param list<ProductId> $ids
+     *
+     * @return array<string, Product> by product id
+     */
+    public function getMany(array $ids): array;
+
+    /**
      * The given SKUs that a variant of a product other than `$product` has, drafts too: the SKU is unique among all the
      * variants of all the products, and the variants of the product itself do not count (they are rewritten with it).
      *
@@ -39,4 +49,13 @@ interface ProductRepository
      * @return list<Sku> the taken ones, in the order given
      */
     public function skusOfOtherProducts(ProductId $product, array $skus): array;
+
+    /**
+     * The product of each given SKU that a variant has, drafts too, in one read.
+     *
+     * @param list<Sku> $skus
+     *
+     * @return array<string, string> product id by SKU
+     */
+    public function ownersOfSkus(array $skus): array;
 }

@@ -14,11 +14,13 @@ use App\Backoffice\Infrastructure\Export\LeaseState;
 use App\Backoffice\Infrastructure\Import\DbalImportJobs;
 use App\Backoffice\Infrastructure\Import\FailImportOnLastAttempt;
 use App\Backoffice\Infrastructure\Import\ImportBatchHandler;
+use App\Shared\Infrastructure\Import\ImportKey;
 use App\Shared\Infrastructure\Import\ImportOutcome;
 use App\Shared\Infrastructure\Import\ImportRowError;
 use App\Shared\Infrastructure\Import\ImportUnitPostponed;
 use App\Shared\Infrastructure\Import\ImportUnitRejected;
 use App\Tests\Support\Import\NumbersImportApplier;
+use App\Tests\Support\StatementCounter;
 use AsyncAws\S3\S3Client;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -98,6 +100,29 @@ final class ImportBatchHandlerTest extends KernelTestCase
 
         self::assertSame([['8'], ['9'], ['10']], NumbersImportApplier::$applied);
         self::assertSame(['completed_with_errors', 3, 3], [$this->row($id)['status'], $this->row($id)['applied_rows'], $this->row($id)['failed_rows']]);
+    }
+
+    public function testTheKeysOfAUnitAreRecordedInOneStatementAndTheTakenOnesNameTheRowOfTheirFirstHolder(): void
+    {
+        $counter = self::getContainer()->get(StatementCounter::class);
+        \assert($counter instanceof StatementCounter);
+        $id = Uuid::v4()->toRfc4122();
+        $keys = array_map(static fn (int $row): ImportKey => new ImportKey('sku:K-'.$row, $row, 'sku', 'K-'.$row.' "ż"'), range(2, 11));
+        $again = [new ImportKey('sku:K-3', 20, 'sku', 'k-3'), new ImportKey('sku:NEW', 20, 'sku', 'NEW')];
+
+        $statements = $counter->executions();
+        $first = $this->jobs()->recordKeys($id, $keys, 2, 10, ImportOutcome::Changed);
+        $recorded = $counter->executions() - $statements;
+        $second = $this->jobs()->recordKeys($id, $again, 20, 1, null);
+
+        self::assertSame([[], 1], [$first, $recorded], 'ten keys, one statement');
+        self::assertSame(['sku:K-3' => 3], $second);
+        self::assertSame([], $this->jobs()->recordKeys($id, [], 30, 1, null));
+        self::assertSame(
+            ['key' => 'sku:K-3', 'column_name' => 'sku', 'value' => 'K-3 "ż"', 'row' => 3, 'first_row' => 2, 'rows' => 10, 'outcome' => 'changed', 'duplicate_row' => 20],
+            $this->connection()->fetchAssociative('SELECT key, column_name, value, row, first_row, rows, outcome, duplicate_row FROM backoffice_import_key WHERE import_id = ? AND key = ?', [$id, 'sku:K-3']),
+        );
+        self::assertSame(11, $this->connection()->fetchOne('SELECT count(*) FROM backoffice_import_key WHERE import_id = ?', [$id]));
     }
 
     public function testARowWithTwoReasonsInOneColumnReportsBothAfterTheValidationAndAfterTheExecution(): void

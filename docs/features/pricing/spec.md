@@ -251,10 +251,13 @@ Reguły i decyzje: `docs/features/discount-codes/spec.md` („Wycena koszyka i r
   `gmp_div_qr`), wyniki w `int`. Linia po rabacie `L_i = g_i − d_i`, netto i VAT z `PriceBreakdown::ofLineGross`;
   bez kodu `d_i = 0` i netto liczone z brutto linii, nie jako netto jednostkowe × ilość. Sumy (`net`, `vat`, `gross`)
   to sumy linii. `BasketQuote::withUnknownCode(lines, prices)`: kod nieznany, odrzucenie `invalid`.
-- `QuoteBasket(lines {variantId, quantity}, discountCode | null)` (`query.bus`): najpierw sprawdza zapytanie (1–50
-  linii, UUID, ilość 1–99, różne warianty, kod do 64 znaków; inaczej `InvalidBasketQuery`, `InvalidInput`), potem
-  czyta ceny skuteczne przez `CurrentEffectivePrices` (ten sam odczyt co `GetCurrentPrices`, bez Omnibusa: ceny
-  i promocje aktywne o `now` z zegara), kod przez `findByCode` i liczbę aktywnych użyć tylko dla kodu z limitem
+- `QuoteBasket(lines {variantId, quantity}, discountCode | null, deliveryOptions, pricedOnly)` (`query.bus`): najpierw
+  sprawdza zapytanie (0–50 linii i warianty „tylko do wyceny” `pricedOnly`, razem 1–50, UUID, ilość 1–99, każdy
+  wariant raz, kod do 64 znaków; inaczej `InvalidBasketQuery`, `InvalidInput`), potem czyta ceny skuteczne linii
+  i wariantów `pricedOnly` jednym odczytem `CurrentEffectivePrices` (ten sam odczyt co `GetCurrentPrices`, bez
+  Omnibusa: ceny i promocje aktywne o `now` z zegara). Warianty `pricedOnly` dostają tylko cenę skuteczną brutto
+  (`pricedOnly` wyniku, po wariancie, bez wariantów bez ceny skutecznej) i nie wchodzą do sum ani do bazy rabatów;
+  bez linii nic nie jest wyceniane (bez odczytu promocji koszykowych i kodu, sumy 0). Potem kod przez `findByCode` i liczbę aktywnych użyć tylko dla kodu z limitem
   (indeks częściowy). Kod pusty albo z samych białych znaków Unicode to brak kodu; tekst, który nie jest kodem (zły
   format, znak sterujący, bajty spoza UTF-8) albo którego nikt nie ma, to kod nieznany (`invalid`), nie błąd zapytania.
   Wynik `QuotedBasket {lines, subtotalGross, discountGross, net, vat, gross, currency, discount {codeId, code, kind,

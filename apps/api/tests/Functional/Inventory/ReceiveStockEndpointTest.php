@@ -173,9 +173,9 @@ final class ReceiveStockEndpointTest extends WebTestCase
                 return $this->inner->findMany($ids);
             }
 
-            public function save(\App\Inventory\Domain\Stock\StockItem $item): void
+            public function save(\App\Inventory\Domain\Stock\StockItem ...$items): void
             {
-                $this->inner->save($item);
+                $this->inner->save(...$items);
             }
         });
 

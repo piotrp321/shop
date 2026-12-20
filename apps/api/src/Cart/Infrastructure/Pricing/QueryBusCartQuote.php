@@ -15,6 +15,7 @@ use App\Cart\Application\View\CartPromotionView;
 use App\Cart\Application\View\RejectedCartDiscount;
 use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
+use App\Cart\Domain\VariantId;
 use App\Pricing\Application\Query\QuoteBasket;
 use App\Pricing\Application\Query\QuoteBasketLine;
 use App\Pricing\Application\Query\QuotedBasket;
@@ -37,12 +38,13 @@ final class QueryBusCartQuote implements CartQuote
         $this->messageBus = $queryBus;
     }
 
-    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
+    public function quote(array $lines, ?string $discountCode, array $methods = [], array $pricedOnly = []): CartQuoteResult
     {
         $quote = $this->handle(new QuoteBasket(
             array_map(static fn (CartQuoteLine $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
             $discountCode,
             array_map(static fn (CartDeliveryOption $method): QuoteDeliveryOption => new QuoteDeliveryOption($method->methodId, $method->priceGross, $method->freeFromGross), $methods),
+            array_map(static fn (VariantId $id): string => $id->toString(), $pricedOnly),
         ));
         \assert($quote instanceof QuotedBasket);
         // Pricing sells in PLN only, like the cart.
@@ -72,6 +74,7 @@ final class QueryBusCartQuote implements CartQuote
             self::promotion($quote->cartDiscount),
             self::promotion($quote->freeDelivery),
             $deliveries,
+            array_map(static fn (int $gross): Money => Money::of($gross, $currency), $quote->pricedOnly),
         );
     }
 

@@ -65,13 +65,15 @@ interface StockItemRepository
     public function findMany(array $ids): array;
 
     /**
-     * Writes a stock locked by lockMany() or lockManyWithWarehouses() in this transaction with the version of the
-     * stock, the units of the warehouses it changed, and appends its unsaved movements. Its StockLevelChanged, if any, is published in the same transaction. A stock without unsaved movements
-     * is unchanged and nothing is written.
+     * Writes stocks locked by lockMany() or lockManyWithWarehouses() in this transaction, all together, with their
+     * versions and the units of the warehouses they changed, and appends their unsaved movements; the number of
+     * statements does not grow with the number of stocks. Their StockLevelChanged events, if any, are published in
+     * the same transaction, in the order of the stocks. A stock without unsaved movements is unchanged and nothing is
+     * written for it.
      *
      * @throws ReceiptKeyReused when a receipt with the key of a receipt among the movements is already stored
-     * @throws \LogicException  when the stored version is not the one the stock was read with, i.e. it was changed
-     *                          without holding its lock
+     * @throws \LogicException  when a stored version is not the one its stock was read with, i.e. it was changed
+     *                          without holding its lock; nothing of the save stays once the transaction is rolled back
      */
-    public function save(StockItem $item): void;
+    public function save(StockItem ...$items): void;
 }

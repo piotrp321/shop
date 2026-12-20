@@ -321,8 +321,9 @@ final readonly class DbalImportJobs implements ImportJobs
     }
 
     /**
-     * Records the keys of a unit of the validation (I12) and returns those another unit already holds, with the row
-     * that holds them first; the first holder learns of the repetition at the end of the validation.
+     * Records the keys of a unit of the validation (I12) in one statement and returns those another unit already
+     * holds, with the row that holds them first; the first holder learns of the repetition at the end of the
+     * validation. The keys travel as one JSON parameter; they are distinct, so the upsert touches each row once.
      *
      * @param list<ImportKey> $keys distinct keys of one unit
      *
@@ -330,18 +331,27 @@ final readonly class DbalImportJobs implements ImportJobs
      */
     public function recordKeys(string $id, array $keys, int $firstRow, int $rows, ?ImportOutcome $outcome): array
     {
+        if ([] === $keys) {
+            return [];
+        }
+        $held = $this->connection->fetchAllAssociative(
+            'INSERT INTO backoffice_import_key AS held (import_id, key, column_name, value, row, first_row, rows, outcome)
+             SELECT CAST(:id AS uuid), k.key, k.column_name, k.value, k.row, CAST(:first_row AS bigint), CAST(:rows AS int), CAST(:outcome AS varchar)
+             FROM jsonb_to_recordset(CAST(:keys AS jsonb)) AS k(key text, column_name varchar, value text, row bigint)
+             ON CONFLICT (import_id, key) DO UPDATE SET duplicate_row = coalesce(held.duplicate_row, EXCLUDED.row)
+             RETURNING held.key, (xmax = 0) AS inserted, held.row',
+            [
+                'id' => $id,
+                'first_row' => $firstRow,
+                'rows' => $rows,
+                'outcome' => $outcome?->value,
+                'keys' => json_encode(array_map(static fn (ImportKey $key): array => ['key' => $key->key, 'column_name' => $key->column, 'value' => $key->value, 'row' => $key->row], $keys), \JSON_THROW_ON_ERROR),
+            ],
+        );
         $taken = [];
-        foreach ($keys as $key) {
-            $row = $this->connection->fetchAssociative(
-                'INSERT INTO backoffice_import_key AS held (import_id, key, column_name, value, row, first_row, rows, outcome)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (import_id, key) DO UPDATE SET duplicate_row = coalesce(held.duplicate_row, EXCLUDED.row)
-                 RETURNING (xmax = 0) AS inserted, held.row',
-                [$id, $key->key, $key->column, $key->value, $key->row, $firstRow, $rows, $outcome?->value],
-            );
-            \assert(false !== $row);
+        foreach ($held as $row) {
             if (true !== $row['inserted']) {
-                $taken[$key->key] = self::int($row['row']);
+                $taken[self::text($row['key'])] = self::int($row['row']);
             }
         }
 
