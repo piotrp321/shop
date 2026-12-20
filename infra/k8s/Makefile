@@ -1,4 +1,4 @@
-.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate generate-progress accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
+.PHONY: check smoke load create-admin otp-reset test-accounts demo-traffic staff-token generate generate-progress accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
 
 # Every target runs its tools in containers (only Docker is needed). The targets that talk to the cluster use the standard
 # kubeconfig: KUBECONFIG (one file, default ~/.kube/config), KUBE_NETWORK (the Docker network of kubectl, default host) and
@@ -34,6 +34,11 @@ otp-reset:
 # Secret shop-secrets. In prod they are on only during a window of measurement.
 test-accounts:
 	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
+# The demo traffic simulator off (ON=0: suspends the CronJob demo-traffic and waits for its running Job) or on again (ON=1). Off
+# during every window of measurement; make measure refuses while it runs.
+demo-traffic:
+	sh scripts/demo-traffic.sh "$(ON)"
 
 # A panel session of test-admin for tools run from the host: make staff-token TOKEN_FILE=<file outside the repository> (mode 0600).
 staff-token:

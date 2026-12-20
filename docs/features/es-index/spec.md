@@ -228,13 +228,16 @@ jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `n
 |---|---|
 | pola, typy, analizatory, `copy_to`, `_source`, sortowanie indeksu, `DOCUMENT_VERSION` | `refresh_interval`, rozmiar request cache i query cache, ustawienia scalania segmentów i translogu |
 | warianty F, P, L, N, S, C | sterta i limit pamięci ES, pule wątków, liczba replik `worker-indexing`, rozmiar paczki |
-| wstępny baseline na 10 mln na limitach ES z chartu | baseline wymagań W1–W20 lokalnie, przebieg kontrolny i konfiguracja ES na nowym serwerze, zamrożenie |
+| wstępny baseline na 10 mln na limitach ES z chartu | pomiary na serwerze demo i wybór konfiguracji |
 
-Konfiguracja ES dla #781: od #773 (`docs/features/cluster-isolation/spec.md`) Elasticsearch ma włączone uwierzytelnianie
-(X-Pack Basic, bez TLS), API łączy się jako `shop`, Alloy jako `exporter`, a obraz `infra/elasticsearch` tworzy konta
-przy starcie. Ustawień indeksu i zasobów ES ta zmiana nie dotyka. Stos `esidx` (osobne pliki compose w innym worktree)
-nie ma jeszcze tej zmiany: pomiar #781 na nim mierzy ES bez uwierzytelniania, a przeniesienie wymaga nowego obrazu ES,
-haseł z `init-env.sh` i zmiennych `ELASTICSEARCH_USERNAME`/`ELASTICSEARCH_PASSWORD` API.
+Wynik #781 (`docs/reports/es-tuning-2026-12-19.md`, serwer demo, ES z uwierzytelnianiem z #773): konfiguracja chartu
+zostaje bez zmian. Sterta 2 GiB i limit 8 GiB, `refresh_interval` 5 s, paczka 500, 24 repliki przy przebudowie,
+domyślne pule wątków, cache i scalanie. Żadna inna wartość nie dała zysku ponad rozrzut powtórzeń przy spełnionych
+kryteriach. Ograniczeniem serwera jest CPU węzła, nie ES:
+- pełna przebudowa zajmuje cały procesor (W19 60–86 min zależnie od `steal`);
+- masowa promocja przy 12 replikach `worker-indexing` spowalnia odczyty ponad W1; przy 4 replikach W1 trzyma;
+- zmiana nazwy działu z 20% katalogu (W18) trwa 43 min przy 2 replikach i 26 min przy 4, ograniczona odczytami
+  PostgreSQL z dysku; liczba replik w zwykłej pracy (dziś 2) jest decyzją właściciela.
 
 Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
 wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.

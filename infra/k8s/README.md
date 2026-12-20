@@ -442,6 +442,9 @@ ponowny Job `keycloak-config` go nie zmieniają.
    - **agent** w ramach zgody na okno pomiarowe: na początku okna `make -C infra/k8s test-accounts ON=1`, na końcu `ON=0`
      (wyłącza konta i kończy ich sesje), także po przerwanym albo nieudanym pomiarze. Sesja, która zobaczy konta włączone
      poza oknem pomiarowym (ostrzeżenie `status`), wyłącza je od razu. Wydany token dostępu działa do wygaśnięcia (5 min).
+   - **agent** w ramach zgody na okno pomiarowe: na początku okna `make -C infra/k8s demo-traffic ON=0` (zawiesza
+     symulator ruchu demo i czeka na koniec jego przebiegu; `measure` bez tego odmawia), na końcu `ON=1`, także po
+     przerwanym albo nieudanym pomiarze.
    - Kod 3: konta brak albo jest spoza grupy `panel-test-accounts` (nic nie zmieniono); konto zakłada ponowny Job
      `keycloak-config`, konto o tej nazwie spoza grupy to sprawa **użytkownika**.
    - Nowe hasło (**zgoda użytkownika**, która nazywa operację i host): **agent** usuwa wiersz `PANEL_TEST_PASSWORD`

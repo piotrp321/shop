@@ -27,12 +27,18 @@ spec:
   # a hotfix) stays until the next deployment.
   # make close and make open switch the podSelector of the NetworkPolicy public-entry (scripts/shop-closed.sh): a sync keeps
   # it (RespectIgnoreDifferences). A policy that is created again (deleted by hand, a new cluster) comes back open.
+  # make demo-traffic ON=0|1 switches /spec/suspend of the CronJob demo-traffic for a window of measurement; a sync keeps it too.
   ignoreDifferences:
     - group: networking.k8s.io
       kind: NetworkPolicy
       name: public-entry
       jsonPointers:
         - /spec/podSelector
+    - group: batch
+      kind: CronJob
+      name: demo-traffic
+      jsonPointers:
+        - /spec/suspend
   syncPolicy:
     automated:
       prune: true
