@@ -33,7 +33,7 @@ use Doctrine\DBAL\Connection;
  * every other check is complete. Returns the violations; none means the orders and the stock are consistent.
  *
  * An order past the range of the generator (a customer of the open shop, the load scenario of W13 of
- * docs/features/performance-program/plan.md, a test) is no violation by its origin and the table is not counted: it goes
+ * docs/features/performance-program/spec.md, a test) is no violation by its origin and the table is not counted: it goes
  * through every integrity check as any order, and the prices of its lines are always checked.
  */
 final readonly class OrdersVerifier

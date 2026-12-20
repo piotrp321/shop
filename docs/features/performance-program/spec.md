@@ -1,0 +1,220 @@
+# Program wydajności – wymagania i metoda
+
+Wymagania wydajności i skali sklepu (W1–W20), zasady ich pomiaru, wspólny scenariusz obciążenia i proces programu.
+Program odpowiada na audyt [`docs/reports/performance-audit-2026-11-25.md`](../../reports/performance-audit-2026-11-25.md)
+i prowadzi go jedna sesja odpowiedzialna za wydajność całego systemu. Bieżący stan, etapy i decyzje: [`plan.md`](plan.md);
+backlog problemów: zgłoszenie [#781](https://github.com/piotrp321/shop/issues/781).
+
+## Zasady (decyzje właściciela)
+
+1. Wydajność i skala (10 mln produktów, 1 mln klientów, 5 mln zamówień) są wymaganiem projektu od początku.
+2. Najpierw pomiar, potem poprawka. Poprawka ma wynik przed i po z tego samego scenariusza.
+3. Wynik W1–W20 obowiązuje z przebiegów na worf.pl w nocnym oknie pomiarowym (zasady 7 i 9), z wyłączonym symulatorem
+   ruchu demo. Lokalny stos `perf-server` (Apple M4 Max, pełny profil `server`) służy do diagnozy i porównań przed
+   i po. Porównaniem jest tylko przebieg bez obciążenia hosta innymi stosami (sprawdzenie `docker ps`, okno uzgodnione
+   z sesjami).
+4. Funkcji nie ograniczamy po to, żeby poprawić wynik pomiaru. Odpowiedź zdegradowana, odrzucona albo błędna nie jest
+   sukcesem.
+5. Rzeczywista optymalizacja architektury i zapytań ma pierwszeństwo; natywne mechanizmy technologii są pożądane,
+   kolejne warstwy cache na nieoptymalnym zapytaniu nie.
+6. Do pomiaru i diagnozy używamy natywnych mechanizmów istniejącego stosu (k6, Prometheus, Grafana, Loki, Alloy,
+   Sentry, `pg_stat_statements`, Elasticsearch, RabbitMQ, Symfony Profiler, SPX, profilery Node.js). Własny scheduler,
+   generator ruchu, sampler albo narzędzie dla jednego raportu nie powstaje.
+7. worf.pl jest środowiskiem demonstracyjnym z budżetem najwyżej 150 zł brutto miesięcznie: 8 współdzielonych vCPU
+   (Ryzen 9 9900X), 32 GB RAM, dysk NVMe. Hiperwizor zabiera część CPU (`steal`: nocą 0,3–0,6 vCPU, wieczorem do 2,3;
+   `docs/reports/es-tuning-2026-12-19.md`), dlatego wynik pochodzi z okna nocnego, a raport przebiegu podaje `steal`
+   z jego czasu.
+8. Wymagań nie obniżamy bez uzasadnienia pomiarem i zgody właściciela.
+9. Wdrożenie i każde okno pomiarowe na worf.pl wymagają zgody właściciela w rozmowie; jedna zgoda na okno (host,
+   czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. W oknie nocnym (23:00–10:00) sesja wdraża i otwiera
+   okno pomiarowe sama (`docs/features/night-mode/spec.md`). Wdrożenie nie pociąga przebudowy indeksu, jeśli
+   zmiana jej nie wymaga. Konta testowe panelu (logowanie pomiarów i profilowania) sesja włącza na początku okna
+   (`test-accounts ON=1`) i wyłącza na końcu (`ON=0`), także po przerwanym albo nieudanym pomiarze; zgoda na okno to
+   obejmuje (`docs/features/admin-totp/spec.md`, „Konta testowe”). Tak samo symulator ruchu demo: `demo-traffic ON=0`
+   na początku okna, `ON=1` na końcu.
+10. Celem jest wydajny i poprawnie działający sklep, nie platforma pomiarowa ani realizacja planu.
+
+## Wymagania W1–W20
+
+Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zgody właściciela.
+
+### Metodologia
+
+- **Środowisko obowiązujące:** worf.pl w nocnym oknie pomiarowym, profil `server`, symulator ruchu demo wyłączony
+  (zasada 3); raport podaje `steal` węzła z czasu przebiegu. Przebiegi lokalne na `perf-server` służą do diagnozy,
+  porównań przed i po w epikach oraz do eksperymentów.
+- **Wersja indeksu:** pomiar, który czyta wyszukiwarkę, biegnie na wspólnym indeksie w wersji kodu mierzonej rewizji:
+  `catalog:search-index:setup` nie zgłasza indeksu nieaktualnego, a `_meta.definition_hash` i `_meta.document_version`
+  indeksu aliasu `products` są równe wartościom kodu (`ProductIndexDefinition`). Inaczej najpierw przebudowa
+  (`catalog:reindex --async`), a przebieg na starym indeksie nie jest wynikiem. Raport podaje nazwę indeksu, skrót i wersję.
+- **Co liczymy:** wyłącznie pełne odpowiedzi 2xx zgodne z kontraktem (listing z kompletem facetów i liczbą wyników).
+  Odpowiedź zdegradowana, odrzucona, przerwana albo 5xx to niepowodzenie. Żądanie, którego generator nie zdążył
+  wysłać w zadanym tempie, też.
+- **Czas:** po stronie serwera, od przyjęcia żądania do ostatniego bajtu, bez sieci klienta (generator w sieci
+  klastra albo czas z logu serwera brzegowego). Dla stron sklepu mierzymy HTML strony, osobno czas samego API.
+- **Czasy odpowiedzi (W1–W7) mierzymy w modelu otwartym:** żądania przychodzą w stałym tempie, niezależnie od tego,
+  czy poprzednie się skończyły. Tempo pomiaru czasów to obciążenie nominalne: połowa przepustowości wymaganej dla
+  danej ścieżki (np. W1 przy 15 zimnych listingach na sekundę, W6 przy 10 zamówieniach na sekundę).
+- **Przepustowość (W9–W11)** to najwyższe stałe tempo modelu otwartego utrzymane przez 30 minut, przy którym czasy
+  mieszczą się w W1–W7 i nie ma niepowodzeń. Liczba żądań w toku wynika z tempa i czasu (tempo × średni czas) i nie
+  jest osobnym parametrem.
+- **Współbieżność (W8)** to osobny test skoku: N żądań wysłanych jednocześnie na różne zimne adresy, przy tle równym
+  obciążeniu nominalnemu. Kryterium ma własny próg czasu, bo przy skoku żądania z natury czekają na CPU.
+- **Zimne:** adres niewidziany przez żaden cache HTTP ani aplikacyjny, request cache Elasticsearcha opróżniony;
+  dane rozgrzane w cache plików (stan ustalony).
+- **Próba:** percentyle z co najmniej 1000 pomiarów na ścieżkę (p99) albo z całego przebiegu; trzy przebiegi, wynikiem
+  jest środkowy; rozrzut między przebiegami podajemy w raporcie. Różnicę przed i po uznajemy za efekt tylko wtedy,
+  gdy przekracza ten rozrzut.
+- **W1 dla rodzaju strony:** progi W1 obowiązują osobno dla każdego rodzaju adresu mieszanki (`load/baseline.py`:
+  strona główna, dział, liść, fraza, ich głębokie strony i listingi z filtrem), nie dla całej mieszanki. W1 jest
+  spełnione, gdy mieści się w nich każdy rodzaj; raport podaje percentyle każdego rodzaju.
+- **Mieszanka adresów:** generowana z danych (strona główna, działy, liście, frazy z nazw produktów, filtry opcji,
+  ceny i dostępności, sortowania, strony głębokie), zapisana razem z wynikiem, ta sama przed i po.
+
+### Czasy odpowiedzi (profil `server`, obciążenie nominalne)
+
+| ID | Ścieżka | p50 | p95 | p99 |
+|---|---|---|---|---|
+| W1 | listing, wyszukiwanie, filtrowanie (z facetami): zimne | 200 ms | 500 ms | 1000 ms |
+| W2 | listing: ciepłe | 30 ms | 100 ms | 200 ms |
+| W3 | strona produktu: zimna | 80 ms | 250 ms | 500 ms |
+| W4 | strona produktu: ciepła | 15 ms | 50 ms | 100 ms |
+| W5 | koszyk: odczyt i zmiana | 50 ms | 150 ms | 300 ms |
+| W6 | złożenie zamówienia | 150 ms | 500 ms | 1000 ms |
+| W7 | panel: listy, wyszukiwanie, filtry | 100 ms | 500 ms | 2000 ms (maksimum) |
+
+### Przepustowość, współbieżność, przeciążenie
+
+| ID | Wymaganie |
+|---|---|
+| W8 | skok 100 jednoczesnych zimnych wejść na listing (różne adresy z mieszanki): 100 pełnych odpowiedzi, najwolniejsza do 2 s; w tym czasie W5 i W6 w normie |
+| W9 | zimne listingi z mieszanki: co najmniej 30 na sekundę przez 30 minut |
+| W10 | ruch mieszany sklepu (listing 60%, strona produktu 30%, koszyk i zamówienia 10%): co najmniej 150 stron na sekundę przez 30 minut |
+| W11 | zamówienia: co najmniej 20 na sekundę przez 30 minut, równolegle ze 50 zmianami cen i stanów na sekundę i pracą w panelu |
+| W12 | tempo 2 razy wyższe od zmierzonej przepustowości przez 5 minut: pełne odpowiedzi co najmniej 80% przepustowości, koszyk i zamówienia w normie W5–W6, powrót do normy w 60 s po ustaniu, 0 restartów |
+
+Z W8 wynika budżet: 100 zimnych listingów w 2 s na 8 vCPU to najwyżej ok. 160 ms CPU serwera na jeden listing
+łącznie we wszystkich usługach. Tą miarą porównuje się warianty.
+
+### Poprawność, trwałość, zasoby
+
+| ID | Wymaganie |
+|---|---|
+| W13 | po każdym pomiarze z zapisami: stan magazynowy nieujemny i zgodny z ruchami, brak podwójnych zamówień i płatności, sumy zamówień zgodne z liniami, indeks wyszukiwarki zgodny z bazą dla próby produktów, 0 wiadomości w `failed` |
+| W14 | bieg 2 h przy 70% zmierzonej przepustowości z zapisami: brak trendu wzrostu p95, pamięci, zaległości i rozmiaru tabel kolejek; 0 restartów i OOM |
+| W15 | przy obciążeniu nominalnym: CPU węzła do 70%, iowait do 5%, żaden kontener powyżej 85% limitu pamięci |
+
+### Operacje asynchroniczne i masowe (`server`)
+
+| ID | Wymaganie |
+|---|---|
+| W16 | zmiana ceny albo stanu widoczna w sklepie: p95 do 10 s, p99 do 60 s przy 50 zmianach na sekundę |
+| W17 | 100 tys. zmian cen: sklep zgodny w 15 minut; e-mail zamówienia złożonego w trakcie w 60 s |
+| W18 | zmiana nazwy albo przeniesienie działu (20% katalogu): zakończone w 30 minut, W1 spełnione w trakcie |
+| W19 | pełny reindeks do 60 minut |
+| W20 | generator `server` do 6 h w limitach pamięci zadania |
+
+**W19a (poprawność, nie wydajność):** zmiana zapisana w trakcie pełnej przebudowy indeksu jest obecna w nowym
+indeksie po zamianie aliasu. Zmiany istniejących produktów to spełniają (alias przebudowy w każdym zapisie; sprawdzone
+na serwerze w `docs/reports/es-tuning-2026-12-19.md`, etap 3), a utworzenie produktu w trakcie przebudowy jest odrzucane
+kodem 409 (`docs/features/async-indexing/spec.md`, F1). Pomiaru akceptacyjnego W19a nie było: do tego czasu pełny
+reindeks wykonujemy wyłącznie przy zamkniętym sklepie albo bez równoległych zapisów katalogu; reindeks pod normalnym
+ruchem jest niedopuszczony.
+
+Te same identyfikatory mierzymy też na `medium` (szybkie porównania w epikach); obowiązuje wynik na `server`.
+
+## Kryteria dodatkowe
+
+Poza W1–W20 obowiązują kryteria przyjęte przy wcześniejszych pracach programu:
+
+- Model wyszukiwania (`docs/features/search/spec.md`): W1, W8 i W9 na worf.pl przy 10 mln produktów i docelowym limicie
+  pamięci Elasticsearcha, także przy 50 zmianach cen i stanów na sekundę; zimna ścieżka także pierwszym zapytaniem po
+  odświeżeniu indeksu.
+- Izolacja ścieżek (`docs/features/overload-protection/spec.md`): K1–K10, koszyk i zamówienia w W5 i W6 przy
+  zawieszonym i zatrzymanym Elasticsearchu, zawieszonym Redisie, przeciążeniu panelu i 2 × K1; pełne odpowiedzi
+  ≥ 80% i 0 restartów `store` przy 2 × K1.
+- Tryb uruchomienia API: przepustowość strony produktu i koszyka w API co najmniej 3 razy większa niż na linii bazowej
+  (D7 `docs/features/api-runtime/spec.md`), W13 i W14 spełnione.
+- Sklep: zmiana ceny widoczna na wszystkich replikach w czasie W16; W1 spełnione także z wyłączonym cache HTML.
+- Panel (`docs/features/admin-queries/spec.md`): W7 dla najgorszych przypadków z audytu; P8 zmierzone i przyjęte przez
+  właściciela; równoległe zapytania panelu nie zmieniają W1 i W5.
+- Zapis: wyprzedaż jednego wariantu z kodem z limitem bez nadsprzedaży i zakleszczeń.
+
+## Scenariusz
+
+Jeden skrypt k6 (`load/shop.js`), natywne executory `constant-arrival-rate` i `ramping-arrival-rate`, równoległe
+scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
+
+| Scenariusz | Ruch |
+|---|---|
+| `browse` | W10: listing 60% (z mieszanki W1), strona produktu 30%, koszyk 10%; strony sklepu; który produkt, kategoria, strona, fraza, filtry i sortowanie: model ruchu `TRAFFIC` (`realistic` z rozkładem Zipfa i robotami albo `uniform`) na puli z `load/pool.js` (z fasetami listingów) i ziarnie `LOAD_SEED` (`load/README.md`, „Model ruchu”) |
+| `api_listing` | zimne listingi API z mieszanki (W1, W9) |
+| `checkout` | zamówienia gości (W6, W11) |
+| `writes` | zmiany cen i przyjęcia stanu przez API panelu (W11, W16) |
+| `panel` | mieszanka panelu (W7) |
+| `freshness` | sondy świeżości (W16): zapis, potem odczyt wariantu do zobaczenia zmiany |
+
+| Profil | Co mierzy |
+|---|---|
+| `nominal` | W1–W7, W15, W16 przy połowie wymaganej przepustowości każdej ścieżki |
+| `capacity` | W9–W11: tempo rośnie schodkami do progu W1–W7, potem 30 min przy najwyższym utrzymanym |
+| `overload` | W12: 2 × zmierzona przepustowość przez 5 min, potem powrót |
+| `spike` | W8: 100 jednoczesnych zimnych listingów przy tle `nominal` |
+| `soak` | W14: 2 h przy 70% przepustowości z zapisami |
+
+Dowodem utrzymania tempa jest `dropped_iterations == 0`; progi W1–W7 są `thresholds` k6 według tagów. Poprawność
+(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify --scoped` (zamówienia i stany tylko z danych,
+które zmienił przebieg, na podstawie zapisu pełnej weryfikacji stanu początkowego; bez zapisu odmawia; zmiany znajduje po
+czasach wierszy bez indeksów, więc czyta sekwencyjnie ok. 10 GB tabel na profilu `server`) i
+`app:messaging:check` (`failed`). Pełną weryfikację (`MEASURE_STAGES=w13`) robi się przed pierwszym przebiegiem okna
+pomiarowego i po jego końcu; zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności
+jednego zamówienia) nie sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
+PostgreSQL i Elasticsearcha, używany tylko wtedy, gdy porównanie go wymaga; przebieg nie wymaga przywracania danych.
+Zapisy podnoszą cenę o 1 gr (nigdy poniżej ceny z początku, więc najniższa cena z 30 dni się nie zmienia) i przyjmują
+stan, bez wariantów z rezerwacją.
+
+Tempo trzyma executor (`dropped_iterations`), zapisy mają własne tagi czasu odpowiedzi i powodu odrzucenia, sonda
+świeżości zapisuje stan z chwili porażki, a wątki API, połączenia i blokady Postgresa oraz kolejki RabbitMQ są
+w Grafanie z tego samego zakresu czasu.
+
+## Proces
+
+1. Wspólny przebieg (`load/`, profil obciążenia z „Scenariusz”): diagnostyczny i porównawczy lokalnie na stosie
+   `perf-server`, akceptacyjny na worf.pl (zasada 3).
+2. Obserwacja wszystkich komponentów naraz w Grafanie z tagiem przebiegu (`testid`), plus `pg_stat_statements`
+   przebiegu, slowlog Elasticsearcha w Loki i trace'y Sentry wolnych żądań.
+3. Problemy i wąskie gardła trafiają do backlogu (zgłoszenie #781) z dowodem i wpływem.
+4. Przyczynę niepewną potwierdza profilowanie wybranej ścieżki (Symfony Profiler i SPX w `api-profiler`, profile
+   CPU i sterty Node.js) albo eksperyment, który zmienia jeden czynnik. Ciężkie profilery nie działają w przebiegu,
+   którego czasy są wynikiem.
+5. Poprawki: kilka niezależnych problemów o potwierdzonych przyczynach może wejść w jedną iterację, jeśli wynik
+   każdej da się ocenić (osobna metryka albo ścieżka) i regresję da się przypisać.
+6. Ten sam przebieg po zmianie; backlog dostaje wynik.
+7. Powtarzamy do spełnienia wszystkich wymagań. Ostatnia iteracja to pełny zestaw W1–W20: trzy przebiegi każdego
+   profilu na jednej rewizji, wynik w `docs/vision.md` i specyfikacjach.
+
+Raport przebiegu (`docs/reports/`) zawiera: rewizję i wersję indeksu, profil obciążenia, podsumowanie k6, zakres czasu
+w Grafanie, top `pg_stat_statements`, wynik kontroli poprawności i wnioski dla backlogu. Bez skryptów w katalogu raportu.
+
+## Rodzaje cache i zasady ich użycia
+
+| Rodzaj | Przykłady w projekcie | Zasada |
+|---|---|---|
+| cache systemu operacyjnego (pliki) | indeks Elasticsearcha, tabele i indeksy Postgresa w pamięci | zawsze pożądany; usługi mają mieć pamięć na gorące dane. Pomiar „zimny” nie oznacza pustego cache plików: mierzymy stan ustalony po rozgrzaniu danych |
+| natywne mechanizmy silnika | request cache i query cache Elasticsearcha, `shared_buffers`, opcache, cache HTML w Varnishu | pożądane, gdy silnik sam unieważnia wynik przy zmianie danych; konfigurujemy je świadomie i mierzymy trafienia |
+| materializowany model odczytu | `ordering_sales_hour`, `ordering_customer`; ewentualnie liczniki facetów | dopuszczalny, gdy jest utrzymywany przy zapisie, ma zdefiniowaną świeżość i test zgodności z wynikiem liczonym na żywo; to decyzja architektoniczna z pomiarem, nie domyślne lekarstwo |
+| cache HTTP | Varnish przed API, Cloudflare dla obrazów | dla odpowiedzi niezależnych od użytkownika; chroni przed powtórzeniami, nie zastępuje szybkiej ścieżki zimnej |
+| cache aplikacyjny z TTL | pule Symfony Cache | tylko dla danych rzadko zmiennych i tanich w unieważnieniu; nie jako osłona wolnego zapytania |
+
+Zasada wspólna: wymagania zimnej ścieżki (W1, W3, W8, W9) mierzymy z wyłączonym cache HTTP i aplikacyjnym dla
+mierzonych adresów i z opróżnionym request cache Elasticsearcha. Natywny cache silnika i model odczytu mogą być
+częścią rozwiązania, jeśli wynik jest poprawny także tuż po zmianie danych, a pierwsze zapytanie po unieważnieniu
+mieści się w wymaganiu. Warstwa cache dodana po to, żeby ukryć zapytanie niespełniające wymagania, nie jest
+rozwiązaniem.
+
+## Ryzyka
+
+- 60 tys. jednocześnie aktywnych użytkowników (`docs/vision.md`) przekracza możliwości jednego węzła 8 vCPU; program
+  mierzy przepustowość węzła i usuwa przeszkody w skalowaniu poziomym.
+- Gdy pomiar potwierdzi, że wymaganie jest nieosiągalne na obecnym serwerze bez ograniczenia funkcji, pozycja kończy
+  się wariantami i decyzją właściciela.

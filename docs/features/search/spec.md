@@ -4,7 +4,7 @@ Punkt 4 „Zakresu MVP” z `docs/vision.md`: wyszukiwarka i listing kategorii z
 dla wielu działów, breadcrumby i SEO listingu.
 
 Issues: #94. Model indeksu i zapytań: PERF-2 etap B programu wydajności
-(`docs/features/performance-program/plan.md`, decyzje właściciela z 2026-11-26; pomiary modelu:
+(`docs/features/performance-program/spec.md`, decyzje właściciela z 2026-11-26; pomiary modelu:
 `docs/reports/perf-2-search-model-2026-11-25.md`), decyzje M1–M8.
 Zakres: `apps/api/src/Catalog`, `infra/k8s/charts/shop`, `infra/k8s/environments`, `infra/k8s/README.md`, `load`, `apps/api/src/Cart/Infrastructure`, `apps/api/src/Pricing/Infrastructure`, `apps/api/src/Inventory/Infrastructure`, `apps/api/tests`, `apps/api/config`, `apps/api/fixtures/catalog.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/components/ui`, `apps/store/app`, `infra/docker-compose.yml`, `infra/elasticsearch`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/catalog.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/cart-variants.spec.ts`, `e2e/tests/product-page.spec.ts`, `e2e/tests/search.spec.ts`, `e2e/tests/listing-filters.spec.ts`, `e2e/tests/site-header.spec.ts`, `e2e/support`, `docs/vision.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-page-metadata/spec.md`, `docs/features/catalog-unknown-category/spec.md`, `docs/features/product-page/spec.md`, `docs/features/variants/spec.md`
 
@@ -659,7 +659,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
     wypada między odczytem bazy a `_bulk`; źródło rozwiązywania aliasów w `_bulk` jest wpisane w specyfikacji.
 12. Zmiana `SEARCH_REFRESH_INTERVAL` działa na istniejącym indeksie po `setup`, bez przebudowy; indeks ma 1 shard
     i sortowanie po `sort_path`.
-13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` („Kryteria dodatkowe”, model wyszukiwania)
+13. Kryteria pomiarowe etapu B z `docs/features/performance-program/spec.md` („Kryteria dodatkowe”, model wyszukiwania)
     zmierzone na worf.pl przy 10 mln produktów, wartościach pamięci z PERF-1 i `refresh_interval` 5 s; wynik w raporcie
     w `docs/reports/` z porównaniem do linii bazowej PERF-0. Niespełnione W8 albo W9 kończą etap raportem z wariantami
     i decyzją właściciela, bez obniżania wymagań i bez liczników faset (M8).

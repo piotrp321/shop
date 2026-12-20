@@ -13,7 +13,7 @@
 
 	# The metrics of Caddy and FrankenPHP (busy threads, the queue of requests waiting for a thread, the times of the
 	# requests by code), served on the port 9180 below: a port of the Service api in the cluster that the Ingress does not
-	# route, read by Alloy (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/plan.md, "Proces").
+	# route, read by Alloy (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/spec.md, "Proces").
 	metrics
 
 	# Slow requests must not hold PHP threads (docs/features/abuse-limits/spec.md, L8 and D10): php_server gives a thread

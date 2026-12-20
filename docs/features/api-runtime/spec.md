@@ -1,6 +1,6 @@
 # PERF-4: trwałe połączenia API z PostgreSQL
 
-Epik PERF-4 programu wydajności (`docs/features/performance-program/plan.md`). Ma usunąć koszt zestawiania połączenia
+Epik PERF-4 programu wydajności (`docs/features/performance-program/spec.md`). Ma usunąć koszt zestawiania połączenia
 z PostgreSQL przy każdym żądaniu HTTP API (P7 audytu) bez zmiany modelu żądania: FrankenPHP zostaje w trybie
 klasycznym, jądro Symfony powstaje przy każdym żądaniu, a połączenie z bazą przechodzi między żądaniami jednego wątku
 (wariant A, wybrany przez właściciela po analizie [`perf-4-api-runtime-mode-2026-11-28.md`](../../reports/perf-4-api-runtime-mode-2026-11-28.md)).

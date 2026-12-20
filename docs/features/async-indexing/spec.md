@@ -551,7 +551,7 @@ przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki
 
 ## PERF-6: zdarzenia i operacje masowe (częściowo zrealizowane)
 
-Epik PERF-6 programu wydajności (`docs/features/performance-program/plan.md`). Rozszerza mechanizm opisany wyżej
+Epik PERF-6 programu wydajności (`docs/features/performance-program/spec.md`). Rozszerza mechanizm opisany wyżej
 i ścieżkę zdarzeń. Nie dubluje tego, co już działa: paczek `IndexDocuments`, transportów `indexing` i `indexing_finalize`,
 `worker-indexing` z replikami, rejestru przebiegów, finalizacji, abortu i wznowienia. Zakres zmian: `apps/api` (Catalog,
 Pricing, Inventory, Ordering, Backoffice, Shared), `infra/docker-compose.yml`, `infra/k8s`, `load/`, dokumentacja

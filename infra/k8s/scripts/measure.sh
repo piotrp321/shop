@@ -1,5 +1,5 @@
 #!/bin/sh
-# Measures the deployed shop from inside the cluster (docs/features/performance-program/plan.md): the catalog path, GET only (PERF-0:
+# Measures the deployed shop from inside the cluster (docs/features/performance-program/spec.md): the catalog path, GET only (PERF-0:
 # W1-W4, W8 and the rise of the rate towards W9), and the stage shop, the one scenario of the shop with its writes (load/shop.js):
 # make -C infra/k8s measure MEASURE_OUT=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host.

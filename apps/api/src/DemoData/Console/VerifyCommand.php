@@ -32,7 +32,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * the orders in the large profiles; `--orders` overrides the count).
  * The document checks (not with `--scoped`): a generated order shipped by the anchor without one invoice of its total, one
  * returned by the anchor without the correction of its return, a series of numbers with a gap or a repeated number.
- * After a run of the load scenario (W13 of docs/features/performance-program/plan.md): the line prices of every order past
+ * After a run of the load scenario (W13 of docs/features/performance-program/spec.md): the line prices of every order past
  * the range of the generator are checked, `--wait-load-orders=<s>` waits first until no order of the scenario is new
  * (paid or expired; one still new after the wait is a violation) and `--only-orders` runs only the order and stock checks (the catalog and the prices change under the writes of the scenario).
  * A verification that finds no violation of the orders and the stock is recorded (VerifiedState: the moment it started);

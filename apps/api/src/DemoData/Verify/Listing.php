@@ -7,7 +7,7 @@ namespace App\DemoData\Verify;
 /**
  * The line of a violation that names what it found: the first few items and "and more" when there are more, and with
  * counted() how many there are in all, so the line changes with every violation of its kind, also one beyond the shown
- * items (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/plan.md).
+ * items (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/spec.md).
  */
 final class Listing
 {

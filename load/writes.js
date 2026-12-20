@@ -1,5 +1,5 @@
 // The writes scenario (docs/features/search/spec.md, "Weryfikacja wydajności (PERF-2 etap B)"; criterion 3 of PERF-2 in
-// docs/features/performance-program/plan.md): price changes and stock receipts through the API of the panel at a given rate
+// docs/features/performance-program/spec.md): price changes and stock receipts through the API of the panel at a given rate
 // (open model) on a sample of variants chosen at the start, the freshness of the index (W16: the time from the answer of a write
 // to the moment the variant query sees it) and, after the writes, the consistency of the index with the confirmed writes (W13).
 // Run by load/writes.sh (load/README.md, "Scenariusz zapisów"). The effects stay: nothing is undone.
