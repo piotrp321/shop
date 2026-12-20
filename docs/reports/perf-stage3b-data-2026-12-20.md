@@ -11,7 +11,7 @@ podano UTC; pliki k6 i Varnisha są w UTC (CET = UTC+1).
 | 1. W10 przez Varnish, `realistic`, 0,25 / 0,5 / 0,75 | 0,25 i 0,5 zmierzone (0,5 dwa razy). **0,75 pominięty**: już 0,25 jest nasycone (niżej), 0,5 jeszcze bardziej |
 | 2. Pętla zdarzeń Node, profil CPU `store` | p99 i max z metryk sklepu; p50 niedostępne (metryka go nie ma); dwa profile CPU po 60 s (`profiles/*.cpuprofile`) |
 | 3. Pamięć przy 0,5 | Zebrane (Varnish, PostgreSQL, ES, page cache, working set), z zastrzeżeniami niżej |
-| 4. SPX i Symfony Profiler | **Nie wykonane**: pod `api-profiler` (obraz z wdrożenia `profiler=true` z 17:35) nie przechodzi readiness (HTTP 500 na `/health`): `Unable to create the storage directory (%kernel.project_dir%/var/profiler)`, czyli ścieżka katalogu profili jest nieprzetworzonym wyrażeniem, a `PROFILER_DIR=/var/profiler/symfony` w środowisku poda jej nie nadpisuje. Zatrzymany (`profiler ON=0`), nic nie naprawiano (zakaz zmian charta) |
+| 4. SPX i Symfony Profiler | **Do uzupełnienia po naprawie `api-profiler`** (naprawia osobna sesja); w tym oknie nie wykonane: pod `api-profiler` (obraz z wdrożenia `profiler=true` z 17:35) nie przechodzi readiness (HTTP 500 na `/health`): `Unable to create the storage directory (%kernel.project_dir%/var/profiler)`, czyli ścieżka katalogu profili jest nieprzetworzonym wyrażeniem, a `PROFILER_DIR=/var/profiler/symfony` w środowisku poda jej nie nadpisuje. Zatrzymany (`profiler ON=0`), nic nie naprawiano (zakaz zmian charta) |
 | 4. Sentry Tracing (`traces RATE=`) | **Nie wykonane**: brak dostępu do odczytu śladów Sentry z tej sesji, a `traces` restartuje pody. Zamiast tego liczba wywołań API na odsłonę wyliczona z logu Varnisha (`varnishncsa`): tabele niżej |
 | 4. `pg_stat_statements`, `pg-activity` | Zebrane (reset przed 0,5, odczyt po) |
 | 4. `search-slowlog` (próg 500 ms), `hot-threads` | Zebrane; slowlog wyłączony |
@@ -121,6 +121,22 @@ Osiągnięte strony na sekundę (kategoria + kategoria z filtrem + wyszukiwarka 
 Odpowiedzi 5xx w `api_listing`, kategoriach i wyszukiwaniach to 503 z API: log API zawiera 2257 wpisów
 `search_unavailable` z `cause: no_slot` („No search place of this pod is free”) w ogonie logu poda `api` po przebiegach
 (`api-log-tail.txt`); `backend_fail` Varnisha 0 (`fetch_failed` 2 na całe życie poda).
+
+### Skąd 503 (Varnish a backendy)
+
+- `varnishstat` (liczniki przed/po): `backend_fail` 2 → 2 (`s025`; przyrost 0), 0 → 0 (`s05`, `s05b`; liczniki po restarcie),
+  `backend_busy` 0, `backend_unhealthy` 0, `sess_dropped` 0, `fetch_failed` 2 → 2 (`s025`). Varnish nie odrzucał
+  żądań ani nie raportował błędów połączeń z backendami.
+- Log `varnishncsa`: 503 to odpowiedzi backendów przekazane przez Varnisha ze średnim czasem 250 ms
+  (1106 z 1183 w `s05` poniżej 1 s; 55 w 1–3 s), czyli szybkie odmowy, nie timeouty. `s025`: 2813 z 64 640 żądań
+  (4,4%); `s05` do restartu: 1183 z 15 832 (7,5%).
+- Podział 503 po ścieżce: `s025`: API `products/` 869, `product-facets/` 818, strony `szukaj` 345 oraz strony
+  kategorii (`rower` 77, `turystyka` 61, `sporty-wodne` 60 itd.); `s05`: API `products/` 378, `product-facets/` 327,
+  strony `szukaj` 136, kategorie 20–28 na slug. Strony z 503 to SSR `store`, który dostał 503 od API przy
+  `products` lub `product-facets`.
+- Źródło w API: log poda `api` ma `search_unavailable` z `cause: no_slot` („No search place of this pod is free”),
+  przy jednej replice `api` (admission control wyszukiwania), oraz błędy limitera Redis („read error on connection to redis:6379”).
+  503 nie dotyczy tras `product-offers`, `similar`, `reviews`, `categories`.
 
 ### CPU węzła i podów, `steal`, iowait
 
