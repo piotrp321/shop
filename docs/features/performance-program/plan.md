@@ -18,7 +18,7 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8.
 | W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms) |
 | W15 | CPU 77–88% w W10; iowait 14–23% przy zmianie nazwy działu; working set ES 81–90% limitu (cache plików indeksu) |
 | W17 | tempo utrzymane, świeżość p95 12,2 s (etap 4 raportu); bez przebiegu akceptacyjnego |
-| W18 | 43,3 min przy 2 replikach `worker-indexing`, 26,3 min przy 4 (limit 30 min) |
+| W18 | 21,3 min przy 4 replikach `worker-indexing` (chart), 13,9 min przy 8 (limit 30 min; `docs/reports/indexing-replicas-2026-12-20.md`) |
 | W19 | 60–86 min zależnie od `steal` (limit 60 min) |
 | W13 | zaliczone w zakresie scenariusza; `demo-data:verify` sprawdza też zgodność indeksu z bazą na próbie produktów i podwójne płatności, jeszcze bez przebiegu na serwerze |
 | W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
@@ -38,8 +38,8 @@ nie zebrano. Pomiaru całego sklepu na obecnej architekturze (HTML wyłącznie w
 - Backlog prowadzi zgłoszenie #781. Powstaje po etapie 2; wcześniejszy backlog opisywał poprzedni serwer i jest
   zamknięty, a pozycje niezależne od sprzętu są w „Pytania do etapów 1–2”.
 - Trace'y Sentry są narzędziem diagnozy programu; stałą stawkę próbkowania ustawia się po pomiarze zużycia („Sentry”).
-- Bez zmian: framework sklepu i cache HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`); liczba replik
-  `worker-indexing` to osobna decyzja po porównaniu w `docs/reports/es-tuning-2026-12-19.md`.
+- Bez zmian: framework sklepu i cache HTML wyłącznie w Varnishu (`docs/adr/storefront-framework.md`); 4 repliki
+  `worker-indexing` na co dzień (`docs/reports/indexing-replicas-2026-12-20.md`).
 
 ## Etapy
 

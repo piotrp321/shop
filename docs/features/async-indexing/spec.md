@@ -195,8 +195,10 @@ IndexDocuments {
   token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
   przebudowy zostawia repliki przebudowy: wracają do `workers.indexing.replicas` po ręcznym `kubectl -n shop scale
   deployment worker-indexing --replicas=<n>` albo następnej synchronizacji `shop` w Argo CD (`selfHeal` jest wyłączony,
-  więc ręczna zmiana liczby replik trwa do synchronizacji). Decyzja właściciela z 2026-12-07: 2 repliki na co
-  dzień, domyślnie 24 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
+  więc ręczna zmiana liczby replik trwa do synchronizacji). Decyzja właściciela: 4 repliki na co dzień (2026-12-20,
+  najmniejsza liczba spełniająca D1 i W18 przy odczytach najbliżej stanu bez pracy,
+  `docs/reports/indexing-replicas-2026-12-20.md`), domyślnie 24 na czas pełnej przebudowy (konfigurowalne), automatyczny
+  powrót do 4 po końcu albo błędzie,
   natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 24 replik we wszystkich scenariuszach poza
   wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
   (przed `make reindex` czeka się z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
@@ -602,7 +604,7 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     jest losowy odczyt z Postgresa (H1, mocno poparte, `docs/reports/async-indexing-measurement-2026-11-26.md`, pkt 6).
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
   - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
-    (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
+    (bez porównania 1 i 2 replik). Prod ma 4 repliki `worker-indexing`, a Job przebudowy podnosi je do
     `workers.indexing.rebuildReplicas` 24 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny, poziomu stanu, promocji wariantów i oceny obsługują wsadowo `RefreshProductOnPriceChange`,
