@@ -1,6 +1,6 @@
 # PERF-1: konfiguracja uruchomieniowa i zasoby
 
-Epik PERF-1 programu wydajności (`docs/features/performance-program/plan.md`). Ustawia pamięć, CPU, połączenia,
+Epik PERF-1 programu wydajności (`docs/features/performance-program/spec.md`). Ustawia pamięć, CPU, połączenia,
 wątki, limity czasu i wolumeny usług tak, żeby obecny serwer (8 vCPU, 32 GiB RAM, 480 GB dysku) był wykorzystany
 możliwie w całości, bez zwiększania jego zasobów i bez ryzyka OOM. Każde ustawienie odbiegające od domyślnego ma
 uzasadnienie liczbowe albo regułę z dokumentacji technologii; reszta zostaje domyślna.
@@ -389,7 +389,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
   [`runtime-config-tuning-worf-2026-11-29.md`](../../reports/runtime-config-tuning-worf-2026-11-29.md). Pamięć ma zapas
   w każdej usłudze, bez OOM, restartów, wyłączników i GC starej generacji, więc wartości z repo zostają (D2, D3).
   Wzrost p95 mieszanki odczytu od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła ma nieustaloną
-  przyczynę i należy do programu PERF (`docs/features/performance-program/plan.md`).
+  przyczynę i należy do programu PERF (`docs/features/performance-program/spec.md`).
 - Pełny pomiar akceptacyjny (W1–W20, W14) jest w PERF-9. Wynik lokalny nie zamyka kryteriów bezpieczeństwa zasobów `server`.
 
 ## Decyzje właściciela

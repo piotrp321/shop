@@ -9,7 +9,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 
 /**
- * demo-data:verify --scoped (W13 after a measurement of docs/features/performance-program/plan.md): only what changed
+ * demo-data:verify --scoped (W13 after a measurement of docs/features/performance-program/spec.md): only what changed
  * after the last verification, relying on the record of a full one, and the orders that are neither of the generator nor
  * of the load scenario named in the violation.
  */

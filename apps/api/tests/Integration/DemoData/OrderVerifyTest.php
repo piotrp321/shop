@@ -347,7 +347,7 @@ final class OrderVerifyTest extends KernelTestCase
 
     /**
      * More violations of one kind than the line shows: the line says how many there are in all, so one more violation
-     * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/plan.md).
+     * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/spec.md).
      */
     public function testALineOfMoreViolationsThanShownSaysHowManyThereAreInAll(): void
     {

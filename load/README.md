@@ -193,7 +193,7 @@ modelu, parametrów, ziarna i puli.
 ## Scenariusz zapisów
 
 Specyfikacja: `docs/features/search/spec.md`, „Weryfikacja wydajności (PERF-2 etap B)”; kryterium 3 PERF-2
-w `docs/features/performance-program/plan.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
+w `docs/features/performance-program/spec.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
 (`POST /api/v1/admin/variants/{variantId}/stock/receipts`, do magazynu głównego) przez API panelu, czyli pełną ścieżką: transakcja, historia,
 zdarzenie, reindeksacja. Jeden użytkownik wirtualny k6 wysyła żądania asynchronicznie, więc stan każdego wariantu (wersja
 ceny, możliwe ceny i dostępność) jest w jednym miejscu; model otwarty wysyła zapis co `1/WRITE_RATE` s bez względu na
@@ -223,8 +223,8 @@ pod `test-admin`.
 ### Uruchomienie
 
 Przebieg na stosie compose (`infra/docker-compose.yml`, `make up`) sprawdza działanie scenariusza, ale jego tempo, czasy
-i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według planu programu
-(`docs/features/performance-program/plan.md`, PERF-0): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
+i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według zasad programu
+(`docs/features/performance-program/spec.md`): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
 osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 
 ```sh
@@ -332,7 +332,7 @@ tempa zapisów, a przestój pętli do progu może przenieść przez granicę okn
 niezależny od tempa: 100 ms jest pomijalne wobec mierzonych wielkości (czasy listingu w setkach milisekund, świeżość
 w sekundach) i nie zmienia liczby zapisów w oknach, a większy przestój to seria nadrabiania. Odchylenie ponad to oznacza dziurę
 (zapisy pominięte albo wstrzymane) albo serię (wstrzymane zapisy wysłane naraz), czyli przyjścia niezgodne z modelem otwartym
-(`docs/features/performance-program/plan.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
+(`docs/features/performance-program/spec.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
 w `verdict`. Próg błędu generatora 1000 ms (`WRITE_SEND_TOLERANCE_MS`) zostaje osobno.
 
 Token dostępu jest odnawiany w tle w ostatniej minucie ważności, więc zapisy nie czekają na Keycloak, dopóki token jest ważny.
@@ -383,7 +383,7 @@ kontroli zgodności.
 
 ## Panel (W7 i P4)
 
-Wymaganie W7 (`docs/features/performance-program/plan.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
+Wymaganie W7 (`docs/features/performance-program/spec.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
 i maksimum 2000 ms przy pracy użytkowników panelu; P4 (`docs/features/admin-queries/spec.md`, „Wpływ na sklep”): praca panelu nie
 pogarsza sklepu. Pomiary biegną po HTTP przez API (`/api/v1/admin/...`), czas to czas klienta k6 w sieci stosu, więc bliski czasowi
 serwera.
@@ -424,5 +424,5 @@ make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez pane
   z jedną dostępną jednostką, której publiczne API nie podaje, więc `setup()` czyta jednostki z listy zapasów administratora (`/api/v1/admin/stock?productId=`) i zmienia ilość tylko dla wariantów
   z co najmniej 2 jednostkami.
 - **Ograniczenia:** czasy zależą od trybu API (pomiar na `APP_ENV=prod`, w trybie `dev` dochodzi ok. 0,4 s na żądanie), od pamięci
-  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/plan.md`, zasada 3). Pomiar na worf.pl wymaga
+  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/spec.md`, zasada 3). Pomiar na worf.pl wymaga
   zgody właściciela i tylko żądań GET (mieszanka panelu jest tylko do odczytu; sklep w P4 zakłada koszyki, więc to zapisy).

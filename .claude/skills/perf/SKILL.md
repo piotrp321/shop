@@ -6,7 +6,7 @@ description: Weryfikacja założeń wydajności i skali. Użyj, gdy zmiana dotyk
 # Wydajność i skala
 
 Istotne założenie wydajności weryfikuj najtańszym sposobem, który je naprawdę potwierdza. Skala i budżety: `docs/vision.md`,
-„Wymagania niefunkcjonalne”, a do czasu ich przeniesienia W1–W20 z `docs/features/performance-program/plan.md`.
+„Wymagania niefunkcjonalne”, oraz W1–W20 w `docs/features/performance-program/spec.md`.
 Ścieżka bez budżetu: zaproponuj liczbę z uzasadnieniem właścicielowi.
 
 ## Trzy szczeble (wybierz najniższy, który rozstrzyga)
@@ -16,9 +16,10 @@ Istotne założenie wydajności weryfikuj najtańszym sposobem, który je napraw
 2. **Eksperyment na samej usłudze** (Postgres, ES, Redis, RabbitMQ) z danymi w skali, bez kodu aplikacji, gdy wybierasz
    model danych, mapowanie, indeks, cache albo kolejki. Wzór: `docs/reports/perf-2-search-model-2026-11-25.md`. Dane
    najpierw z generatora projektu; syntetyczne tylko gdy generator nie ma rozmiaru albo rozkładu (wynik potwierdź na jego danych).
-3. **Pomiar całej ścieżki** na lokalnym stosie `perf-server` (M4 Max, profil `server`, host bez innych stosów) pętlą
-   programu PERF (`docs/features/performance-program/plan.md`). Gdy wynik zależy od współdziałania warstw. worf.pl ma
-   słabszy CPU i nie weryfikuje W1–W20; klaster k3d (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty.
+3. **Pomiar całej ścieżki** pętlą programu PERF (`docs/features/performance-program/spec.md`), gdy wynik zależy od
+   współdziałania warstw: diagnoza i porównanie przed i po na lokalnym stosie `perf-server` (M4 Max, profil `server`,
+   host bez innych stosów), wynik W1–W20 z nocnego okna na worf.pl. Klaster k3d (`make -C infra/k8s load`) sprawdza
+   scenariusz i porównuje warianty.
 
 ## Dane w skali
 

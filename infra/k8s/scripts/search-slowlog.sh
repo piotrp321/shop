@@ -1,5 +1,5 @@
 #!/bin/sh
-# The search slowlog of the product index (docs/features/performance-program/plan.md, "Proces"): make -C infra/k8s search-slowlog ON=1
+# The search slowlog of the product index (docs/features/performance-program/spec.md, "Proces"): make -C infra/k8s search-slowlog ON=1
 # [SLOWLOG_THRESHOLD=500ms] logs every query and fetch phase of a shard slower than the threshold; ON=0 sets the
 # thresholds back to the default (off). The slowlog goes to the standard output of the pod elasticsearch, so to Loki with the other
 # logs of the pod (Grafana Cloud, {namespace="shop", container="elasticsearch"} |= "index_search_slowlog"). It holds the query of the
