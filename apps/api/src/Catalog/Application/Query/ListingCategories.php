@@ -5,16 +5,15 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Query;
 
 use App\Catalog\Domain\Category\CategoryNotFound;
-use App\Catalog\Domain\Category\CategoryRepository;
 
 /**
  * The categories of the category facet of a listing: the children of the filter category, the roots without one, in
- * tree order. The tree is read from the database, so it also decides whether the filter category exists; the search
- * index is only a read model.
+ * tree order. The tree comes from the database (CategoryTreeCache keeps it in the process), so it also decides whether the
+ * filter category exists; the search index is only a read model.
  */
 final readonly class ListingCategories
 {
-    public function __construct(private CategoryRepository $categories)
+    public function __construct(private CategoryTreeCache $tree)
     {
     }
 
@@ -27,7 +26,7 @@ final readonly class ListingCategories
      */
     public function of(?string $categoryId): array
     {
-        $nodes = CategoryTreeBuilder::build($this->categories->all());
+        $nodes = $this->tree->nodes();
         if (null === $categoryId) {
             return $nodes;
         }

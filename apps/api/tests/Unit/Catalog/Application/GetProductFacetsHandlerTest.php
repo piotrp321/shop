@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application;
 
 use App\Catalog\Application\Query\CategoryFacet;
+use App\Catalog\Application\Query\CategoryTreeCache;
 use App\Catalog\Application\Query\GetProductFacets;
 use App\Catalog\Application\Query\GetProductFacetsHandler;
 use App\Catalog\Application\Query\ListingCategories;
@@ -20,6 +21,7 @@ use App\Catalog\Domain\Category\CategoryName;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
+use App\Tests\Support\InMemory\InMemoryCategoryTreeVersion;
 use PHPUnit\Framework\TestCase;
 
 final class GetProductFacetsHandlerTest extends TestCase
@@ -149,6 +151,6 @@ final class GetProductFacetsHandlerTest extends TestCase
         $categories->save($running);
         $categories->save(Category::createChild(CategoryId::fromString(self::GRANDCHILD), CategoryName::of('Górskie'), new CategorySlug('gorskie'), $trekking));
 
-        return (new GetProductFacetsHandler($search, new ListingCategories($categories)))($query);
+        return (new GetProductFacetsHandler($search, new ListingCategories(new CategoryTreeCache($categories, new InMemoryCategoryTreeVersion()))))($query);
     }
 }
