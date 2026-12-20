@@ -39,19 +39,20 @@ monitoring i CronJoby, które mogą biec naraz według harmonogramów), `reindex
 `make reindex`, Joby wersji fali i `maxSurge` jej Deploymentów). Pod liczy się jak w Kubernetesie (większy z sumy kontenerów i największego init
 containera).
 
-Liczby dla ośmiu replik `worker-indexing` (najwięcej, ile skaluje się przebudowa):
+Liczby dla `prod` (requesty z `environments/prod/values.yaml`, test `test_workloads.py`; węzeł ma 30 GiB, więc z systemem i rezerwą
+mieści się do 30 GiB i 8 vCPU):
 
-| Scenariusz | Pamięć z systemem i rezerwą (z 22,9 GiB) | CPU (z 8 vCPU) |
+| Scenariusz | Pamięć z systemem i rezerwą (z 30 GiB) | CPU (z 8 vCPU) |
 |---|---|---|
-| `ordinary` | 18,68 | 5,90 (pody stałe 5,66 z 7) |
-| `reindex` | 18,93 | 6,00 |
-| `generator` | 19,18 | 6,15 (z generatorem 5,91 z 7) |
-| `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 18,96; 19,68; 20,61; 19,18; 19,43 | 6,05; 6,30; 7,90; 6,10; 6,20 |
+| `ordinary` | 21,58 | 5,97 |
+| `reindex` | 21,86 | 6,08 |
+| `generator` | 22,08 | 6,22 |
+| `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 21,89; 22,61; 25,00; 22,11; 22,11 | 6,12; 6,38; 7,73; 6,18; 6,18 |
 
-Główne requesty pamięci: Elasticsearch 5 GiB (sterta 3 GiB i pamięć poza nią), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
+Główne requesty pamięci: Elasticsearch 5 GiB (sterta 3 GiB i pamięć poza nią), Varnish 1408 MiB (cache 1G i narzut 384 MiB), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
 3 × 128 MB i procesy), Keycloak 1,75 GiB, osiem replik `worker-indexing` 1,5 GiB (po 192 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
 Limity: Elasticsearch 12 GiB, Postgres 10 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
-dają razem 34,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
+dają razem ok. 35 GiB (Varnish 1,5 GiB zamiast 0,75). Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
 sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
 pozostałe 0,02–0,1.
 
