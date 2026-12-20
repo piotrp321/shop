@@ -58,12 +58,13 @@ final class StockTransfersPoolScaleTest extends KernelTestCase
         );
         // What autovacuum does after the rollback of an earlier test of the suite left dead rows in these tables: a vacuum
         // of another session counts none of the uncommitted rows above and sets reltuples to 0 while their pages are
-        // there, so the planner expects empty tables (StepsPlannerStatisticsTest).
+        // there, so the planner expects empty tables (StepsPlannerStatisticsTest). Without SKIP_LOCKED: an autovacuum of a
+        // table at that moment is waited for (or cancelled by Postgres for blocking it), never a reason to skip the table.
         /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
         $params = $connection->getParams();
         $other = DriverManager::getConnection($params, new DbalConfiguration());
         try {
-            $other->executeStatement('VACUUM (SKIP_LOCKED) inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item');
+            $other->executeStatement('VACUUM '.implode(', ', self::POOL_TABLES));
         } finally {
             $other->close();
         }
