@@ -12,6 +12,7 @@ use App\Pricing\Domain\DiscountCode\OrderId;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeUsageRepository;
 use App\Tests\Factory\DiscountCodeFactory;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -308,6 +309,7 @@ final class DiscountCodesEndpointTest extends WebTestCase
         $id = $this->storedCode(['code' => $long]);
         $this->storedCode(['code' => 'WITAJ10']);
 
+        ApiContract::acceptNonCanonicalInput('the longest prefix is sent with a no-break space the API trims');
         $filtered = $this->send('GET', '/api/v1/admin/discount-codes?q='.rawurlencode($long."\u{A0}"));
 
         self::assertResponseStatusCodeSame(200);

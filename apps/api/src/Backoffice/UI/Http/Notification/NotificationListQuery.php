@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Notification;
 
-use OpenApi\Attributes as OA;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -21,9 +20,7 @@ final readonly class NotificationListQuery
     public const string BAD_LIMIT = 'Liczba powiadomień to liczba całkowita od 1 do 50.';
 
     public function __construct(
-        #[OA\Property(description: 'The id of the last notification of the previous page; the next page follows it.', type: 'string', format: 'uuid', nullable: true)]
         public mixed $before = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: self::MAX_LIMIT, default: self::DEFAULT_LIMIT)]
         public mixed $limit = null,
     ) {
     }

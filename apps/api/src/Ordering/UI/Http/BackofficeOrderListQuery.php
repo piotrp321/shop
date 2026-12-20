@@ -10,7 +10,6 @@ use App\Ordering\Application\Query\OrderPlacedRange;
 use App\Ordering\Application\Query\OrderSearchTerm;
 use App\Ordering\Domain\ControlCharacters;
 use App\Ordering\Domain\OrderOwner;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -47,28 +46,21 @@ final class BackofficeOrderListQuery
         #[Assert\Choice(choices: self::STATUSES, message: self::BAD_STATUS)]
         public readonly ?string $status = null,
         // A string checked by validateRefund.
-        #[OA\Property(type: 'string', enum: self::REFUNDS, nullable: true)]
         public readonly mixed $refund = null,
         // A string checked by validateSearch: an order number, or 3 to 100 characters without a control character (a NUL
         // among them: the driver would cut the term there and search for something else).
-        #[OA\Property(type: 'string', nullable: true, minLength: 3, maxLength: ListBackofficeOrders::MAX_QUERY_LENGTH)]
         public readonly mixed $q = null,
         // A string checked by validateSort.
-        #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
         public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // `YYYY-MM-DD`, a day of Europe/Warsaw, checked by validateRange.
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $placedFrom = null,
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public readonly mixed $placedTo = null,
         // A string checked by validateCustomer: the `sub` of an account of the store, 1 to 255 characters without a
         // control character.
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
         public readonly mixed $customerId = null,
         // A string checked by validatePayment.
-        #[OA\Property(type: 'string', enum: self::PAYMENTS, nullable: true)]
         public readonly mixed $payment = null,
         #[Assert\NotBlank(allowNull: true, message: self::BAD_DELIVERY_METHOD)]
         #[Assert\Uuid(message: self::BAD_DELIVERY_METHOD)]

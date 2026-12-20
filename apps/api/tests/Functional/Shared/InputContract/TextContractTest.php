@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -52,6 +53,9 @@ final class TextContractTest extends WebTestCase
             return;
         }
 
+        if (!$execution->isRefused() && \in_array($execution->class, [TextExecution::EDGES, TextExecution::FORMAT], true)) {
+            ApiContract::acceptNonCanonicalInput('the row sends the value between characters the API removes before it checks the value');
+        }
         $response = $this->send($row, $execution->value, $placeholders);
         $content = (string) $response->getContent();
 

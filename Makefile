@@ -65,6 +65,9 @@ test:
 	$(call run_each,$(TEST_TARGETS))
 
 # Generates the TypeScript API client types of the store and of the admin panel from the committed OpenAPI files.
+# A fresh container (like CI_RUN in CI): compose mounts each document as a single file, and a running container keeps
+# the file it was started with when an editor saves the document as a new file (rename), so `exec` could read an old one.
+api-client: RUN = docker compose run --rm --no-deps -T
 api-client:
 	$(RUN) store npx openapi-typescript /contract/openapi.json -o src/api/schema.d.ts
 	$(RUN) admin npx openapi-typescript /contract/openapi-admin.json -o src/api/schema.d.ts

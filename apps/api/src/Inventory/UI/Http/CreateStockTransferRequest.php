@@ -8,7 +8,6 @@ use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Transfer\StockTransfer;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -17,7 +16,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * validated, never cast; the messages are shown to a staff member at the field, so they are in Polish. The actor is
  * never part of the body, it comes from the token.
  */
-#[OA\Schema(description: 'A transfer of units of variants from one warehouse to another.', required: ['sourceWarehouseId', 'destinationWarehouseId', 'note', 'lines'])]
 final readonly class CreateStockTransferRequest
 {
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di';
@@ -28,41 +26,24 @@ final readonly class CreateStockTransferRequest
     private const string REPEATED = 'Wariant może wystąpić w przesunięciu tylko raz.';
 
     public function __construct(
-        #[OA\Property(type: 'string', description: 'The warehouse the units leave (UUID).', format: 'uuid')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Wybierz magazyn źródłowy.'),
             new Assert\Type('string', message: 'Wybierz magazyn źródłowy.'),
             new Assert\Regex(pattern: self::UUID, message: 'Wybierz magazyn źródłowy.'),
         ])]
         public mixed $sourceWarehouseId,
-        #[OA\Property(type: 'string', description: 'The warehouse the units come into (UUID), another than the source.', format: 'uuid')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Wybierz magazyn docelowy.'),
             new Assert\Type('string', message: 'Wybierz magazyn docelowy.'),
             new Assert\Regex(pattern: self::UUID, message: 'Wybierz magazyn docelowy.'),
         ])]
         public mixed $destinationWarehouseId,
-        #[OA\Property(type: 'string', description: 'A note, at most 500 characters once trimmed; null or a text without a visible character for none.', maxLength: StockNote::MAX_LENGTH, nullable: true)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: 'Notatka musi być tekstem.'),
             new TextCharacters(message: StockNoteRules::BAD_CHARACTERS, allowed: StockNote::ALLOWED),
             new Assert\Length(max: StockNote::MAX_LENGTH, maxMessage: 'Notatka może mieć najwyżej 500 znaków.', normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $note,
-        #[OA\Property(
-            description: 'The variants and their units, each variant once.',
-            type: 'array',
-            minItems: 1,
-            maxItems: StockTransfer::MAX_LINES,
-            items: new OA\Items(
-                required: ['variantId', 'quantity'],
-                properties: [
-                    new OA\Property(property: 'variantId', type: 'string', format: 'uuid'),
-                    new OA\Property(property: 'quantity', type: 'integer', minimum: 1, maximum: StockTransfer::MAX_QUANTITY),
-                ],
-                type: 'object',
-            ),
-        )]
         public mixed $lines,
     ) {
     }

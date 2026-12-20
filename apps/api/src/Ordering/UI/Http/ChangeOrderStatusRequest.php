@@ -11,7 +11,6 @@ use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\StaffNote;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -24,7 +23,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * order; all three keys are required for every transition. The staff member is never part of the body, it comes from
  * the token.
  */
-#[OA\Schema(description: 'A change of the status of an order, based on the version of the order the staff member saw.', required: ['transition', 'version', 'note', 'trackingNumber', 'picking', 'lines'])]
 final readonly class ChangeOrderStatusRequest
 {
     /** The values of StaffTransition. */
@@ -42,60 +40,26 @@ final readonly class ChangeOrderStatusRequest
     private const string REPEATED = 'Wariant i magazyn mogą wystąpić w planie tylko raz.';
 
     public function __construct(
-        #[OA\Property(type: 'string', description: '`ship` (paid → shipped), `deliver` (shipped → delivered), `cancel` (paid → cancelled, a refund to do), `return` (shipped or delivered → returned, a refund to do).', enum: self::TRANSITIONS, example: 'ship')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Wybierz zmianę statusu.'),
             new Assert\Type('string', message: 'Wybierz zmianę statusu: wysłane, dostarczone, anulowanie albo zwrot.'),
             new Assert\Choice(choices: self::TRANSITIONS, message: 'Wybierz zmianę statusu: wysłane, dostarczone, anulowanie albo zwrot.'),
         ])]
         public mixed $transition,
-        #[OA\Property(type: 'integer', description: 'The `version` of the order the change is based on.', minimum: 1, example: 2)]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Wersja zamówienia jest wymagana.'),
             new Assert\Type('integer', message: 'Wersja zamówienia musi być liczbą całkowitą od 1.'),
             new Assert\Positive(message: 'Wersja zamówienia musi być liczbą całkowitą od 1.'),
         ])]
         public mixed $version,
-        #[OA\Property(type: 'string', description: 'One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; required for `cancel` and `return`, otherwise null or a text without a visible character for none.', maxLength: StaffNote::MAX_LENGTH, nullable: true, example: 'Kurier DPD')]
         #[Assert\Sequentially([
             new Assert\Type('string', message: 'Notatka musi być tekstem.'),
             new TextCharacters(message: 'Notatka zawiera niedozwolone znaki.'),
             new Assert\Length(max: StaffNote::MAX_LENGTH, maxMessage: 'Notatka może mieć najwyżej 500 znaków.', charsetMessage: 'Notatka zawiera niedozwolone znaki.', normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $note,
-        #[OA\Property(type: 'string', description: 'The tracking number of the shipment, for `ship` only: 1 to 40 ASCII letters, digits and hyphens once trimmed of white space. Null or nothing but white space is no number, for every transition; any other value of another transition is refused.', maxLength: 40, nullable: true, example: 'JJD0002-4455')]
         public mixed $trackingNumber,
-        #[OA\Property(
-            description: 'The picking plan of the shipment, for `ship` only (null for the other transitions): the units of every line of the order by warehouse, as the picking plan of the order gave them (`GET /api/v1/admin/reservations/{reservationKey}/picking-plan`). Each variant and warehouse at most once. A plan that no longer fits the stock (another variant or number of units than the lines, or more than a warehouse holds) is a 409 `picking-plan-changed` and nothing is changed.',
-            type: 'array',
-            nullable: true,
-            minItems: 1,
-            maxItems: self::MAX_PICKING,
-            items: new OA\Items(
-                required: ['variantId', 'warehouseId', 'quantity'],
-                properties: [
-                    new OA\Property(property: 'variantId', type: 'string', format: 'uuid', description: 'A variant of a line of the order (any letter case).'),
-                    new OA\Property(property: 'warehouseId', type: 'string', format: 'uuid', description: 'The warehouse the units leave (any letter case).'),
-                    new OA\Property(property: 'quantity', type: 'integer', minimum: 1, maximum: OrderLine::MAX_QUANTITY, description: 'Units of the variant taken from the warehouse.'),
-                ],
-                type: 'object',
-            ),
-        )]
         public mixed $picking,
-        #[OA\Property(
-            description: 'The returned pieces, for `return` only: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null returns the whole order, and is the only value of the other transitions. At most 50 elements.',
-            type: 'array',
-            maxItems: Order::MAX_LINES,
-            nullable: true,
-            items: new OA\Items(
-                required: ['variantId', 'quantity'],
-                properties: [
-                    new OA\Property(property: 'variantId', type: 'string', format: 'uuid', description: 'A variant of a line of the order (any letter case).'),
-                    new OA\Property(property: 'quantity', type: 'integer', minimum: 0, maximum: OrderLine::MAX_QUANTITY, description: 'Returned pieces, at most the quantity of the line.'),
-                ],
-                type: 'object',
-            ),
-        )]
         public mixed $lines,
     ) {
     }

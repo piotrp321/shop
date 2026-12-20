@@ -7,10 +7,6 @@ namespace App\Catalog\UI\Http;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Catalog\Application\Query\ListTaxClasses;
 use App\Catalog\Application\Query\TaxClassView;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\HandleTrait;
@@ -28,23 +24,6 @@ final class ListTaxClassesController
     }
 
     #[Route('/api/v1/admin/tax-classes', name: 'catalog_backoffice_tax_classes', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'listTaxClasses',
-        summary: 'Tax classes',
-        description: 'The tax classes a product can have, with Polish names for the product form. Requires the `catalog.products.view` permission.',
-        tags: ['Catalog'],
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'The tax classes.',
-                content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: TaxClassResponse::class))),
-            ),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `catalog.products.view` permission (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::CATALOG_PRODUCTS_VIEW)]
     public function __invoke(): JsonResponse
     {

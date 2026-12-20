@@ -6,6 +6,7 @@ namespace App\Pricing\Application\Query;
 
 use App\Pricing\Application\Port\ActivePromotion;
 use App\Pricing\Application\Port\ActivePromotions;
+use App\Pricing\Domain\Price\ProductId;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Price\VariantPrice;
 use App\Pricing\Domain\Price\VariantPriceRepository;
@@ -29,11 +30,13 @@ final readonly class CurrentEffectivePrices
      * A variant without an effective price (no catalog price, or one at a rate that is no longer the rate of its
      * class, see EffectivePrice) is left out: it cannot be bought until the price is repaired.
      *
-     * @param list<VariantId> $ids 1 to 4800 distinct ids
+     * @param list<VariantId>          $ids      1 to 4800 distinct ids
+     * @param array<string, ProductId> $products the product of each variant, by variant id, when the caller has it
+     *                                           from Catalog (ActivePromotions::at)
      *
      * @return array<string, CurrentEffectivePrice> by variant id, in the order of the ids
      */
-    public function at(array $ids, \DateTimeImmutable $moment): array
+    public function at(array $ids, \DateTimeImmutable $moment, array $products = []): array
     {
         $stored = [];
         foreach ($this->prices->findMany($ids) as $price) {
@@ -45,7 +48,7 @@ final readonly class CurrentEffectivePrices
             return [];
         }
 
-        $active = $this->promotions->at(array_values(array_map(static fn (VariantPrice $price): VariantId => $price->id(), $stored)), $moment);
+        $active = $this->promotions->at(array_values(array_map(static fn (VariantPrice $price): VariantId => $price->id(), $stored)), $moment, $products);
 
         $current = [];
         foreach ($ids as $id) {

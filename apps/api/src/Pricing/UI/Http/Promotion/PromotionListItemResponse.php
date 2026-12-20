@@ -5,41 +5,26 @@ declare(strict_types=1);
 namespace App\Pricing\UI\Http\Promotion;
 
 use App\Pricing\Application\Query\PromotionListItem;
-use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A promotion of the list. Times in UTC (RFC 3339); the period is [startsAt, endsAt).', required: ['id', 'name', 'type', 'benefitKind', 'benefitValue', 'categoryId', 'categoryName', 'minimumOrderGross', 'combinesWithCatalog', 'combinesWithCart', 'combinesWithCode', 'combinesWithFreeDelivery', 'startsAt', 'endsAt', 'status', 'variantCount', 'version'])]
 final readonly class PromotionListItemResponse
 {
     public function __construct(
-        #[OA\Property(format: 'uuid')]
         public string $id,
-        #[OA\Property(example: 'Jesień w górach')]
         public string $name,
-        #[OA\Property(enum: ['catalog', 'cart'])]
         public string $type,
-        #[OA\Property(enum: ['percent', 'amount', 'free_delivery'])]
         public string $benefitKind,
-        #[OA\Property(description: 'The percent, the amount in grosze, null for the free delivery.', nullable: true, example: 20)]
         public ?int $benefitValue,
-        #[OA\Property(description: 'The category of a catalog promotion of a category.', format: 'uuid', nullable: true)]
         public ?string $categoryId,
-        #[OA\Property(description: 'The name of the category; null without a category or when it no longer exists.', nullable: true)]
         public ?string $categoryName,
-        #[OA\Property(description: 'The minimum gross value of the goods of a cart promotion, in grosze.', nullable: true)]
         public ?int $minimumOrderGross,
         public bool $combinesWithCatalog,
         public bool $combinesWithCart,
         public bool $combinesWithCode,
         public bool $combinesWithFreeDelivery,
-        #[OA\Property(format: 'date-time', example: '2026-11-10T23:00:00+00:00')]
         public string $startsAt,
-        #[OA\Property(format: 'date-time', example: '2026-11-20T23:00:00+00:00')]
         public string $endsAt,
-        #[OA\Property(description: 'From the time of the server.', enum: ['planned', 'active', 'ended'])]
         public string $status,
-        #[OA\Property(example: 2)]
         public int $variantCount,
-        #[OA\Property(example: 1)]
         public int $version,
     ) {
     }

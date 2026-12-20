@@ -6,7 +6,6 @@ namespace App\Cart\UI\Http;
 
 use App\Cart\Domain\Cart;
 use App\Cart\Domain\Quantity;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -18,11 +17,9 @@ use Symfony\Component\Validator\Constraints as Assert;
  * `Assert\AtLeastOneOf` without internal messages, which reports the one message of the field. `Assert\Uuid` skips an
  * empty string, so `Assert\NotBlank` (with the UUID message, not "required") refuses it first.
  */
-#[OA\Schema(description: 'A variant of a product to add to the cart.', required: ['variantId', 'quantity'])]
 final readonly class AddCartItemRequest
 {
     public function __construct(
-        #[OA\Property(type: 'string', format: 'uuid', description: 'Variant id (UUID) of a product.')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Identyfikator wariantu jest wymagany.'),
             new Assert\Type('string', message: 'Identyfikator wariantu musi być UUID.'),
@@ -34,7 +31,6 @@ final readonly class AddCartItemRequest
             ),
         ])]
         public mixed $variantId,
-        #[OA\Property(type: 'integer', description: 'Units to add, from 1 to 99. The line of the variant may have at most 99 units.', minimum: Quantity::MIN, maximum: Cart::MAX_QUANTITY, example: 1)]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Ilość jest wymagana.'),
             new Assert\Type('integer', message: 'Ilość musi być liczbą całkowitą.'),

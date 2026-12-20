@@ -1,0 +1,9 @@
+# Justified exceptions of `make -C apps/api openapi-lint` (Redocly CLI), one place each.
+openapi.json:
+  operation-4xx-response:
+    # The list of the payment providers has no input and no authorization, so it has no client error to describe.
+    - '#/paths/~1api~1v1~1payment-providers/get/responses'
+openapi-admin.json:
+  no-ambiguous-paths:
+    # `templates` is no import id: the id is a UUID (the route requirement), so the two paths never match the same URL.
+    - '#/paths/~1api~1v1~1admin~1imports~1templates~1{type}'

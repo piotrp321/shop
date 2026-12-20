@@ -132,14 +132,14 @@ Dwie warstwy cache, każda z jasną rolą (decyzja `docs/adr/storefront-framewor
 
 ## Kontrakt API między aplikacjami
 
-- Źródłem prawdy jest specyfikacja OpenAPI generowana z kodu API (NelmioApiDocBundle).
-- Specyfikacja jest eksportowana do dwóch plików w repo i commitowana, więc każda zmiana kontraktu jest widoczna
+- Źródłem prawdy są dwa ręcznie utrzymywane dokumenty OpenAPI w repo, więc każda zmiana kontraktu jest widoczna
   w diffie PR: `apps/api/openapi.json` (sklep: endpointy publiczne i klienta) oraz `apps/api/openapi-admin.json`
   (panel: `/api/v1/admin`).
 - Z tych plików generowane są typowane klienty TypeScript (`openapi-typescript`): dla `store` tylko z pierwszego,
   dla `admin` tylko z drugiego. Fronty nie piszą ręcznie typów odpowiedzi API.
 - Zmiana w API, która łamie front, kończy się błędem `tsc` w CI, a nie błędem na produkcji.
-- CI sprawdza, czy wyeksportowane pliki są aktualne względem kodu.
+- Testy funkcjonalne API sprawdzają każdą odpowiedź z dokumentem, a CI, czy klienci są aktualni względem dokumentów
+  (`docs/features/api-contract/spec.md`).
 
 ## Sklep: renderowanie i SEO (apps/store)
 

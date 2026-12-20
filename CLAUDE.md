@@ -177,9 +177,12 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
 
 ## Kontrakt API, obrazy, cache, skala
 
-- Źródło prawdy: `apps/api/openapi.json` (sklep) i `apps/api/openapi-admin.json` (panel, `/api/v1/admin`); klient TS
-  każdego frontu generowany tylko z jego specyfikacji. Po zmianie endpointu lub DTO: `make -C apps/api openapi`
-  i `make api-client`, w tym samym commicie. Fronty używają wyłącznie wygenerowanego klienta. Zmiana kształtu żądania
+- Źródło prawdy: ręcznie utrzymywane `apps/api/openapi.json` (sklep) i `apps/api/openapi-admin.json` (panel,
+  `/api/v1/admin`), bez generowania z kodu (`docs/features/api-contract/spec.md`); klient TS każdego frontu generowany
+  tylko z jego dokumentu. Każda zmiana zachowania API widoczna dla klienta (endpoint, parametr, nagłówek, pole, status,
+  typ problemu) zmienia najpierw dokument, potem kod, i `make api-client`, w tym samym commicie; testy funkcjonalne
+  walidują odpowiedzi i udane żądania z dokumentem, a nowa operacja wymaga testu z odpowiedzią sukcesu. Fronty używają wyłącznie
+  wygenerowanego klienta. Zmiana kształtu żądania
   albo odpowiedzi API lub BFF zmienia też wołających spoza klientów (`git grep`: `load/`, `infra/k8s/smoke/`, `e2e/`,
   testy zgodności wejścia).
 - Oryginały zdjęć w Garage (prywatny bucket), serwowane wyłącznie przez imgproxy; podpisane adresy buduje API, klucz

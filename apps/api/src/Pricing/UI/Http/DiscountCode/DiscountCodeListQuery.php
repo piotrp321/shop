@@ -8,7 +8,6 @@ use App\Pricing\Application\Query\ListDiscountCodes;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -29,13 +28,11 @@ final readonly class DiscountCodeListQuery
     private const string PAGE_MESSAGE = 'Liczba kodów na stronie musi być od 1 do 100.';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: self::STATUS_MESSAGE),
             new Assert\Choice(choices: self::STATUSES, message: self::STATUS_MESSAGE),
         ])]
         public mixed $status = null,
-        #[OA\Property(type: 'string', nullable: true)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: self::PREFIX_MESSAGE),
             // The rule of texts (Text): the characters of the phrase as it came, then the length of the trimmed phrase.
@@ -43,14 +40,12 @@ final readonly class DiscountCodeListQuery
             new Assert\Length(min: 1, max: DiscountCodeValue::MAX_LENGTH, minMessage: self::PREFIX_MESSAGE, maxMessage: self::PREFIX_MESSAGE, charsetMessage: self::PREFIX_MESSAGE, normalizer: [Text::class, 'normalize']),
         ])]
         public mixed $q = null,
-        #[OA\Property(type: 'string', nullable: true)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: self::CURSOR_MESSAGE),
             new Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH, minMessage: self::CURSOR_MESSAGE, maxMessage: self::CURSOR_MESSAGE, charsetMessage: self::CURSOR_MESSAGE),
         ])]
         public mixed $after = null,
         // Digits only, so neither "2.5" nor "1e2" is a page size; an empty one is no number for the range.
-        #[OA\Property(type: 'integer', default: ListDiscountCodes::DEFAULT_PER_PAGE)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: self::PAGE_MESSAGE),
             new Assert\Regex(pattern: '/^[0-9]{1,6}$/D', message: self::PAGE_MESSAGE),

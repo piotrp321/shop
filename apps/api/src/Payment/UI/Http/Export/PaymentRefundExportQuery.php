@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Payment\UI\Http\Export;
 
 use App\Payment\UI\Http\Backoffice\PaymentRefundListQuery;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -16,7 +15,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class PaymentRefundExportQuery
 {
     public function __construct(
-        #[OA\Property(type: 'string', enum: PaymentRefundListQuery::STATES, default: 'pending')]
         public mixed $state = 'pending',
     ) {
     }
