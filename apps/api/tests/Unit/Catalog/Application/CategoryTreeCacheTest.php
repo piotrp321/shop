@@ -58,6 +58,17 @@ final class CategoryTreeCacheTest extends TestCase
         self::assertSame(2, $this->categories->reads);
     }
 
+    public function testADownVersionIsNotAskedAgainOnEveryCall(): void
+    {
+        $this->version->down = true;
+        $this->slugs();
+        $this->version->down = false;
+
+        self::assertSame(['bieganie'], $this->slugs());
+        self::assertSame(['bieganie'], $this->slugs());
+        self::assertSame(3, $this->categories->reads, 'within the pause every call reads the tree and never the version');
+    }
+
     /**
      * @return list<string>
      */
