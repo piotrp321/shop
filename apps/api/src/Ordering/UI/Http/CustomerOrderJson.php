@@ -10,7 +10,7 @@ use App\Ordering\Application\View\CustomerOrderView;
 use App\Ordering\Application\View\OrderLineView;
 
 /**
- * The bodies of the order history endpoints of the store, in the schemas of nelmio_api_doc.yaml (default area):
+ * The bodies of the order history endpoints of the store, in the schemas of openapi.json:
  * CustomerOrder (with CustomerOrderLine) and CustomerOrderList. Moments in RFC 3339 and UTC.
  */
 final class CustomerOrderJson

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Cart\UI\Http;
 
 use App\Cart\Application\Query\GetCart;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -20,7 +19,6 @@ final readonly class CartQuery
     private const string CHARSET_MESSAGE = 'Kod rabatowy zawiera niedozwolone znaki.';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true)]
         #[Assert\Sequentially([
             new Assert\Type('string', message: self::TYPE_MESSAGE),
             new Assert\Length(max: GetCart::MAX_DISCOUNT_CODE_LENGTH, maxMessage: self::LENGTH_MESSAGE, charsetMessage: self::CHARSET_MESSAGE),

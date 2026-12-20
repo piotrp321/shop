@@ -292,6 +292,9 @@ final class ContentEndpointsTest extends WebTestCase
 
         $this->send('PUT', self::ADMIN.'/home-sections/'.$this->idOf($new), ['kind' => 'new', 'title' => 'X', 'categoryId' => null, 'position' => 2, 'active' => true, 'version' => 1]);
         $this->assertProblem(409);
+        $read = $this->send('GET', self::ADMIN.'/home-sections/'.$this->idOf($new));
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['Promocje', 2], [$read['title'], $read['version']]);
         $this->send('GET', self::ADMIN.'/home-sections/'.self::UNKNOWN);
         $this->assertProblem(404);
     }

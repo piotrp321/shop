@@ -206,7 +206,8 @@ zakupu i porty do Catalog, Pricing i Inventory.
 - Zapytanie `GetProductOffers(productIds, withLowestPriorPrice)` (1–1000 id, `MAX_BATCH_PRODUCTS`; inaczej
   `InvalidProductOffersQuery`, `InvalidInput`; endpoint sklepu przyjmuje najwyżej 48, `MAX_PRODUCTS`) w
   `Cart_Application`: warianty z `ProductCatalog::variantsOf` (Catalog `ListProductVariants`), ceny skuteczne
-  z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą) i stany z poziomem z `StockAvailability` (Inventory
+  z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą i produktem każdego wariantu z `variantsOf`, żeby Pricing
+  czytał kategorie promocji po produktach, bez ponownego odczytu wariantów) i stany z poziomem z `StockAvailability` (Inventory
   `GetStockLevels`). Każdy port dostaje najwyżej tyle, ile przyjmuje zapytanie, które woła (100 produktów, 4800
   wariantów; stałe portów pilnuje `CartPortLimitsTest`), więc strona sklepu to jedno wywołanie każdego portu, a paczka
   indeksu 500 produktów kilka wywołań `variantsOf` i zwykle po jednym cen i stanów (bez wariantów ceny i stany nie są
@@ -358,7 +359,7 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 |---|---|---|
 | `ProductCatalog::summaries(variantIds)` → `VariantSummary {variantId, productId, name, label, image}` | `QueryBusProductCatalog` | Catalog `GetVariantSummaries` |
 | `ProductCatalog::variantsOf(productIds)` → `ProductVariants {productId, variantAxes, variants: [{variantId, label}]}` | `QueryBusProductCatalog` | Catalog `ListProductVariants` |
-| `CartPrices::current(variantIds, withLowestPriorPrice = false)` → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
+| `CartPrices::current(variantIds, withLowestPriorPrice = false, products = [])` (`products`: produkt wariantu po id wariantu, gdy wołający go ma) → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
 | `CartQuote::quote(lines {variantId, quantity}, discountCode, methods, pricedOnly)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie), pricedOnly: cena brutto po wariancie}` (0–50 linii do wyceny i pozostałe linie koszyka `pricedOnly`, razem 1–50; bez linii nic nie jest wyceniane) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
 | `CartDelivery::methods()` → `list<CartDeliveryOption {methodId, name, description, kind, priceGross, freeFromGross}>` (aktywne metody po pozycji, bez szablonu linku śledzenia; koszt liczy `CartQuote`) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
 | `StockAvailability::of(variantIds)` → `VariantAvailability {variantId, available, level}` | `QueryBusStockAvailability` | Inventory `GetStockLevels` |
@@ -769,8 +770,10 @@ W `apps/api/tests/Integration`:
   Omnibus tylko z flagą; wycena `QueryBusCartQuote` z kodem zastosowanym, odrzuconym i pustym, linia bez ceny pominięta)
   i Inventory na wariantach.
 - `Cart/ProductOfferFactsTest`: fakty indeksu z ceną skuteczną wariantu w promocji, bez zapytań Omnibusa.
-- `Cart/GetProductOffersTest`: 48 produktów po 100 wariantów z wariantem w promocji to sześć zapytań (warianty, ceny,
-  promocje aktywne, historia i promocje okna Omnibusa, stany).
+- `Cart/GetProductOffersTest`: 48 produktów po 100 wariantów z wariantem w promocji to osiem zapytań (warianty, ceny,
+  promocje aktywne wariantów i kategorii, historia i promocje okna Omnibusa wariantów i kategorii, stany); aktywna
+  promocja kategorii nadrzędnej (kategoria główna i dodatkowa produktu) daje cenę, cenę Omnibus z wcześniejszej promocji
+  tej kategorii i stany bez odczytu wariantów z Catalog poza `variantsOf`, ze stałą liczbą zapytań.
 - `Cart/MergeGuestCartTest`: wymuszony błąd w trakcie scalenia wycofuje całość (gość `open`, klient bez zmian, także
   przy pierwszym scaleniu klienta bez koszyka); **scalenie z wygasłym koszykiem klienta zapisanym w bazie: stare linie
   usunięte, zapisane tylko linie gościa, `expires_at` odnowione**.

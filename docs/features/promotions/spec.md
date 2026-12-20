@@ -78,7 +78,7 @@ Decyzje właściciela z 2026-12-13.
 | Context | Odpowiada za |
 |---|---|
 | Pricing | promocje, kombinacje, cena skuteczna, cena Omnibus, wycena koszyka (`QuoteBasket`), blokada ceny w aktywnej promocji |
-| Catalog | `GetVariantSummaries`, `GetVariantCategories`, `GetCategoryNames`, `GetCategoryMembershipHistory`; dziennik przynależności do kategorii; przebudowa cen poddrzewa kategorii |
+| Catalog | `GetVariantSummaries`, `GetVariantCategories`, `GetProductCategories`, `GetCategoryNames`, `GetCategoryMembershipHistory`; dziennik przynależności do kategorii; przebudowa cen poddrzewa kategorii |
 | Cart | oferta produktów listy z ceną skuteczną i Omnibusem; koszyk z wyceną Pricing (rabat koszykowy, darmowa dostawa, koszt metod dostawy) |
 | Ordering | kopiuje wycenę: ceny skuteczne, kopię promocji w pozycji, kopię promocji koszykowej i darmowej dostawy |
 | Sklep, panel | wyświetlanie wartości z API; żadnych obliczeń cen ani Omnibusa |
@@ -229,7 +229,8 @@ to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytan
   i `promotion: {promotionId, name, benefitKind, benefitValue, endsAt, lowestPriorGross | null, discountShown} | null`
   (promocja, która wyznaczyła cenę; `discountShown` jest prawdą tylko po odczycie Omnibusa, gdy ten istnieje i cena
   skuteczna jest niższa; Cart przekazuje dalej `promotion` tylko wtedy, inaczej cena jest prezentowana jak katalogowa, R8). Ceny, promocje wariantów i promocje kategorii produktów wariantów (przez
-  `GetVariantCategories`) to osobne zapytania. `lowestPriorGross` jest liczone tylko z flagą `withLowestPriorPrice`
+  `GetVariantCategories`, a przez `GetProductCategories`, gdy wołający poda produkt każdego wariantu w `productIds`, jak
+  oferta listy) to osobne zapytania. `lowestPriorGross` jest liczone tylko z flagą `withLowestPriorPrice`
   (endpoint ofert listy) dla wariantów w promocji i nigdy gdy cena skuteczna nie jest niższa od Omnibusa (R8). Koszyk,
   zamówienie i indeks go nie potrzebują. `version` to wersja ceny katalogowej.
 - Panel: `ListPromotions(status?, after, perPage)` (keyset po `(starts_at DESC, id)`; `perPage` 1–100, domyślnie 25;

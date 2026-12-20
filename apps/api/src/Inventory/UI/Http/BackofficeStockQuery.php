@@ -7,7 +7,6 @@ namespace App\Inventory\UI\Http;
 use App\Inventory\Application\Query\ListBackofficeStock;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -46,18 +45,14 @@ final class BackofficeStockQuery
         #[Assert\Uuid]
         public readonly ?string $category = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
         public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // A string checked by validateLevel: a value of another kind (`level[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: self::LEVELS, nullable: true)]
         public readonly mixed $level = null,
         // A UUID checked by validateProductId: a value of another kind (`productId[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', nullable: true)]
         public readonly mixed $productId = null,
         // A UUID checked by validateWarehouseId: a value of another kind (`warehouseId[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', nullable: true)]
         public readonly mixed $warehouseId = null,
     ) {
     }

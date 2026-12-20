@@ -15,6 +15,7 @@ use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -48,6 +49,7 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         $oldToken = $this->tokenOf($orderId);
         $this->clearSentEvents();
 
+        ApiContract::acceptNonCanonicalInput('the e-mail is sent between spaces the API trims');
         $order = $this->change($orderId, ['version' => 2, ...self::COURIER, 'email' => ' Anna.Nowak@example.com ', 'phone' => '+48 601-200-300', 'street' => 'Krótka 2/4', 'billingDetails' => self::BILLING], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE], 'ola'));
 
         self::assertResponseStatusCodeSame(200);
@@ -135,6 +137,7 @@ final class ChangeOrderDetailsEndpointTest extends WebTestCase
         $token = $this->tokenOf($orderId);
         $this->clearSentEvents();
 
+        ApiContract::acceptNonCanonicalInput('the details are sent between spaces the API trims');
         $order = $this->change($orderId, ['version' => 2, ...self::COURIER, 'email' => ' jan@example.com ', 'fullName' => ' Jan Kowalski ', 'phone' => '600 100 200'], self::staff([DefaultStaffRoles::CUSTOMER_SERVICE]));
 
         self::assertResponseStatusCodeSame(200);

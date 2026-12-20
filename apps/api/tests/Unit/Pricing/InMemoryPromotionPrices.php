@@ -35,6 +35,8 @@ final class InMemoryPromotionPrices implements ActivePromotions, OmnibusHistory
     private array $history = [];
     /** @var list<array{list<string>, \DateTimeImmutable}> the ids and the moment of every at() call */
     public array $activeReads = [];
+    /** @var list<array<string, string>> the product by variant id given to every at() call */
+    public array $productMaps = [];
     /** @var list<\DateTimeImmutable> the moment of every cartAt() call */
     public array $cartReads = [];
     /** @var list<list<string>> the variant ids of every prices() call */
@@ -76,10 +78,11 @@ final class InMemoryPromotionPrices implements ActivePromotions, OmnibusHistory
         return $this;
     }
 
-    public function at(array $variantIds, \DateTimeImmutable $moment): array
+    public function at(array $variantIds, \DateTimeImmutable $moment, array $products = []): array
     {
         $keys = array_map(static fn ($id): string => $id->toString(), $variantIds);
         $this->activeReads[] = [$keys, $moment];
+        $this->productMaps[] = array_map(static fn ($id): string => $id->toString(), $products);
         $active = [];
         foreach ($this->promotions as ['promotion' => $promotion, 'variantIds' => $ids]) {
             if (!$promotion->period->isActiveAt($moment)) {

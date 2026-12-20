@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Invoicing;
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Invoicing\Application\Command\IssueInvoiceForOrder;
 use App\Tests\Integration\Invoicing\InvoicingFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
@@ -84,6 +85,7 @@ final class CustomerInvoiceEndpointTest extends WebTestCase
             \assert(\is_string($id));
             $ids[] = $id;
         }
+        ApiContract::acceptNonCanonicalInput('an id that is no UUID is answered like an unknown order');
         self::assertSame([], $this->json('/api/v1/me/orders/not-a-uuid/invoices', TestTokenFactory::customer()));
 
         $unknown = $this->json('/api/v1/me/invoices/0192f0c4-7c1a-7c4e-9a6e-00000000ffff/pdf', TestTokenFactory::customer());

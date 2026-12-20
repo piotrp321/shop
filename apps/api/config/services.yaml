@@ -871,3 +871,8 @@ when@test_oidc:
         # Like `test`: the test clients of the outage tests set the web mode in the CLI process of PHPUnit.
         app.database.persistent_connections: false
         app.search.persistent_connections: false
+    services:
+        # The outage answers (503) of the secured operations are validated against the documents like in `test`.
+        App\Tests\Support\Contract\ContractValidationSubscriber:
+            autowire: true
+            autoconfigure: true

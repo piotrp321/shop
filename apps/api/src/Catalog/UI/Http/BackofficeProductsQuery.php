@@ -10,7 +10,6 @@ use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\ProductOfferFilterRules;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -48,12 +47,10 @@ final class BackofficeProductsQuery
         #[Assert\Choice(choices: ['draft', 'published'], message: self::BAD_STATUS)]
         public readonly ?string $status = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
         public readonly mixed $sort = null,
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
         public readonly mixed $images = null,
         #[Assert\Choice(choices: [self::AVAILABLE, self::UNAVAILABLE], message: self::BAD_AVAILABILITY)]
         public readonly ?string $availability = null,

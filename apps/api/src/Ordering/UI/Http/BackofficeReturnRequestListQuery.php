@@ -8,7 +8,6 @@ use App\Ordering\Application\Query\ListBackofficeReturnRequests;
 use App\Ordering\Application\Query\ReturnRequestSearch;
 use App\Ordering\Domain\ControlCharacters;
 use App\Ordering\Domain\OrderOwner;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -31,10 +30,8 @@ final class BackofficeReturnRequestListQuery
         #[Assert\Length(min: 1, max: BackofficeOrderListQuery::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,
         // A string checked by validateSearch: the number of an order or of a request (ReturnRequestSearch).
-        #[OA\Property(type: 'string', nullable: true, maxLength: ReturnRequestSearch::MAX_LENGTH)]
         public readonly mixed $q = null,
         // A string checked by validateCustomer: the `sub` of an account.
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: OrderOwner::MAX_CUSTOMER_ID_LENGTH)]
         public readonly mixed $customerId = null,
     ) {
     }

@@ -8,6 +8,7 @@ use App\Cart\Application\Port\CartPrice;
 use App\Cart\Application\Port\CartPrices;
 use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
+use App\Cart\Domain\ProductId;
 use App\Cart\Domain\VariantId;
 use App\Cart\Domain\VariantPromotion;
 use App\Pricing\Application\Query\GetCurrentPrices;
@@ -30,13 +31,17 @@ final class QueryBusCartPrices implements CartPrices
         $this->messageBus = $queryBus;
     }
 
-    public function current(array $ids, bool $withLowestPriorPrice = false): array
+    public function current(array $ids, bool $withLowestPriorPrice = false, array $products = []): array
     {
         if ([] === $ids) {
             return [];
         }
 
-        $current = $this->handle(new GetCurrentPrices(array_map(static fn (VariantId $id): string => $id->toString(), $ids), $withLowestPriorPrice));
+        $current = $this->handle(new GetCurrentPrices(
+            array_map(static fn (VariantId $id): string => $id->toString(), $ids),
+            $withLowestPriorPrice,
+            array_map(static fn (ProductId $id): string => $id->toString(), $products),
+        ));
         \assert(\is_array($current));
 
         $prices = [];

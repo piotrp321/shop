@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Backoffice;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Backoffice\Application\Security\PermissionCatalog as P;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
 use Jose\Component\Core\JWK;
@@ -205,6 +206,9 @@ final class StaffMeEndpointTest extends WebTestCase
     #[DataProvider('authorizationHeaders')]
     public function testAuthorizationHeaderSyntaxIsMatchedAsTheExtractorDefines(string $header, int $status): void
     {
+        if ('Bearer %s' !== $header) {
+            ApiContract::acceptNonCanonicalInput('the header separates the scheme and the token otherwise than RFC 6750 does');
+        }
         $client = static::createClient();
         $client->request('GET', '/api/v1/admin/me', server: ['HTTP_AUTHORIZATION' => \sprintf($header, TestTokenFactory::staff(['admin']))]);
 
