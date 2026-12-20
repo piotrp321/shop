@@ -7,27 +7,28 @@ spełnieniu wymagań plan się usuwa.
 ## Stan
 
 Serwer worf.pl: 8 współdzielonych vCPU (Ryzen 9 9900X), 32 GB RAM, profil danych `server` (10 mln produktów). Ostatni
-pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8.
+pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar diagnostyczny etapu 2:
+`docs/reports/perf-stage2-2026-12-20.md`; diagnoza etapu 3: `docs/reports/perf-stage3-2026-12-20.md`.
 
 | Wymaganie | Stan na worf.pl |
 |---|---|
 | W2, W8, W14, W16 | spełnione |
-| W1 | niespełnione: w API rodzaj `home_deep` ma p50 214 ms przy progu 200 ms (cała mieszanka: p50 21, p95 217, p99 279 ms). Strony sklepu: mieszanka w progach, najgorszy rodzaj `home_deep` p99 502 ms; pozostałych percentyli rodzajów raport nie podaje |
+| W1 | niespełnione: rodzaj `home_deep` ma w API p50 312 ms (próg 200), w sklepie p95 630 ms (próg 500) i p99 785 ms (2026-12-20, dzień, 14 min po restarcie PostgreSQL; 2026-12-19 API p50 214 ms). Pozostałe rodzaje w progach; większość rodzajów ma mniej niż 1000 próbek chybień, `phrase_deep` niezmierzony (błąd generatora adresów) |
 | W9 | przepustowość utrzymana; 0,04% błędów listingów (odmowy `no_slot` i przekroczenia czasu ES) |
-| W10 | niespełnione: tempo nieutrzymane już przy 37 stronach/s (cel 150), strony p50 3,0–3,9 s |
-| W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms) |
-| W15 | CPU 77–88% w W10; iowait 14–23% przy zmianie nazwy działu; working set ES 81–90% limitu (cache plików indeksu) |
+| W10 | niespełnione: 37,5 strony/s utrzymane (2026-12-20), przy 75 wymaganych ok. 50–57 stron/s przy pełnym węźle, strony p50 2,4–3,0 s. Etap `shop` w `measure` wysyłał strony do `store:3000` z pominięciem Varnisha; od 2026-12-20 idzie przez Varnish z modelem `realistic` (decyzja właściciela), wynik wymaga ponownego pomiaru |
+| W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms 2026-12-19, 538 ms 2026-12-20) |
+| W15 | CPU 72% przy 37,5 strony/s i 92% przy próbie 75 stron/s (`steal` 0,13–0,15 rdzenia); iowait 14–23% przy zmianie nazwy działu; working set ES 81–90% limitu (cache plików indeksu); PostgreSQL 8–9 GiB z 10 GiB bez osiągnięcia limitu w W10, limit osiągany przy weryfikacji W13 |
 | W17 | tempo utrzymane, świeżość p95 12,2 s (etap 4 raportu); bez przebiegu akceptacyjnego |
 | W18 | 21,3 min przy 4 replikach `worker-indexing` (chart), 13,9 min przy 8 (limit 30 min; `docs/reports/indexing-replicas-2026-12-20.md`) |
 | W19 | 60–86 min zależnie od `steal` (limit 60 min) |
-| W13 | zaliczone w zakresie scenariusza; `demo-data:verify` sprawdza też zgodność indeksu z bazą na próbie produktów i podwójne płatności, jeszcze bez przebiegu na serwerze |
+| W13 | niezaliczone na danych (2026-12-20): 24 zamówienia z sumą linii różną od sumy, 2581 zamówień generatora z niespójną dostawą, 24 wiadomości w `failed`. Zgodność indeksu z bazą i podwójne płatności bez naruszeń; `--scoped` ok. 2 min |
 | W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
 
-Skala luki w W10: przy 37 stronach/s węzeł zużywa 6,3–7,1 rdzenia, czyli co najmniej 170–190 ms CPU na stronę łącznie
-we wszystkich usługach (sklep 2,2–2,8 rdzenia, Elasticsearch 1,4–2,1, API 0,7–0,8, PostgreSQL 0,6, `store-checkout`
-0,4–0,5). 150 stron/s w 70% z 8 vCPU (W15) to średnio ok. 37 ms na stronę. Niewyjaśnione: cztery repliki sklepu
-zużywały po 0,55–0,7 rdzenia, a strony czekały ok. 3 s; trafień Varnisha ani czasu serwera API i Next w tym przebiegu
-nie zebrano. Pomiaru całego sklepu na obecnej architekturze (HTML wyłącznie w Varnishu) lokalnie nie ma.
+Skala luki w W10 (2026-12-20, strony bez Varnisha): węzeł zużywa 126–149 ms CPU na stronę łącznie we wszystkich
+usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). 150 stron/s w 70%
+z 8 vCPU (W15) to średnio ok. 37 ms na stronę. Przy 75 stronach/s strony czekają 2,4–3,0 s, a lekkie trasy sklepu 20 ms;
+PostgreSQL i pula `search` ES nie mają kolejki, API odmawia części zapytań ES (`no_slot`), wolne zapytania ES to
+w 97% fasety. Trafienie Varnisha kosztuje praktycznie nic.
 
 ## Decyzje właściciela (2026-12-20)
 
@@ -92,6 +93,24 @@ wyłącznie w Varnishu. Podstawą jest zmierzony koszt CPU na stronę i suma sza
 ok. 37 ms na stronę („Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
 a nie dopiero w etapie 5.
 
+Wynik etapu 3 (2026-12-20, szacunek, bo W10 przez Varnish nie był jeszcze mierzony):
+
+- Trafienia cache HTML w mieszance `browse` z modelem `realistic` (symulacja na drzewie i liczbach produktów
+  serwera, TTL z F5): ok. 31–39% stron katalogu; dolna granica z limitem obiektów przybliżającym 512 MB Varnisha.
+  Symulacja nie ma unieważnień (zapisy, `purge-all`), więc w przebiegu z zapisami trafień będzie mniej.
+- Koszt W10 przez Varnish: ok. 87–114 ms CPU na odsłonę (render 110–133 ms na chybienie, 0,55–0,62 renderu na
+  odsłonę, `store-checkout` 12–13 ms, pozostałe usługi 14–19 ms). Render lekkiej strony to 34–37 ms CPU sklepu,
+  strony działu 59–67 ms, trasy BFF przy każdej odsłonie ok. 9 ms.
+- Pozycje techniczne backlogu (#781, P1–P7, bez pracy samego frameworka Next.js): 10–17 ms na odsłonę. Decyzje
+  o cache: D2 nakłada się z P1 (razem najwyżej ok. 4 ms), D1 daje 6–10 ms tylko z unieważnianiem HTML wyszukiwarki po
+  produktach (dłuższy TTL bez niego łamie W16). Razem ok. 17–28 ms; luka do 37 ms się nie domyka: zostaje ok. 59–97 ms
+  na odsłonę, czyli 8 vCPU unosi ok. 58–95 stron/s w 70% CPU.
+- Warianty do decyzji właściciela przed etapem 4: A obniżenie celu W10 (np. 75 stron/s; 0 EUR), B drugi węzeł 8 vCPU
+  dla sklepu i API (ok. 27–30 EUR/mies. i praca nad klastrem dwuwęzłowym), C jeden serwer 16 vCPU (cena według
+  dostawcy, przeniesienie danych), D model W10 z sesją kilku stron (zmiana `spec.md`), E druga warstwa cache stron
+  (wymaga wyraźnej zgody, niebadana). B i C dają budżet ok. 75 ms na odsłonę i nie gwarantują W10; górną część
+  przedziału pokrywa dopiero ok. 21 vCPU.
+
 ### Etap 4: strażnik liczby zapytań
 
 Każda poprawiona gorąca ścieżka (listing, strona produktu, koszyk, zamówienie) dostaje test, że liczba zapytań SQL
@@ -102,9 +121,6 @@ dokładnej liczby zapytań.
 
 Hipotezy i pozycje do sprawdzenia, nie ustalenia.
 
-- **W10:** gdzie czekają żądania: niski odsetek trafień Varnisha w mieszance ruchu, kolejka do API i ES (odmowy
-  `no_slot`, 16 miejsc na pod), generator k6 na tym samym węźle czy `steal`.
-- **Elasticsearch:** 60–95 ms CPU na listing; fasety całego katalogu 276–650 ms na jednym wątku (jeden shard).
 - **Pamięć:** limity PostgreSQL (`shared_buffers` 1 GB, limit 10 GiB) i ES (8 GiB) pochodzą z serwera 24 GB, a zmianę
   nazwy działu ograniczały odczyty PostgreSQL z dysku. Ile z 32 GB jest wolne pod obciążeniem.
 - **Zapis na dysk:** czy tempo `fsync` ogranicza zamówienia (W6, W11): test `fio` na obecnej maszynie i czas zapisu

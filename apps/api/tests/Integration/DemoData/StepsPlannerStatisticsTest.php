@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
-use App\DemoData\Copy\Sql;
 use App\Tests\Support\StatementCounter;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -105,15 +104,5 @@ final class StepsPlannerStatisticsTest extends KernelTestCase
         // Every temporary table of the steps is analyzed: each one is read after it is filled.
         self::assertSame([], array_keys(array_diff_key($everyCreated, $analyzed)), 'Temporary tables without an ANALYZE.');
         self::assertArrayHasKey('demo_stock_line', $analyzed, 'The steps create the temporary tables of the stock step.');
-    }
-
-    private function estimatedRows(string $table): int
-    {
-        $plan = json_decode(Sql::string($this->connection()->fetchOne('EXPLAIN (FORMAT JSON) SELECT * FROM '.$table)), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertIsArray($plan);
-        self::assertIsArray($plan[0] ?? null);
-        self::assertIsArray($plan[0]['Plan'] ?? null);
-
-        return Sql::int($plan[0]['Plan']['Plan Rows'] ?? null);
     }
 }

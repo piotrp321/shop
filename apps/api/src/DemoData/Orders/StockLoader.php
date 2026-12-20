@@ -261,6 +261,13 @@ final readonly class StockLoader
         $h = static fn (string $hash, int $at): string => \sprintf(self::HASH_INT, $hash, $at);
         $parameters = ['start' => $parameters['start'], 'seed' => $parameters['seed']];
         $this->connection->executeStatement('DROP TABLE IF EXISTS demo_transfer_pool, demo_transfer, demo_transfer_line, demo_transfer_moved, demo_transfer_running');
+        // The statistics of the tables load() has just filled in this transaction, before the reads below join them. The
+        // ones in pg_class may count none of these rows: a vacuum of another session (autovacuum) does not count the rows
+        // of a transaction in progress and sets reltuples to 0 while their pages are there. The planner then expects one
+        // row and may loop over the whole table for each row of the other side (the insert of the new warehouse rows: over
+        // a minute instead of a fraction of a second at 200 000 variants, StockTransfersPoolScaleTest). ANALYZE counts the
+        // rows of its own transaction and keeps such a vacuum off the tables until the commit.
+        $this->connection->executeStatement('ANALYZE inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item');
         // Each variant of the run with units in one of its warehouses, with the units its lines may move together.
         $this->connection->executeStatement(
             "CREATE TEMP TABLE demo_transfer_pool AS
@@ -348,6 +355,8 @@ final readonly class StockLoader
              JOIN (SELECT transfer_id, count(*) AS lines, sum(quantity) AS units FROM demo_transfer_line GROUP BY transfer_id) q ON q.transfer_id = t.id
              ORDER BY t.created_at, t.id",
         );
+        // The movements below join the transfers just inserted.
+        $this->connection->executeStatement('ANALYZE inventory_stock_transfer');
         $this->connection->executeStatement(
             "SELECT setval(pg_get_serial_sequence('inventory_stock_transfer', 'number'), max(number)) FROM inventory_stock_transfer HAVING count(*) > 0",
         );
@@ -376,6 +385,10 @@ final readonly class StockLoader
              ) e",
             $parameters,
         );
+        // Statistics of the movements as they are now, with the ones of the transfers, for every read of them below: the
+        // transfer types are not in the statistics taken before them, and from an empty table the planner loops over the
+        // movements for every row.
+        $this->connection->executeStatement('ANALYZE inventory_stock_movement');
         $this->connection->executeStatement(
             "CREATE TEMP TABLE demo_transfer_moved AS
              SELECT m.variant_id, m.warehouse_id, sum(m.physical_delta) AS delta, count(*) AS movements, max(m.occurred_at) AS last_at
@@ -406,8 +419,7 @@ final readonly class StockLoader
              WINDOW w AS (PARTITION BY x.variant_id ORDER BY x.occurred_at, x.id ROWS UNBOUNDED PRECEDING)',
         );
         $this->connection->executeStatement('DELETE FROM demo_transfer_running WHERE (physical_after, reserved_after) = (physical, reserved)');
-        // Statistics of the movements as they are now: from an empty table the planner loops over them for every row.
-        $this->connection->executeStatement('ANALYZE demo_transfer_running, inventory_stock_movement');
+        $this->connection->executeStatement('ANALYZE demo_transfer_running');
         $this->connection->executeStatement(
             'UPDATE inventory_stock_movement m SET physical_after = r.physical, reserved_after = r.reserved FROM demo_transfer_running r WHERE m.id = r.id',
         );

@@ -321,7 +321,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   kontaktu, kod z trzech liter miasta i numeru) oraz dane do faktury (`billing_details`: osoba z imieniem i adresem
   kontaktu, albo firma, patrz niżej), jak wymaga kasa (D12 w `docs/features/checkout-delivery/spec.md`). Około 10% kont
   to firmy (każde ich zamówienie, także kurierskie, ma tę samą firmę w `billing_details`: nazwa ze słownika w kodzie,
-  NIP z poprawną sumą kontrolną, adres w mieście kontaktu), a około 10% zamówień gości ma własną firmę (założenie demo,
+  NIP z poprawną sumą kontrolną i kodem urzędu, który przyjmuje KSeF, adres w mieście kontaktu), a około 10% zamówień gości ma własną firmę (założenie demo,
   nie dane rynkowe; zasady: D14 w `docs/features/invoicing/spec.md`). Firmę losują osobne strumienie `Prng`
   (`account-company`, `guest-company`, `CompanyBuyers`), więc osoby, konta, zamówienia i dostawy są takie, jak bez nich. Wysłane, dostarczone i zwrócone
   zamówienie metody z szablonem śledzenia ma numer przesyłki (`PL` i 12 cyfr, zgodny z `TrackingNumber`), pozostałe
@@ -568,7 +568,8 @@ kodem 1 i listą naruszeń, gdy:
   same sprawdzenia spójności: sum, płatności, stanów i cen linii);
 - `reserved` wariantu różni się od sumy aktywnych linii rezerwacji, ostatni ruch wariantu nie zgadza się ze stanem
   albo zamówienie `paid` nie ma aktywnej rezerwacji;
-- suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, sumy netto,
+- suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, rabaty linii nie
+  są sumą rabatu kodu (`discount_gross`) i rabatu koszykowego (`cart_promotion_gross`), sumy netto,
   VAT i brutto linii z `delivery_net`, `delivery_vat` i `delivery_gross` różnią się od sum zamówienia, opłacone
   zamówienie nie ma płatności z tą kwotą albo zamówienie z kodem nie ma użycia kodu;
 - zamówienie ma dwie albo więcej udanych płatności bez oznaczenia do zwrotu (`refund_required_reason`; druga udana
@@ -578,9 +579,10 @@ kodem 1 i listą naruszeń, gdy:
   udziałów) albo udział ma stawkę, której nie ma żadna linia;
 - zamówienie generatora nie ma metody dostawy, albo jego punkt odbioru, adres dostawy, dane do faktury i numer przesyłki
   nie pasują do metody i statusu: zamówienie do punktu ma kopię punktu ze wszystkimi sześcioma polami, dane do faktury
-  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy z NIP); numer przesyłki
-  ma tylko wysłane zamówienie metody z szablonem i ma kształt `TrackingNumber` (jego brak weryfikator pomija, bo pracownik
-  może go dodać albo usunąć);
+  i metodę typu `pickup_point` (gdy metoda jest w `delivery_method`), a zamówienie bez punktu ma adres (i `billing_details` tylko firmy); firma w danych do faktury przy każdej metodzie ma
+  NIP, a NIP ma kształt, który przyjmuje KSeF (`Nip::hasTaxOfficeCode()`); numer przesyłki ma tylko wysłane zamówienie i ma kształt
+  `TrackingNumber` (metody bez szablonu też: pracownik, a w nim symulator ruchu demo, może numer dodać, zmienić albo usunąć
+  przy każdej metodzie, więc weryfikator nie sprawdza, czy numer ma metoda z szablonem, ani czy go brakuje);
 - zwrot po anulowaniu zamówienia generatora nie jest jego sumą brutto z dostawą, albo suma zwrotów towaru nie jest
   wartością zwróconych sztuk według `Order::refundOf()` (z dostawą, gdy zamówienie jest `returned`);
 - `payment_state` zamówienia różni się od tego, co wyprowadzają jego status, płatność i zwroty (niezrealizowany zwrot daje
