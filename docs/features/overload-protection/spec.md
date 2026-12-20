@@ -1,6 +1,6 @@
 # PERF-3: odporność na przeciążenie i izolacja ścieżek
 
-Epik programu wydajności (`docs/features/performance-program/plan.md`).
+Epik programu wydajności (`docs/features/performance-program/spec.md`).
 
 **Cel:** przeciążenie albo awaria wyszukiwarki i ciężkie zapytania panelu nie zatrzymują koszyka, składania zamówień
 ani `/health`, a błąd wyszukiwarki nie daje HTTP 500 strony sklepu.
@@ -154,7 +154,7 @@ płatności demo.
   - To stan przejściowy, a nie docelowe zachowanie zdrowego sklepu. PERF-3 go dopuszcza, bo izolacja koszyka i kasy ma
     pierwszeństwo, a czekanie w wątkach PHP jej nie zachowuje (E10).
   - W8 bez obniżenia wymagań (100 pełnych odpowiedzi, najwolniejsza do 2 s) jest obowiązkowym kryterium akceptacji
-    PERF-5 (`docs/features/performance-program/plan.md`).
+    PERF-5 (`docs/features/performance-program/spec.md`).
   - Sposób spełnienia wybiera PERF-5 pomiarem. Same repliki API nie są założonym rozwiązaniem: każdy pod dzieli ten sam
     Elasticsearch i te same rdzenie serwera.
   - Kandydaci PERF-5: koszt zimnego listingu, liczba wątków i miejsc wobec CPU, HTML renderowany raz, repliki.
@@ -426,4 +426,4 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
 - runbook `infra/k8s/README.md` (zapytania);
-- `docs/features/performance-program/plan.md` („Backlog”).
+- backlog programu wydajności (zgłoszenie #781).

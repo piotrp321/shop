@@ -156,7 +156,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
         if (null !== $after) {
             $body['search_after'] = $after;
         }
-        $response = ElasticsearchErrorClassifier::request('read a point in time of the product index', fn () => $this->client->search(['allow_partial_search_results' => false, 'body' => $body]), [404, 503]);
+        $response = ElasticsearchErrorClassifier::request('read a point in time of the product index', fn () => $this->client->search(['allow_partial_search_results' => false, 'body' => SearchStatsGroup::PanelExport->on($body)]), [404, 503]);
         $result = $response->asArray();
         if (404 === $response->getStatusCode()) {
             throw new ExportSnapshotLost('The point in time of the product index is gone (expired or closed).');
@@ -252,7 +252,7 @@ final readonly class ElasticsearchBackofficeProductSource implements ProductSnap
     private function search(string $operation, array $body): array
     {
         /** @var array<string, mixed> $response */
-        $response = ElasticsearchErrorClassifier::whole($operation, ElasticsearchErrorClassifier::request($operation, fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => $body]))->asArray());
+        $response = ElasticsearchErrorClassifier::whole($operation, ElasticsearchErrorClassifier::request($operation, fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => SearchStatsGroup::PanelProducts->on($body)]))->asArray());
 
         return $response;
     }

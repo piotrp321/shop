@@ -25,6 +25,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   potwierdzonych, odrzuconych i bez odpowiedzi, porównanie z indeksem, dobór próby) w kontenerze k6, bez sieci i bez stosu
   (`test/write-state.sh`). CI uruchamia ten cel po testach E2E.
 - `sh load/writes.sh` – scenariusz zapisów (niżej, „Scenariusz zapisów”), lokalnie albo wobec serwera.
+- `make load-unit-cost UNIT_OUT=<katalog>` – koszt jednostkowy każdej ścieżki na stosie compose tego worktree
+  (`unit-cost.sh`, niżej „Koszt jednostkowy”); w klastrze etap `unit` w `make -C infra/k8s measure`. `make load-unit-check` –
+  test tabeli na licznikach zapisanych ręcznie, odrzucanych ustawień i ścieżki klastra na zaślepce `docker`, bez stosu
+  (należy do `make test`).
 - `make -C infra/k8s load LOAD_OUT=<katalog poza repo>` – pomiar (`infra/k8s/scripts/load.sh`): rozgrzanie (`warmup.js`),
   przebieg rosnący do nasycenia (`saturate.js`), przebieg stały (`steady.js`), na danych z seeda albo z generatora
   (`LOAD_DATA=seed|medium|server|full`). Opis, kody wyjścia i ustawienia są w nagłówku skryptu i w `CLAUDE.md`.
@@ -38,7 +42,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem, na puli i modelu ruchu pomiaru |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
-| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
+| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów), burst i w1 (osobny przebieg na rodzaj adresu); raport ma wiersz na cel, rodzaj i stan cache, a kolumna `p99_basis` mówi, czy p99 opiera się na 1000 pełnych próbkach (`1000+`), czy tylko na całym przebiegu (`whole-run-<n>`); `run --reuse N` i `--fit` dla kosztu jednostkowego; użycie i kody wyjścia w nagłówku |
+| `unit-cost.sh` | koszt jednostkowy: każda ścieżka osobno w stałym tempie, liczniki stosu przed i po wierszu, tabela `unit.md` („Koszt jednostkowy”) |
+| `unit.js` | wiersze `cart` i `checkout` kosztu jednostkowego (koszyk gościa; zamówienie gościa na 1 sztukę z rozpoczęciem płatności) w stałym tempie |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: sesja konta testowego `test-admin`, mieszanka z danych, k6, trzy przebiegi, raport |
 | `panel.js` | scenariusz k6 panelu (mieszanka w modelu otwartym, wątki najgorszych przypadków, ruch sklepu dla P4) |
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
@@ -193,7 +199,7 @@ modelu, parametrów, ziarna i puli.
 ## Scenariusz zapisów
 
 Specyfikacja: `docs/features/search/spec.md`, „Weryfikacja wydajności (PERF-2 etap B)”; kryterium 3 PERF-2
-w `docs/features/performance-program/plan.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
+w `docs/features/performance-program/spec.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
 (`POST /api/v1/admin/variants/{variantId}/stock/receipts`, do magazynu głównego) przez API panelu, czyli pełną ścieżką: transakcja, historia,
 zdarzenie, reindeksacja. Jeden użytkownik wirtualny k6 wysyła żądania asynchronicznie, więc stan każdego wariantu (wersja
 ceny, możliwe ceny i dostępność) jest w jednym miejscu; model otwarty wysyła zapis co `1/WRITE_RATE` s bez względu na
@@ -223,8 +229,8 @@ pod `test-admin`.
 ### Uruchomienie
 
 Przebieg na stosie compose (`infra/docker-compose.yml`, `make up`) sprawdza działanie scenariusza, ale jego tempo, czasy
-i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według planu programu
-(`docs/features/performance-program/plan.md`, PERF-0): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
+i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według zasad programu
+(`docs/features/performance-program/spec.md`): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
 osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 
 ```sh
@@ -332,7 +338,7 @@ tempa zapisów, a przestój pętli do progu może przenieść przez granicę okn
 niezależny od tempa: 100 ms jest pomijalne wobec mierzonych wielkości (czasy listingu w setkach milisekund, świeżość
 w sekundach) i nie zmienia liczby zapisów w oknach, a większy przestój to seria nadrabiania. Odchylenie ponad to oznacza dziurę
 (zapisy pominięte albo wstrzymane) albo serię (wstrzymane zapisy wysłane naraz), czyli przyjścia niezgodne z modelem otwartym
-(`docs/features/performance-program/plan.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
+(`docs/features/performance-program/spec.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
 w `verdict`. Próg błędu generatora 1000 ms (`WRITE_SEND_TOLERANCE_MS`) zostaje osobno.
 
 Token dostępu jest odnawiany w tle w ostatniej minucie ważności, więc zapisy nie czekają na Keycloak, dopóki token jest ważny.
@@ -361,7 +367,11 @@ czas do zgodności. Kontrola zakłada, że w trakcie przebiegu nikt poza scenari
 klienta może dać fałszywą niezgodność).
 
 Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze ekran „Stan systemu” panelu albo `kubectl -n shop exec deploy/worker-scheduled -- bin/console messenger:failed:show`,
-lokalnie `docker compose exec api bin/console messenger:failed:show`.
+lokalnie `docker compose exec api bin/console messenger:failed:show`. Resztę W13 sprawdza `demo-data:verify` (na serwerze
+etap `shop` celu `measure`, lokalnie `docker compose exec api bin/console demo-data:verify --only-orders --scoped`):
+zamówienia, płatności (także dwie udane płatności jednego zamówienia), stany i zgodność indeksu wyszukiwarki z bazą na
+próbie produktów, w tym produktów zmienionych przez przebieg (cena i możliwość zakupu); różnicę, która nie zniknie w czasie
+`--index-wait` (domyślnie 60 s), podaje z produktem i polem (`docs/features/demo-data/spec.md`).
 
 ### Trwałe skutki i stan po przerwaniu
 
@@ -373,6 +383,48 @@ zapisać albo nie i nie są policzone. `writes.json` przerwanego przebiegu ma `f
 (`sample.variants`: wariant, produkt, część, cena i dostępność na początku) i liczbę wykonanych zmian (`changes`), bez
 kontroli zgodności.
 
+## Koszt jednostkowy
+
+Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
+odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (2/s) przez
+`UNIT_SECONDS` (60 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
+podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
+sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest resetowane.
+
+| Wiersz | Ruch |
+|---|---|
+| `idle` | brak, tło (zawsze pierwszy) |
+| `panel` | mieszanka panelu (`panel.js`, plik z `panel_mix.py`); w klastrze tylko z `MEASURE_UNIT_PANEL_MIX`; zaraz po `idle`, bo sesję panelu w klastrze loguje start poda, a Keycloak kończy ją po 15 min bez użycia |
+| `listing-*`, `search-*`, `filter-*`, `deep-*`, `product-*` | strony sklepu przez Varnisha z listy `baseline.py urls` (rodzaje: leaf i department; phrase; leaf_filter i phrase_filter; home_deep, department_deep i phrase_deep; product); `-miss` każdy adres raz z nowej listy (`--fit`), `-hit` `UNIT_HIT_ADDRESSES` (10) adresów na zmianę po jednym przejściu rozgrzewającym (`--reuse`) |
+| `cart` | koszyk gościa: dodanie sztuki, odczyt koszyka i jego strony (`unit.js`) |
+| `checkout` | zamówienie gościa na 1 sztukę z rozpoczęciem płatności (`unit.js`); zapisuje do sklepu jak scenariusz `shop` |
+
+Liczniki (wyłącznie natywne mechanizmy stosu):
+
+| Kolumna | Źródło |
+|---|---|
+| SQL zapytań, SQL ms | `pg_stat_statements` bazy `shop` (suma `calls` i `total_exec_time`); `*` przy wartości, gdy w trakcie wiersza wypadły z niego wpisy (`dealloc`), więc liczba jest zaniżona |
+| ES zapytań, ES ms i tabela grup | `_stats/search?groups=*` indeksów `products*`, grupy z `docs/features/search/spec.md`, „Grupy statystyk” |
+| Redis poleceń | `INFO commandstats` (suma `calls`) |
+| Żądania API | `caddy_http_request_duration_seconds_count` handlera `vars` serwera `srv0` (jedno na żądanie), suma podów API |
+| Varnish hit, miss | `MAIN.cache_hit`, `MAIN.cache_miss` z `varnishstat`, suma podów (strona sklepu i jej wywołania API przechodzą przez Varnisha) |
+| CPU ms i tabela usług | compose: `usage_usec` z `cpu.stat` cgroupy każdego kontenera (ten sam licznik, który pokazuje `docker stats`); klaster: `container_cpu_usage_seconds_total` z cAdvisora każdego węzła, suma podów usługi, bez podów klientów (`perf-measure*`) |
+
+Kolumny Odsłony, Błędy i Chybienia pochodzą z próbek `baseline.py` (udział `cache=miss`) albo z wyniku k6 (iteracje,
+nieudane sprawdzenia i pominięte iteracje; panel: żądania, 5xx i inne 4xx). Licznik, który w trakcie wiersza spadł (restart
+usługi), nie ma wartości zamiast ujemnej. Krótki wiersz ma szum CPU usług w tle (RabbitMQ, workery); wartości CPU małych
+usług poniżej kilku ms na odsłonę nie są wynikiem.
+
+```sh
+make load-unit-cost UNIT_OUT=/tmp/unit             # wszystkie wiersze, ok. 20 min
+make load-unit-cost UNIT_OUT=/tmp/unit UNIT_ROWS="listing-miss listing-hit" UNIT_SECONDS=30
+```
+
+Wyniki w `UNIT_OUT`: `<wiersz>/{before,after}/` surowe liczniki z `time.txt`, próbki albo wynik k6 wiersza,
+`unit-parameters.txt`, tabela `unit.md` i `unit.json`. Ustawienia i kody wyjścia: nagłówek `unit-cost.sh`. W klastrze skrypt
+woła `make -C infra/k8s measure MEASURE_STAGES=unit` (Job klientów z etykietą `perf-measure`, nagłówek
+`infra/k8s/scripts/measure.sh`); wynik w `MEASURE_OUT/unit`.
+
 ## Ograniczenia
 
 - Checkout ma równoległość ograniczoną poniżej połowy wątków FrankenPHP (`load.sh` bierze ćwierć; D18 w
@@ -383,7 +435,7 @@ kontroli zgodności.
 
 ## Panel (W7 i P4)
 
-Wymaganie W7 (`docs/features/performance-program/plan.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
+Wymaganie W7 (`docs/features/performance-program/spec.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
 i maksimum 2000 ms przy pracy użytkowników panelu; P4 (`docs/features/admin-queries/spec.md`, „Wpływ na sklep”): praca panelu nie
 pogarsza sklepu. Pomiary biegną po HTTP przez API (`/api/v1/admin/...`), czas to czas klienta k6 w sieci stosu, więc bliski czasowi
 serwera.
@@ -424,5 +476,5 @@ make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez pane
   z jedną dostępną jednostką, której publiczne API nie podaje, więc `setup()` czyta jednostki z listy zapasów administratora (`/api/v1/admin/stock?productId=`) i zmienia ilość tylko dla wariantów
   z co najmniej 2 jednostkami.
 - **Ograniczenia:** czasy zależą od trybu API (pomiar na `APP_ENV=prod`, w trybie `dev` dochodzi ok. 0,4 s na żądanie), od pamięci
-  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/plan.md`, zasada 3). Pomiar na worf.pl wymaga
+  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/spec.md`, zasada 3). Pomiar na worf.pl wymaga
   zgody właściciela i tylko żądań GET (mieszanka panelu jest tylko do odczytu; sklep w P4 zakłada koszyki, więc to zapisy).

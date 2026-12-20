@@ -325,6 +325,12 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
+    # The check of the index against the database of demo-data:verify (W13): a read by id of the alias with the drafts.
+    App\DemoData\Verify\SearchIndexVerifier:
+        arguments:
+            $client: '@app.search.client'
+            $alias: '%app.search.alias%'
+
     app.search.execution_slots:
         class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
         arguments:

@@ -295,6 +295,13 @@ Wszystko **użytkownik**.
 - **Profilowanie**: standardowe wdrożenie nie buduje obrazu `profiler` ani nie renderuje `api-profiler`. Na czas
   diagnozy: `gh workflow run deploy.yml --ref main -f profiler=true` (**zgoda użytkownika**), potem
   `make -C infra/k8s profiler ON=1|0` i `profiler-forward`; `api-profiler` znika przy następnym wdrożeniu bez tej opcji.
+- **Diagnoza w chwili problemu** (odczyt, agent sam): `make -C infra/k8s pg-activity` (sesje Postgresa, kto na kogo
+  czeka), `make -C infra/k8s hot-threads` (najbardziej zajęte wątki Elasticsearcha ze stosami), `make -C infra/k8s pg-top`.
+  Plan zapytania wolniejszego niż 500 ms zapisuje `auto_explain` w logu poda: `kubectl -n shop logs postgres-0 | grep -A30
+  'plan:'` (w Grafana Cloud linie planu są zamaskowane, bo plan niestandardowy niesie wartości parametrów). Zmiana
+  `infra/postgres/postgresql.conf` (ConfigMap `postgres-config`) restartuje Postgresa przy wdrożeniu.
+- **Trace'y Sentry na okno diagnostyczne** (**zgoda użytkownika**, nazywa operację i host): `make -C infra/k8s traces
+  RATE=0.05` (sekcja 10), na koniec okna `RATE=0`.
 - **Mapa strony** (`/sitemap.xml`, `/sitemaps/listing.xml`, `/sitemaps/products/<klucz>.xml`): pliki XML (gzip) w bucketcie
   `sitemaps` Garage'a, serwowane przez Varnish z końcówki WWW Garage'a (cache 1 godzina, tag xkey `sitemap`) za Traefikiem,
   bez PHP i bez Next.js. Pliki zapisuje komenda `catalog:sitemap:generate`: co godzinę CronJob `sitemap-generate`
@@ -645,6 +652,13 @@ obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`,
    zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
    w jego ustawieniach, poza repozytorium.
 
+Trace'y na okno diagnostyczne bez wdrożenia: `make -C infra/k8s traces RATE=0.05` (**zgoda użytkownika**, nazywa operację
+i host) ustawia `SENTRY_TRACES_SAMPLE_RATE` w kontenerach z DSN (Deploymenty `api`, `store`, `store-checkout`, `admin` z
+rolloutem; CronJoby konsoli API od następnego uruchomienia; workery bez zmian), `RATE=0` usuwa zmienną, czyli wraca do
+chartu. Argo CD nie ma `selfHeal`, więc stawka trwa do następnego wdrożenia (aplikacja `shop` jest w tym czasie OutOfSync).
+Limit darmowego planu to 5 mln spanów miesięcznie na trzy projekty: okno ma stawkę 0,02–0,05, nigdy 1, i nie obejmuje
+przebiegu akceptacyjnego. Komendy `messenger:consume` i `demo-traffic:run` nie są śledzone (`docs/features/sentry/spec.md`, P4).
+
 Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).
 
 ## 11. Pomiar obciążenia na k3d i dane demo w skali
@@ -801,3 +815,23 @@ pamięć i CPU Postgresa i Elasticsearcha, restarty kontenerów) i zapisuje rapo
 `[OK]` generatora, rozmiary, szczyt dysku, wynik sprawdzenia). Liczby z raportu opisują ten serwer i ten profil; liczby
 `server` przed jego przebiegiem i wszystkie liczby `full` to ekstrapolacja z `medium`, a pełna skala (10 mln produktów,
 50 mln zamówień) nie jest zweryfikowana.
+
+### Pomiar na klastrze (`measure`)
+
+`make -C infra/k8s measure MEASURE_OUT=<katalog poza repo> MEASURE_STAGES=<etapy>` mierzy sklep w działającym klastrze Jobami
+z etykietą `perf-measure` w namespace sklepu (na serwerze tylko za zgodą na okno pomiarowe, z kontami testowymi i ruchem demo
+według sekcji 7, „Konta testowe panelu”). Etapy, zmienne i kody wyjścia: nagłówek `scripts/measure.sh` (jedyne źródło).
+Etapy spoza domyślnego zestawu:
+
+- `w1` – W1 dla każdego rodzaju adresu mieszanki osobno (decyzja właściciela: progi W1 obowiązują osobno dla rodzaju): jedna
+  lista adresów, potem osobny przebieg otwarty na rodzaj (`MEASURE_W1_RATE`, domyślnie 15 żądań/s; `MEASURE_W1_SAMPLES`
+  domyślnie 1000 próbek na rodzaj i cel), raport `w1-<rodzaj>.txt`. Kolumna `p99_basis` mówi, czy p99 opiera się na
+  1000 pełnych zimnych próbkach; rodzaj z mniejszą liczbą adresów w danych (strona główna, działy) ma p99 z całego przebiegu.
+  Etap odmawia, gdy 9 przebiegów nie mieści się w `MEASURE_TIMEOUT`.
+- `unit` – koszt jednostkowy każdej ścieżki (`load/README.md`, „Koszt jednostkowy”): Job `<job>-unit` trzyma klientów
+  (kontenery `py` i `k6`), a `load/unit-cost.sh` na tym komputerze uruchamia w nim wiersze i czyta liczniki
+  (`pg_stat_statements` w `postgres-0`, `_stats/search` Elasticsearcha, `INFO commandstats` Redisa, metryki Caddy podów API,
+  `varnishstat` podów Varnisha, cAdvisor każdego węzła przez serwer API). Wiersze `MEASURE_UNIT_ROWS` (domyślnie wszystkie),
+  tempo `MEASURE_UNIT_RATE` i długość `MEASURE_UNIT_SECONDS`; wiersz `panel` tylko z `MEASURE_UNIT_PANEL_MIX` (plik
+  `load/panel_mix.py`), wtedy initContainer loguje `test-admin`. Wiersze `cart` i `checkout` ZAPISUJĄ do sklepu (koszyki
+  i zamówienia gościa), a `panel` czyta panel. Wynik: `MEASURE_OUT/unit/unit.md`.

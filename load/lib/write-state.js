@@ -131,7 +131,7 @@ export function chooseSample(candidates, settings, rnd) {
 }
 
 // Whether a run is a measurement at the rate with a consistent index, and why not. A write not sent at the rate or sent late, one without an
-// answer or with a 5xx (docs/features/performance-program/plan.md, "Co liczymy") and a change not seen within the freshness timeout
+// answer or with a 5xx (docs/features/performance-program/spec.md, "Co liczymy") and a change not seen within the freshness timeout
 // (it is missing from the percentiles of W16) make the run no measurement, as a refused write, a mismatch, an error of the run and a
 // consistency check that did not finish do. The thresholds of writes.js fail the run (exit 99) on the same counts. counts:
 // finished, dropped, late, windowsOutside, catchUpWrites, unanswered, freshnessTimeouts, refused, mismatches, runErrors; a missing
@@ -171,7 +171,7 @@ export function runVerdict(counts) {
 // The error threshold of the generator: a write of the open model later than DEFAULT_SEND_TOLERANCE_MS after its time, whatever the
 // rate, unless the settings give another. A generator that stopped falls behind without bound and soon passes it, while the jitter of
 // the event loop and the scheduler is orders of magnitude smaller than a second. It is no proof of the rate (that is the windows of
-// 1 s and the catch-up writes below); a later write counts like one not sent at the rate (docs/features/performance-program/plan.md,
+// 1 s and the catch-up writes below); a later write counts like one not sent at the rate (docs/features/performance-program/spec.md,
 // "Co liczymy").
 export const DEFAULT_SEND_TOLERANCE_MS = 1000;
 
@@ -199,7 +199,7 @@ export function tokenAction(expiresAt, now) {
 
 // The proof of the rate (load/README.md, "Tempo"): the writes of the open model actually sent in every window of 1 s from the
 // start, and the lag of every send behind its planned time. The open model plans write i at start + i / rate (docs/features/
-// performance-program/plan.md, "Co liczymy": the arrivals do not depend on the answers), so a full window holds floor(rate) or
+// performance-program/spec.md, "Co liczymy": the arrivals do not depend on the answers), so a full window holds floor(rate) or
 // ceil(rate) of them; a stall of the loop up to the stall tolerance can move a few across the edge of a window (rateBand). A window
 // outside the band is a hole (writes dropped or held back) or a burst (held-back writes sent at once), and a write later than the
 // stall tolerance is a catch-up: either way the rate was not kept.

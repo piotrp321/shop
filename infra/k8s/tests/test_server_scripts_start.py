@@ -21,6 +21,9 @@ CASES = {
     "otp-reset.sh": ["admin"],
     "staff-token.sh": [],
     "pg-top.sh": [],
+    "pg-activity.sh": [],
+    "hot-threads.sh": [],
+    "traces.sh": ["0.05"],
 }
 
 

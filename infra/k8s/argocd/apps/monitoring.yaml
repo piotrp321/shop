@@ -513,7 +513,7 @@ spec:
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]
               }
 
-              // The program of performance (docs/features/performance-program/plan.md, "Proces"): the queues of RabbitMQ, Redis, the threads
+              // The program of performance (docs/features/performance-program/spec.md, "Proces"): the queues of RabbitMQ, Redis, the threads
               // of FrankenPHP and the metrics of k6. Each has an allow list of the metrics and of the names of the labels, as above.
               // The queues of RabbitMQ: its own plugin (port 15692), the per-queue families only (a few queues of the shop).
               prometheus.scrape "shop_rabbitmq" {

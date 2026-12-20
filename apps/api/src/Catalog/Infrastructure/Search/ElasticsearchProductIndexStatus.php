@@ -22,13 +22,13 @@ final readonly class ElasticsearchProductIndexStatus implements ProductIndexStat
 
     public function indexedVersion(string $productId): ?int
     {
-        $response = ElasticsearchErrorClassifier::request('read the version of a product in the index', fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => [
+        $response = ElasticsearchErrorClassifier::request('read the version of a product in the index', fn () => $this->client->search(['index' => $this->alias, 'allow_partial_search_results' => false, 'body' => SearchStatsGroup::IndexStatus->on([
             'size' => 1,
             'track_total_hits' => false,
             '_source' => false,
             'docvalue_fields' => ['product_version'],
             'query' => ['ids' => ['values' => [$productId]]],
-        ]]))->asArray();
+        ])]))->asArray();
         $response = ElasticsearchErrorClassifier::whole('read the version of a product in the index', $response);
         $hits = \is_array($response['hits'] ?? null) ? ($response['hits']['hits'] ?? null) : null;
         if (!\is_array($hits)) {

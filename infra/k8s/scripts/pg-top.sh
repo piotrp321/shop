@@ -1,6 +1,6 @@
 #!/bin/sh
 # The most expensive statements of Postgres of the cluster since the last reset of pg_stat_statements
-# (infra/postgres/top-statements.sql; docs/features/performance-program/plan.md, "Proces"): make -C infra/k8s pg-top
+# (infra/postgres/top-statements.sql; docs/features/performance-program/spec.md, "Proces"): make -C infra/k8s pg-top
 # [PG_TOP=20] reads them; make -C infra/k8s pg-top RESET=1 sets the statistics to zero, which is the start of a
 # measured run (the statistics of the statements are lost, nothing else changes; the agent runs it only within a measurement the
 # user consented to). The texts are normalized by Postgres (no values), so the output can go into a report. psql runs as postgres
