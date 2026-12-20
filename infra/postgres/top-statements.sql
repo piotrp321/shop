@@ -1,4 +1,4 @@
--- The most expensive statements since the last reset of pg_stat_statements (docs/features/performance-program/plan.md,
+-- The most expensive statements since the last reset of pg_stat_statements (docs/features/performance-program/spec.md,
 -- "Proces"): one table per order (the whole time, the number of calls, the mean time, the blocks read from outside
 -- shared_buffers), :top rows each. The text is normalized by Postgres ($1 in place of every value), cut to 160 characters.
 -- Run in the database postgres, where the extension is (infra/postgres/init/20-monitoring.sh); psql -v top=<n>.

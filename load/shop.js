@@ -1,4 +1,4 @@
-// The one scenario of the shop (docs/features/performance-program/plan.md, "Scenariusz"): every path of the shop at once, each in a
+// The one scenario of the shop (docs/features/performance-program/spec.md, "Scenariusz"): every path of the shop at once, each in a
 // scenario of its own with an open-model executor (its own virtual users, so a slow path never holds back the rate of another one),
 // at a rate given by the requirements and the profile. Writes /out/shop.json (SHOP_RESULT) and, with the output
 // experimental-prometheus-rw, the same numbers to Grafana under the tag testid.

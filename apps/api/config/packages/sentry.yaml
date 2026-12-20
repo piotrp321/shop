@@ -35,6 +35,13 @@ sentry:
         # An error event is sent at once, so an unreachable Sentry delays its response by at most these seconds.
         http_connect_timeout: 2
         http_timeout: 2
+    # The console commands get a transaction each when traces are on (traces_sample_rate above 0), except these. The list replaces
+    # the default of the bundle (messenger:consume: a worker would be one transaction for its whole life), so it is repeated here;
+    # demo-traffic:run (every 5 min, up to 1000 spans each) would spend the span quota of the plan on traffic that tells nothing
+    # (docs/features/sentry/spec.md, P4). A name matches exactly, an alias does not.
+    tracing:
+        console:
+            excluded_commands: ['messenger:consume', 'demo-traffic:run']
     messenger:
         capture_soft_fails: false
         # A scope of Sentry per message: what one message leaves on it never reaches the next one (D6).

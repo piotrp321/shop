@@ -42,6 +42,11 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   wyłączone, zdarzenia błędów działają. Wartość większa od 0 włącza je na czas diagnozy (serwer sklepu przy 0 nie
   instaluje instrumentacji żądań ani dostawcy tracerów OpenTelemetry, więc spany Next.js nie kosztują CPU, a błędy
   dochodzą z zakresem własnego żądania: `server-tracing-off.test.ts`); żądania `/health` i sond nie są śledzone.
+  Na serwerze stawkę na okno diagnostyczne ustawia bez wdrożenia `make -C infra/k8s traces RATE=0.05`, a `RATE=0`
+  przywraca stan chartu (wyłączone); szczegóły w „Trace'y diagnostyczne”. Komendy konsoli dostają transakcję każda,
+  poza `messenger:consume` (worker byłby jedną transakcją na całe życie) i `demo-traffic:run` (ruch demo bez wartości
+  dla diagnozy, który zużyłby limit spanów): `sentry.tracing.console.excluded_commands` w
+  `apps/api/config/packages/sentry.yaml`, test `SentryConsoleTracingTest`.
 - **P5. Użytkownik w zdarzeniu.** Klient sklepu: brak identyfikacji. Pracownik panelu: tylko `id` (sub z `/me`), bez
   loginu i e-maila.
 - **P6. Logi jako zdarzenia.** Jawne logi aplikacji od `error` w górę (np. „requires a manual refund”) są zdarzeniami
@@ -231,6 +236,49 @@ Testy aplikacji nie potrzebują konta Sentry: używają transportu testowego i f
 (P7), sekret środowiska `sentry` `SENTRY_AUTH_TOKEN` i zmienne `SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN` w GitHub to kroki
 użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
 
+## Trace'y diagnostyczne
+
+- **Serwer.** `make -C infra/k8s traces RATE=<0–1>` (`infra/k8s/scripts/traces.sh`) ustawia `SENTRY_TRACES_SAMPLE_RATE`
+  w kontenerach z DSN: Deploymenty `api`, `store`, `store-checkout` i `admin` (nowa rewizja, skrypt czeka na rollout;
+  panel czyta zmienną przy starcie kontenera, bez przebudowy obrazu) oraz CronJoby konsoli API `order-expiry`,
+  `sitemap-generate`, `cart-purge-expired` i `transfers-purge` (od następnego uruchomienia). Workery zostają bez zmian.
+  `RATE=0` usuwa zmienną, bo sklep traktuje każdą wartość, także 0, jako włączone trace'y. Argo CD nie ma `selfHeal`
+  dla aplikacji `shop`, więc zmiana trwa do następnego wdrożenia, które przywraca wartość chartu (jak repliki
+  `make profiler`). Okno diagnostyczne: stawka 0,02–0,05, nigdy 1; przebieg akceptacyjny bez trace'ów. Zmienia klaster,
+  więc wymaga zgody, która nazywa operację i host.
+- **Stos lokalny (`perf-local`).** Trace'y lokalnego stosu idą do tych samych projektów Sentry w środowisku
+  `perf-local`. Włącza je pięć wierszy dopisanych do `.env.local` (plik poza repo; DSN-y z ustawień projektów Sentry,
+  „Client Keys”, albo z `infra/k8s/environments/prod/values.yaml`), po których `docker compose up -d` odtwarza
+  zmienione usługi:
+
+  ```
+  SENTRY_DSN=<DSN projektu api>
+  STORE_SENTRY_DSN=<DSN projektu store>
+  SENTRY_ENVIRONMENT=perf-local
+  SENTRY_TRACES_SAMPLE_RATE=0.05
+  SENTRY_RELEASE=<rewizja, np. git rev-parse HEAD>
+  ```
+
+  `SENTRY_DSN` dostają usługi obrazu API (api i workery), a sklep (`store`, `store-checkout`) bierze
+  `STORE_SENTRY_DSN`: powłoka jego kontenera podstawia go pod `SENTRY_DSN`, więc sklep nigdy nie wysyła do projektu
+  API. Panel w compose działa na serwerze Vite bez Sentry. Wiersze usuwa się po pomiarze (i znowu `docker compose up
+  -d`): z DSN w środowisku kontenera `make -C apps/api test` uruchamia testy z włączonym SDK.
+
+## Darmowy plan
+
+Plan Developer (sentry.io/pricing, 2026-12-20): 5 mln spanów miesięcznie na organizację, czyli na trzy projekty razem;
+tracing jest w planie, profiling nie. Po wyczerpaniu limitu spany są odrzucane do końca okresu rozliczeniowego, a błędy
+mają osobny limit. Potwierdzone w kodzie SDK z `composer.lock` (`sentry/sentry` 4.39.0, `sentry/sentry-symfony`
+5.17.0):
+
+- transakcja PHP zapisuje najwyżej 1000 spanów (`Hub::startTransaction` woła `initSpanRecorder()` z domyślnym
+  `maxSpans` 1000); nadmiarowy span jest odrzucany z raportem klienta `buffer_overflow`;
+- domyślna lista `excluded_commands` bundla to `['messenger:consume']`; ustawienie listy ją zastępuje, a komendę
+  porównuje się z nazwą dokładnie (alias nie pasuje).
+
+Niepotwierdzone bez konta (do sprawdzenia w „Stats & Usage” po pierwszym oknie): czy limit liczy transakcję jako jeden
+span oprócz jej spanów potomnych oraz dostępność widoku „Insights” i wykrywania N+1 w planie darmowym.
+
 ## Scenariusze błędów
 
 - Sentry niedostępny albo odrzuca zdarzenia (limit): SDK gubi zdarzenia; w api ścieżki błędu opóźniają się najwyżej
@@ -267,8 +315,9 @@ użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
 
 ## Ryzyka
 
-- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie): trace'y wyłączone (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał
-  na źródło; przekroczenie gubi zdarzenia do końca miesiąca. Pomiar po wdrożeniu.
+- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie, „Darmowy plan”): trace'y wyłączone poza oknami
+  diagnostycznymi (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał na źródło; przekroczenie gubi zdarzenia do końca
+  miesiąca. Stałą stawkę ustala pomiar zużycia (`docs/features/performance-program/plan.md`, „Sentry”).
 - **Narzut SDK.** Trace'y kosztują czas żądania api; zdarzenia błędów wysyłane synchronicznie (D5). Worker
   (`messenger:consume`) musi izolować zakres między wiadomościami (D6, kryterium 2).
 - **Filtr oparty na wzorcach** (jak maskowanie logów w Alloy): nowy format danych klienta może przejść; zasada

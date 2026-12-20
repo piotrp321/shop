@@ -12,7 +12,7 @@ CONF = REPO / "infra/postgres/postgresql.conf"
 MOUNT = "/etc/postgresql/postgresql.conf"
 # The settings of the file, as SHOW prints them (the decision of the owner of 2026-11-27: a starting configuration).
 SETTINGS = {
-    "shared_preload_libraries": "pg_stat_statements",
+    "shared_preload_libraries": "pg_stat_statements,auto_explain",
     "pg_stat_statements.track_utility": "off",
     "track_io_timing": "on",
     "log_lock_waits": "on",
@@ -26,6 +26,8 @@ SETTINGS = {
     "max_connections": "150",
     "log_min_duration_statement": "500ms",
     "log_parameter_max_length": "0",
+    "auto_explain.log_min_duration": "500ms",
+    "auto_explain.log_parameter_max_length": "0",
     "listen_addresses": "*",
     "default_text_search_config": "pg_catalog.english",
     "timezone": "Etc/UTC",

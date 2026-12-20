@@ -239,6 +239,28 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('A paid order has no succeeded payment of its total: '.$number);
     }
 
+    public function testItListsAnOrderPaidTwice(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
+        $this->secondPayment($number);
+
+        $this->assertViolation('An order has two or more succeeded payments without a mark for a refund (paid twice): '.$number.'; 1 in all.');
+    }
+
+    public function testASecondSucceededPaymentMarkedForARefundIsNoViolation(): void
+    {
+        $this->allSteps();
+        // The generator writes such payments (P5 of docs/features/payment/spec.md): the check has to tell them apart.
+        self::assertGreaterThan(0, $this->int($this->connection()->fetchOne("SELECT count(*) FROM (SELECT order_id FROM payment_payment WHERE status = 'succeeded' GROUP BY order_id HAVING count(*) > 1) d")));
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
+        $this->secondPayment($number, 'duplicate');
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
     public function testItListsAnOrderWithACodeWithoutItsUsage(): void
     {
         $this->allSteps();
@@ -347,7 +369,7 @@ final class OrderVerifyTest extends KernelTestCase
 
     /**
      * More violations of one kind than the line shows: the line says how many there are in all, so one more violation
-     * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/plan.md).
+     * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/spec.md).
      */
     public function testALineOfMoreViolationsThanShownSaysHowManyThereAreInAll(): void
     {
@@ -431,6 +453,8 @@ final class OrderVerifyTest extends KernelTestCase
     public static function refusedWaits(): iterable
     {
         yield 'a negative time' => [['--wait-load-orders' => -1], '--wait-load-orders must be 0 or more seconds'];
+        yield 'a negative search index sample' => [['--index-sample' => -1], '--index-sample must be 0 or more products'];
+        yield 'a negative wait for the search index' => [['--index-wait' => -1], '--index-wait must be 0 or more seconds'];
     }
 
     /**
@@ -491,6 +515,19 @@ final class OrderVerifyTest extends KernelTestCase
         }
 
         return $number;
+    }
+
+    /**
+     * A second succeeded payment of the order (a copy of the one that paid it), with the given mark for a refund or none.
+     */
+    private function secondPayment(string $number, ?string $refundReason = null): void
+    {
+        $connection = $this->connection();
+        $connection->executeStatement('CREATE TEMP TABLE clone AS SELECT p.* FROM payment_payment p JOIN ordering_order o ON o.payment_id = p.id WHERE o.number = ?', [$number]);
+        self::assertSame(1, $this->int($connection->fetchOne('SELECT count(*) FROM clone')));
+        $connection->executeStatement("UPDATE clone SET id = gen_random_uuid(), idempotency_key = 'second-'||id::text, provider_payment_id = 'second-'||id::text, refund_required_reason = CAST(? AS varchar), refund_required_at = CASE WHEN ? THEN executed_at END", [$refundReason, null !== $refundReason], [\Doctrine\DBAL\ParameterType::STRING, \Doctrine\DBAL\ParameterType::BOOLEAN]);
+        $connection->executeStatement('INSERT INTO payment_payment SELECT * FROM clone');
+        $connection->executeStatement('DROP TABLE clone');
     }
 
     /**

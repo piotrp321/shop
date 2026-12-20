@@ -29,6 +29,7 @@ final class ElasticsearchClientUsersTest extends TestCase
             'Catalog/Infrastructure/Search/ElasticsearchProductSearch.php' => 'the searches of the store: the published alias only',
             'Catalog/Infrastructure/Search/ElasticsearchProductIndexer.php' => 'single writes and the count of the documents: the alias products (drafts too)',
             'Catalog/Infrastructure/Search/ElasticsearchSearchIndexMaintenance.php' => 'the indexes and the aliases themselves',
+            'DemoData/Verify/SearchIndexVerifier.php' => 'the check of the index against the database of demo-data:verify (W13): reads by id (mget) of the alias products, drafts too, never a write and never the store',
             'Catalog/Infrastructure/Search/ElasticsearchSubtreeProductIds.php' => 'the reindexing of a subtree needs the drafts too: the alias products',
         ];
     }

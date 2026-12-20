@@ -1,6 +1,6 @@
 # PERF-1: konfiguracja uruchomieniowa i zasoby
 
-Epik PERF-1 programu wydajności (`docs/features/performance-program/plan.md`). Ustawia pamięć, CPU, połączenia,
+Epik PERF-1 programu wydajności (`docs/features/performance-program/spec.md`). Ustawia pamięć, CPU, połączenia,
 wątki, limity czasu i wolumeny usług tak, żeby obecny serwer (8 vCPU, 32 GiB RAM, 480 GB dysku) był wykorzystany
 możliwie w całości, bez zwiększania jego zasobów i bez ryzyka OOM. Każde ustawienie odbiegające od domyślnego ma
 uzasadnienie liczbowe albo regułę z dokumentacji technologii; reszta zostaje domyślna.
@@ -126,7 +126,7 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 
 | Ustawienie | Dziś | Proponowane | Uzasadnienie | Kiedy |
 |---|---|---|---|---|
-| `shared_preload_libraries` | – | `pg_stat_statements` | jedyne natywne źródło kosztu zapytań bez logowania parametrów; warunek pomiaru W3, W5, W6 | teraz |
+| `shared_preload_libraries` | – | `pg_stat_statements,auto_explain` | `pg_stat_statements`: jedyne natywne źródło kosztu zapytań bez logowania parametrów; warunek pomiaru W3, W5, W6; `auto_explain`: plan wolnego zapytania (niżej) | teraz |
 | `pg_stat_statements.track_utility` | on | off | polecenia użytkowe (np. `ALTER ROLE … PASSWORD`) mogą trafić do widoku z literałami; koszt zapytań ich nie potrzebuje | teraz |
 | `track_io_timing` | off | on | czas odczytów w `pg_stat_statements` i `pg_stat_database` odróżnia brak pamięci od kosztu CPU; narzut zależy od zegara, zadanie sprawdza go `pg_test_timing` lokalnie | teraz |
 | `log_lock_waits` | off | on | blokady dłuższe niż `deadlock_timeout` (1 s) widoczne w logu; sam komunikat ma tylko numery procesów i typ blokady | teraz |
@@ -134,6 +134,7 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `log_min_error_statement` | `error` | `panic` | bez tekstu zapytania przy błędzie; zapytanie identyfikuje `pg_stat_statements` | teraz |
 | `log_min_duration_statement` | -1 | 500 ms | tekst zapytania dłuższego niż 500 ms w logu (`docs/features/ops-guards/spec.md`, D1); literały w tekście maskuje Alloy | teraz |
 | `log_parameter_max_length` | -1 | 0 | log wolnego zapytania przygotowanego bez wartości jego parametrów | teraz |
+| `auto_explain.log_min_duration`, `auto_explain.log_parameter_max_length` | -1, -1 | 500 ms, 0 | plan szacunkowy (bez `log_analyze`, który mierzyłby każdy węzeł każdego zapytania) zapytania wolniejszego niż próg `log_min_duration_statement`; linie planu zaczynają się tabulatorem i mogą nieść wartości parametrów planu niestandardowego, więc Alloy zastępuje je w całości, a plan czyta się w logu poda (`docs/stack.md`, „PostgreSQL”) | teraz |
 | `wal_compression` | off | `lz4` | mniej zapisu WAL z pełnymi obrazami stron przy generatorze i reindeksie, mniej I/O na wspólnym dysku | teraz |
 | `max_wal_size` | 1 GB | 8 GB (start) | rzadsze checkpointy wymuszone rozmiarem przy generatorze (4 procesy COPY; `medium`: 81 wymuszonych wobec 8 czasowych, raport zadania 1); miara: `pg_stat_checkpointer.num_requested` wobec `num_timed`. Limit miękki: przy ciężkim zapisie WAL rośnie ponad niego, dopóki checkpoint nie nadąży; budżet dysku liczy zmierzony szczyt `pg_wal` (D6) | wartość startowa; potwierdza ją pomiar na `server` |
 | `checkpoint_timeout` | 5 min | 15 min (start) | razem z `max_wal_size`; dłuższe odtwarzanie po awarii jest dopuszczalne na etapie demo | wartość startowa; potwierdza ją pomiar na `server` |
@@ -389,7 +390,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
   [`runtime-config-tuning-worf-2026-11-29.md`](../../reports/runtime-config-tuning-worf-2026-11-29.md). Pamięć ma zapas
   w każdej usłudze, bez OOM, restartów, wyłączników i GC starej generacji, więc wartości z repo zostają (D2, D3).
   Wzrost p95 mieszanki odczytu od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła ma nieustaloną
-  przyczynę i należy do programu PERF (`docs/features/performance-program/plan.md`).
+  przyczynę i należy do programu PERF (`docs/features/performance-program/spec.md`).
 - Pełny pomiar akceptacyjny (W1–W20, W14) jest w PERF-9. Wynik lokalny nie zamyka kryteriów bezpieczeństwa zasobów `server`.
 
 ## Decyzje właściciela

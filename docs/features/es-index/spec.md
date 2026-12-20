@@ -20,7 +20,7 @@ Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 P
 | 2 | #1213 z SEARCH-FACETS | tylko warstwa zapytań, API i interfejs na gotowym indeksie; na koniec ten sam profil pomiarowy |
 | 3 | #1363 | na gotowym indeksie; pomiar świeżości indeksu przy masowej zmianie cen i wydajności równoczesnego wyszukiwania |
 | 4 | #773 | na nowym serwerze, niezależnie od indeksu |
-| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max (zasada 3 planu PERF), na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
+| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max, na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
 
 Zasady planu:
 
@@ -168,7 +168,7 @@ Obserwacje z pomiarów:
 
 - Budowa dokumentu to 358–367 dokumentów/s na proces przy 4 replikach i 390 dokumentów/s jednym procesem (worf.pl,
   10 mln, `docs/reports/async-indexing-server-2026-11-29.md`); pełna przebudowa 63 min przy 8 replikach, 333 dokumenty/s
-  na replikę (plan PERF, B6). Procesy zużywały ok. 0,11 rdzenia i czekały głównie na PostgreSQL.
+  na replikę. Procesy zużywały ok. 0,11 rdzenia i czekały głównie na PostgreSQL.
 - Indeks 10 mln produktów w wersji 4: 10,6 GB, 40 mln dokumentów Lucene z `nested`
   (`docs/reports/es-profiling-2026-12-05.md`).
 
@@ -239,8 +239,9 @@ kryteriach. Ograniczeniem serwera jest CPU węzła, nie ES:
 - zmiana nazwy działu z 20% katalogu (W18) trwa 43 min przy 2 replikach i 26 min przy 4, ograniczona odczytami
   PostgreSQL z dysku; liczba replik w zwykłej pracy (dziś 2) jest decyzją właściciela.
 
-Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
-wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.
+Wąskie gardła programu PERF a kontrakt: sort list panelu po nazwie to wariant N; głębokie strony i fasety oraz koszt
+listingu w ES nie wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request
+cache) i strojenie #781.
 
 ## Dane demo
 
