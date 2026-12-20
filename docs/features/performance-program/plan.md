@@ -101,9 +101,9 @@ Wynik etapu 3 (2026-12-20, szacunek, bo W10 przez Varnish nie był jeszcze mierz
 - Koszt W10 przez Varnish: ok. 87–110 ms CPU na odsłonę (render 110–133 ms na chybienie, 0,55–0,59 renderu na
   odsłonę, `store-checkout` 12–13 ms, pozostałe usługi 14–19 ms). Render lekkiej strony to 34–37 ms CPU sklepu,
   strony działu 59–67 ms, trasy BFF przy każdej odsłonie ok. 9 ms.
-- Pozycje techniczne backlogu (#781, P1–P8): 11–18 ms na odsłonę; decyzje o cache (D1 TTL wyszukiwarki, D2
-  `/api/site`): dodatkowo 15–18 ms. Luka do 37 ms się nie domyka: po wszystkich pozycjach 8 vCPU unosi ok. 60–110
-  stron/s w 70% CPU.
+- Pozycje techniczne backlogu (#781, P1–P7, bez pracy samego frameworka Next.js): 10–17 ms na odsłonę; decyzje
+  o cache (D1 TTL wyszukiwarki, D2 `/api/site`): dodatkowo 15–18 ms. Luka do 37 ms się nie domyka: po wszystkich
+  pozycjach zostaje ok. 52–85 ms na odsłonę, czyli 8 vCPU unosi ok. 65–105 stron/s w 70% CPU.
 - Warianty do decyzji właściciela przed etapem 4: A obniżenie celu W10 (np. 75 stron/s; 0 EUR), B drugi węzeł 8 vCPU
   dla sklepu i API (ok. 27–30 EUR/mies. i praca nad klastrem dwuwęzłowym), C jeden serwer 16 vCPU (cena według
   dostawcy, przeniesienie danych), D model W10 z sesją kilku stron (zmiana `spec.md`), E druga warstwa cache stron
