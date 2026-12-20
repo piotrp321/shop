@@ -449,6 +449,28 @@ i `product-<id>` produktów strony). Varnish trzyma odpowiedź listy po pełnym 
 OpenAPI (`openapi.json`) opisuje parametry, fasety i błędy; klient sklepu jest z niego wygenerowany. Test
 funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 
+### Grupy statystyk
+
+Każde wyszukiwanie API w Elasticsearchu (`_search` i każda część `_msearch`) ma w treści pole `stats` z jedną nazwą grupy, więc
+natywne `GET products*/_stats/search?groups=*` podaje liczbę i czas zapytań według rodzaju. Nazwy są stałym, małym zbiorem
+w jednym miejscu (`SearchStatsGroup`), bez wartości zależnych od danych (frazy, kategorii, identyfikatorów), bo każda nowa
+nazwa to nowy wpis statystyk węzła na zawsze.
+
+| Grupa | Zapytania |
+|---|---|
+| `store-page` | strona listingu: trafienia i liczba wyników (`GET /api/v1/products`) |
+| `store-facets` | fasety listingu z zakresem cen i ich dodatkowe przebiegi dla osi z nadmiarem wartości (`GET /api/v1/product-facets`) |
+| `store-suggestions` | podpowiedzi wyszukiwarki |
+| `store-similar` | podobne produkty strony produktu (odczyt produktu i wyszukiwanie podobnych) |
+| `panel-products` | lista produktów panelu |
+| `panel-export` | odczyt punktu w czasie przy eksporcie produktów |
+| `index-status` | odczyt wersji produktu w indeksie (stan indeksowania) |
+| `subtree` | identyfikatory produktów poddrzewa kategorii (przebudowa poddrzewa) |
+
+`_count` i zapis dokumentów nie mają grupy (`_stats/search` ich nie liczy). Test `SearchStatsGroupTest` na indeksie testowym
+sprawdza, że każda operacja trafia tylko do swojej grupy. Czyta je koszt jednostkowy programu wydajności
+(`load/README.md`, „Koszt jednostkowy”).
+
 ## Sklep (`apps/store`)
 
 ### Trasy i dane

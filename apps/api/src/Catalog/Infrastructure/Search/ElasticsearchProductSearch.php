@@ -65,7 +65,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
     public function suggest(string $phrase, int $limit): array
     {
-        return array_map(self::suggestion(...), $this->hitsOf($this->searchOne([
+        return array_map(self::suggestion(...), $this->hitsOf($this->searchOne(SearchStatsGroup::StoreSuggestions, [
             'query' => ['bool' => [
                 'filter' => [self::published()],
                 // Every word, the last one as the beginning of a word: the prefixes of `suggest` (ES-INDEX, variant P1).
@@ -105,7 +105,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     {
         // The product itself, through the published alias like every read of the store: its brand, its category, its
         // price and its tokens of `attrs` (kept out of the _source, read from the doc values).
-        $hits = $this->hitsOf($this->searchOne([
+        $hits = $this->hitsOf($this->searchOne(SearchStatsGroup::StoreSimilar, [
             'query' => ['bool' => ['filter' => [self::published(), ['ids' => ['values' => [$productId]]]]]],
             'size' => 1,
             'track_total_hits' => false,
@@ -132,7 +132,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             $should[] = ['constant_score' => ['filter' => ['term' => ['attrs' => self::string($token)]], 'boost' => 1]];
         }
 
-        return $this->documents($this->searchOne([
+        return $this->documents($this->searchOne(SearchStatsGroup::StoreSimilar, [
             'query' => ['bool' => [
                 'filter' => [
                     self::published(),
@@ -157,9 +157,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * @throws SearchUnavailable
      * @throws SearchIndexError
      */
-    private function searchOne(array $body): array
+    private function searchOne(SearchStatsGroup $group, array $body): array
     {
-        return self::map(ElasticsearchErrorClassifier::whole('search', ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'allow_partial_search_results' => false, 'body' => $body]))->asArray()));
+        return self::map(ElasticsearchErrorClassifier::whole('search', ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'allow_partial_search_results' => false, 'body' => $group->on($body)]))->asArray()));
     }
 
     /**
@@ -216,7 +216,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch($query->pageSearches($from, $size));
+        $responses = $this->multiSearch(SearchStatsGroup::StorePage, $query->pageSearches($from, $size));
 
         $hits = self::map($responses[0]['hits'] ?? null);
         if (!\is_array($hits['hits'] ?? null)) {
@@ -244,7 +244,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     private function facetsOf(ProductSearchCriteria $criteria, bool $typos): ?SearchFacets
     {
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch($query->facetSearches());
+        $responses = $this->multiSearch(SearchStatsGroup::StoreFacets, $query->facetSearches());
 
         if ($query->facetsInOneSearch()) {
             $facets = $responses[0];
@@ -313,7 +313,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 continue;
             }
             $names = array_map(strval(...), $names);
-            $responses = $this->multiSearch(self::withoutHeaders($query->parameterSearches($index, $names)));
+            $responses = $this->multiSearch(SearchStatsGroup::StoreFacets, self::withoutHeaders($query->parameterSearches($index, $names)));
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[0]);
             $counted = [];
             foreach ($names as $position => $name) {
@@ -364,7 +364,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             return;
         }
 
-        $responses = $this->multiSearch(self::withoutHeaders($query->axesSearches($overflowing)));
+        $responses = $this->multiSearch(SearchStatsGroup::StoreFacets, self::withoutHeaders($query->axesSearches($overflowing)));
         $axes = [];
         foreach ($overflowing as $position => $index) {
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
@@ -377,7 +377,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             return;
         }
 
-        $responses = $this->multiSearch(self::withoutHeaders($query->valuesSearches($axes)));
+        $responses = $this->multiSearch(SearchStatsGroup::StoreFacets, self::withoutHeaders($query->valuesSearches($axes)));
         $position = 0;
         foreach ($axes as $index => $names) {
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
@@ -403,7 +403,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * @throws SearchUnavailable when Elasticsearch or a part of the search failed transiently
      * @throws SearchIndexError  when a part of the search failed for good
      */
-    private function multiSearch(array $searches): array
+    private function multiSearch(SearchStatsGroup $group, array $searches): array
     {
         $body = [];
         foreach ($searches as [$header, $search]) {
@@ -411,7 +411,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             // listing again are answered from it until the next refresh, a page of results is not cached (its entry is
             // large and seldom repeated before Varnish answers it).
             $body[] = $header + ['request_cache' => true, 'allow_partial_search_results' => false];
-            $body[] = $search;
+            $body[] = $group->on($search);
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();
         $parts = $response['responses'] ?? null;

@@ -7,12 +7,25 @@
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
 # through the Service varnish (the pages and the API, as the ingress does), so the shop can stay closed: the Jobs have their own rows in
 # charts/shop/templates/network-policies.yaml, open or closed, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
-# times are those of the server. The stages but shop and w13 write nothing to the shop (GET only; the data of the demo is not touched); w13 writes only the record of the verification (demo_data_verification); no
+# times are those of the server. The stages but shop, unit and w13 write nothing to the shop (GET only; the data of the demo is not touched); w13 writes only the record of the verification (demo_data_verification); no
 # stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
 #
 # Stages (every one is written to MEASURE_OUT as <stage>.jsonl and <stage>.txt, the report of baseline.py; the log of the Job is
 # measure.log; top.log: kubectl top of the pods and the node every 15 s, the pod of the measurement included): single (every address once cold, at once again warm), then open at the rates of MEASURE_RATES (product pages) and
 # MEASURE_LISTING_RATES (listings leaf and leaf_filter), MEASURE_STEP_SECONDS each (a new list of addresses for each step), then burst of MEASURE_BURST addresses released together, three rounds.
+# The stage w1 (not in the default) is W1 for every kind of address of the mix (the spec, "W1 dla rodzaju strony"): one list of
+# MEASURE_W1_SAMPLES x 9 listings, then one open run per kind (w1-home, w1-home_deep, w1-department, w1-department_deep, w1-leaf,
+# w1-leaf_filter, w1-phrase, w1-phrase_deep, w1-phrase_filter), store pages and API calls in turn, at MEASURE_W1_RATE requests per
+# second (15, the rate of W1), each address once, until MEASURE_W1_SAMPLES (1000) samples of each target or the end of the list (the
+# home page and the departments have few addresses: their percentiles are those of the whole run); up to 9 x 134 s. The report of
+# every kind (w1-<kind>.txt) says in the column p99_basis whether its p99 rests on 1000 full cold samples.
+# The stage unit (not in the default) is the unit cost of every path (load/unit-cost.sh, its header; load/README.md, "Koszt
+# jednostkowy"): a Job $job-unit holds the clients (containers py and k6, the label perf-measure), the script on this computer runs
+# every row in it and reads the counters of the cluster around the row (kubectl exec into postgres-0, elasticsearch, redis, every pod of
+# the API and of Varnish; cAdvisor of every node through the API server); results in MEASURE_OUT/unit (unit.md the table). It WRITES
+# guest carts and orders (the rows cart and checkout); the row panel needs MEASURE_UNIT_PANEL_MIX (a mix of load/panel_mix.py) and logs
+# the test account test-admin in like the stage shop. MEASURE_UNIT_RATE=2 views per second, MEASURE_UNIT_SECONDS=60 per row,
+# MEASURE_UNIT_ROWS (default all).
 #
 #   KUBECONFIG                the kubeconfig of the cluster (default ~/.kube/config); KUBE_NAMESPACE=shop
 #   MEASURE_OUT (required)    an existing directory outside the repository for the results
@@ -116,10 +129,16 @@ k6_max_vus="${MEASURE_K6_MAX_VUS:-300}"
 has() { case " $stages " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 step="${MEASURE_STEP_SECONDS:-60}"
 burst="${MEASURE_BURST:-100}"
+w1_rate="${MEASURE_W1_RATE:-15}"
+w1_samples="${MEASURE_W1_SAMPLES:-1000}"
+unit_rate="${MEASURE_UNIT_RATE:-2}"
+unit_seconds="${MEASURE_UNIT_SECONDS:-60}"
+unit_rows="${MEASURE_UNIT_ROWS:-}"
+unit_mix="${MEASURE_UNIT_PANEL_MIX:-}"
 listings="${MEASURE_LISTINGS:-300}"
 products="${MEASURE_PRODUCTS:-150}"
 timeout="${MEASURE_TIMEOUT:-7200}"
-for n in $step $burst $listings $products $timeout $k6_steps $k6_start $k6_rate_step $k6_step_seconds $k6_max_vus; do
+for n in $step $burst $listings $products $timeout $k6_steps $k6_start $k6_rate_step $k6_step_seconds $k6_max_vus $w1_rate $w1_samples $unit_rate $unit_seconds; do
   case "$n" in "" | *[!0-9]* | 0*) echo "measure: not a positive number: $n" >&2; exit 2 ;; esac
 done
 shop_profile="${MEASURE_SHOP_PROFILE:-nominal}"
@@ -127,6 +146,22 @@ shop_env="${MEASURE_SHOP_ENV:-}"
 for r in $rates $listing_rates; do
   case "$r" in "" | *[!0-9]* | 0*) echo "measure: a rate is not a positive number: $r" >&2; exit 2 ;; esac
 done
+# The longest run of a kind of the stage w1: its samples of both targets (the store page and the API call), each address once.
+w1_seconds=$(((w1_samples * 2 + w1_rate - 1) / w1_rate))
+if has w1 && [ $((w1_seconds * 9)) -ge "$timeout" ]; then
+  echo "measure: the stage w1 needs up to $((w1_seconds * 9)) s (9 kinds, $w1_samples samples of each kind and target at $w1_rate/s), more than MEASURE_TIMEOUT ($timeout s)" >&2
+  exit 2
+fi
+for row in $unit_rows; do
+  case "$row" in
+    idle | listing-miss | listing-hit | search-miss | search-hit | filter-miss | filter-hit | deep-miss | deep-hit | product-miss | product-hit | cart | checkout | panel) ;;
+    *) echo "measure: an unknown row of MEASURE_UNIT_ROWS: $row (load/unit-cost.sh)" >&2; exit 2 ;;
+  esac
+done
+if [ -n "$unit_mix" ] && [ ! -r "$unit_mix" ]; then
+  echo "measure: MEASURE_UNIT_PANEL_MIX cannot be read: $unit_mix" >&2
+  exit 2
+fi
 seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
 load_seed="${LOAD_SEED:-1}"
@@ -178,7 +213,7 @@ if [ -n "$demo_traffic" ] && [ "$demo_traffic" != demo-traffic/true ]; then
   exit 1
 fi
 services="varnish store"
-if has shop; then services="$services api keycloak"; fi
+if has shop || has unit; then services="$services api keycloak"; fi
 for svc in $services; do
   kc get service "$svc" > /dev/null < /dev/null || { echo "measure: no Service $svc in the namespace $namespace; nothing changed" >&2; exit 1; }
 done
@@ -187,7 +222,7 @@ if has shop || has w13; then
     { echo "measure: no CronJob order-expiry in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
 fi
 store_origin=
-if has shop; then
+if has shop || has unit; then
   store_origin="$(kc get deployment store -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="STORE_URL")].value}' < /dev/null)" ||
     { echo "measure: cannot read the Deployment store of the namespace $namespace; nothing changed" >&2; exit 1; }
   case "$store_origin" in
@@ -195,7 +230,7 @@ if has shop; then
     https://* | http://*) ;;
     *) echo "measure: STORE_URL of the Deployment store is no http(s) address: $store_origin; nothing changed" >&2; exit 1 ;;
   esac
-  if [ "$shop_token" = 1 ]; then
+  if [ "$shop_token" = 1 ] || { has unit && [ -n "$unit_mix" ]; }; then
     # The public addresses of Keycloak and of the panel (the redirect of the client admin) for the login of the test account.
     api_env() { kc get deployment api -o "jsonpath={.spec.template.spec.containers[0].env[?(@.name==\"$1\")].value}" < /dev/null; }
     unreadable="measure: cannot read the Deployment api of the namespace $namespace; nothing changed"
@@ -212,10 +247,10 @@ if has shop; then
 fi
 
 echo "measure: in the namespace $namespace of the cluster of $KUBECONFIG:"
-if has single || has open || has burst; then
+if has single || has open || has burst || has w1; then
   cat <<EOF
   - a Job $job runs load/baseline.py (GET only) against http://varnish (the pages and the API) inside the cluster;
-  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings), $step s each, burst of $burst x 3;
+  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings), $step s each, burst of $burst x 3, w1 at $w1_rate req/s, up to $w1_seconds s per kind;
 EOF
 else
   echo "  - stages ($stages)"
@@ -226,6 +261,12 @@ else
   echo "  - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;"
 fi
 echo "  - results in $MEASURE_OUT."
+if has unit; then
+  cat <<EOF
+  - the stage unit: a Job $job-unit holds the clients; every path alone at $unit_rate views/s for $unit_seconds s, the counters of
+    postgres-0, elasticsearch, redis, the API, Varnish and cAdvisor read by kubectl around each; it WRITES guest carts and orders;
+EOF
+fi
 if has shop; then
   cat <<EOF
   - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 and http://store-checkout:3000 (Origin $store_origin),
@@ -242,7 +283,7 @@ EOF
 fi
 
 k6_image=
-if has k6 || has shop; then
+if has k6 || has shop || has unit; then
   # shellcheck disable=SC2016 # the pattern is for sed, not for the shell
   k6_image="$(sed -n 's/^K6_IMAGE="${K6_IMAGE:-\(.*\)}"$/\1/p' "$repo/load/k6.sh")"
   [ -n "$k6_image" ] || { echo "measure: no K6_IMAGE in load/k6.sh" >&2; exit 1; }
@@ -258,14 +299,16 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "job=$job namespace=$namespace"
   echo "revision=$(git -C "$repo" rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty_tools=$(git -C "$repo" status --porcelain -- load infra/k8s/scripts 2> /dev/null | wc -l | tr -d ' ') (files of load/ or infra/k8s/scripts changed against the revision)"
-  for f in load/baseline.py load/pool.js load/saturate.js load/shop.js load/lib/config.js load/lib/data.js load/lib/facets.js load/lib/mix.js load/lib/random.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
+  for f in load/baseline.py load/unit-cost.sh load/unit.js load/panel.js load/pool.js load/saturate.js load/shop.js load/lib/config.js load/lib/data.js load/lib/facets.js load/lib/mix.js load/lib/random.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"
   echo "stages=$stages seed=$seed load_seed=$load_seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
+  echo "w1_rate=$w1_rate w1_samples=$w1_samples w1_seconds=$w1_seconds"
+  if has unit; then echo "unit_rate=$unit_rate unit_seconds=$unit_seconds unit_rows=${unit_rows:-all} unit_panel_mix=${unit_mix:-none} store_origin=$store_origin"; fi
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
-  if has k6 || has shop; then echo "k6_image=$k6_image"; fi
+  if has k6 || has shop || has unit; then echo "k6_image=$k6_image"; fi
   if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has w13 && ! has shop; then echo "demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has shop || has w13; then echo "w13_mode=$w13_mode"; fi
@@ -275,8 +318,8 @@ cleanup() {
   status=$?
   trap '' HUP INT TERM
   trap - EXIT
-  kc delete job "$job" "$job-k6" "$job-shop" "$job-w13" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
-  kc delete configmap "$config" "$config-k6" "$config-shop" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
+  kc delete job "$job" "$job-k6" "$job-shop" "$job-w13" "$job-unit" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
+  kc delete configmap "$config" "$config-k6" "$config-shop" "$config-unit" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -333,6 +376,21 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "\$B run burst-urls.json burst.jsonl --mode burst --n $burst --rounds 3 --pause 90; baseline_outcome burst \$? burst.jsonl.meta.json"
     echo "\$B report burst.jsonl || true"
     echo "need_file burst burst.jsonl; echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl 2>/dev/null; echo '##END burst'"
+  fi
+  # W1 per kind: one list of addresses (a longer one reads the phrases of more categories), then one open run per kind, each
+  # address once (--fit: the home page and the departments have few addresses, so their run ends with the list).
+  if has w1; then
+    echo "\$B urls \$API \$STORE w1-urls.json --listings $((w1_samples * 9)) --products 1 --seed $seed || true"
+    for kind in home home_deep department department_deep leaf leaf_filter phrase phrase_deep phrase_filter; do
+      name="w1-$kind"
+      expected="$expected $name"
+      echo "echo '##BEGIN $name'"
+      echo "need_file $name w1-urls.json"
+      echo "echo '##URLS $name'; cat w1-urls.json 2>/dev/null"
+      echo "\$B run w1-urls.json $name.jsonl --mode open --rate $w1_rate --duration $w1_seconds --kinds $kind --fit; baseline_outcome $name \$? $name.jsonl.meta.json"
+      echo "\$B report $name.jsonl || true"
+      echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
+    done
   fi
   echo "echo '##DONE'"
   echo "}"
@@ -421,7 +479,7 @@ network_ready() {
   printf '          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}\n'
 }
 
-if has single || has open || has burst; then
+if has single || has open || has burst || has w1; then
   {
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\ndata:\n  baseline.py: |\n' "$config"
     sed 's/^/    /' "$repo/load/baseline.py"
@@ -535,6 +593,114 @@ $(network_ready store:3000 varnish:80)
 EOF
   echo "measure: Job $job-k6 started at $(date -u +%H:%M:%S) UTC"
   wait_job "$job-k6" measure-k6 /tmp/r "$expected_k6"
+fi
+
+if has unit; then
+  # The stage unit (the header): a Job of clients that only wait (py: Python and curl for baseline.py; k6: load/unit.js and
+  # load/panel.js), one emptyDir /w shared as /out of k6; load/unit-cost.sh runs every row in it by kubectl exec and reads the
+  # counters of the cluster around each row. The panel session (only with MEASURE_UNIT_PANEL_MIX) is logged in by an
+  # initContainer like the one of the stage shop and stays in the pod.
+  unit_login=
+  if [ -n "$unit_mix" ]; then
+    unit_login="
+        - name: login
+          image: $PYTHON_IMAGE
+          command: [sh, -c]
+          args:
+            - python3 -I /m/kc_login.py staff --json --account test-admin --keycloak \"\$0\" --admin \"\$1\" --keycloak-via http://keycloak:8080 > /token/token.json && chmod 644 /token/token.json
+            - $keycloak_public
+            - $admin_url
+          env:
+            - {name: STAFF_PASSWORD, valueFrom: {secretKeyRef: {name: shop-secrets, key: PANEL_TEST_PASSWORD}}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: token, mountPath: /token}"
+  fi
+  {
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-unit\ndata:\n  baseline.py: |\n' "$config"
+    sed 's/^/    /' "$repo/load/baseline.py"
+    printf '  kc_login.py: |\n'
+    sed 's/^/    /' "$repo/e2e/support/kc_login.py"
+    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/unit.js load/panel.js | base64 | tr -d '\n')"
+  } | kc apply -f - > /dev/null
+  kc apply -f - > /dev/null <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: $job-unit
+  labels: {app.kubernetes.io/name: perf-measure}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: $timeout
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: perf-measure}
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      # Root without capabilities in the container py: it installs curl with apk.
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
+$(network_ready store:3000 store-checkout:3000 varnish:80 api:80 keycloak:8080)$unit_login
+      containers:
+        - name: py
+          image: $PYTHON_IMAGE
+          command: [sh, -c, 'apk add --no-cache curl > /dev/null && touch /w/.ready && exec sleep $timeout']
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: w, mountPath: /w}
+        - name: k6
+          image: $k6_image
+          command: [sh, -c, 'mkdir -p /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && exec sleep $timeout']
+          env:
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext: {runAsNonRoot: true, runAsUser: 12345, runAsGroup: 12345, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: w, mountPath: /out}
+            - {name: token, mountPath: /token}
+      volumes:
+        - name: m
+          configMap: {name: $config-unit}
+        - name: w
+          emptyDir: {}
+        - name: token
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+EOF
+  echo "measure: Job $job-unit started at $(date -u +%H:%M:%S) UTC"
+  unit_pod=
+  waited=0
+  while [ "$waited" -lt 600 ]; do
+    unit_pod="$(kc get pods -l "job-name=$job-unit" -o 'jsonpath={.items[0].metadata.name}' 2> /dev/null < /dev/null || true)"
+    if [ -n "$unit_pod" ] && kc exec "$unit_pod" -c py -- test -e /w/.ready > /dev/null 2>&1 < /dev/null; then
+      break
+    fi
+    unit_pod=
+    sleep 5
+    waited=$((waited + 5))
+  done
+  if [ -z "$unit_pod" ]; then
+    echo "measure: the clients of the stage unit ($job-unit) were not ready within 600 s" >&2
+    failed_job=1
+  elif ! KUBE_NAMESPACE="$namespace" UNIT_BACKEND=cluster UNIT_POD="$unit_pod" UNIT_OUT="$MEASURE_OUT/unit" UNIT_RATE="$unit_rate" \
+    UNIT_SECONDS="$unit_seconds" UNIT_ROWS="$unit_rows" UNIT_SEED="$seed" UNIT_PANEL_MIX="$unit_mix" UNIT_STORE_ORIGIN="$store_origin" \
+    sh "$repo/load/unit-cost.sh" < /dev/null; then
+    echo "measure: the stage unit is incomplete (see above and $MEASURE_OUT/unit)" >&2
+    failed_job=1
+  fi
+  kc delete job "$job-unit" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
 fi
 
 if has shop; then
