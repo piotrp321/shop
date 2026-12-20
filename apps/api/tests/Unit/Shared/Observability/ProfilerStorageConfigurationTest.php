@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Observability;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
 
 final class ProfilerStorageConfigurationTest extends TestCase
 {
@@ -15,9 +16,16 @@ final class ProfilerStorageConfigurationTest extends TestCase
      */
     public function testTheProfilerEnvironmentStoresProfilesUnderAFixedPathOfTheVolume(): void
     {
-        $yaml = (string) file_get_contents(__DIR__.'/../../../../config/packages/web_profiler.yaml');
+        $config = Yaml::parseFile(__DIR__.'/../../../../config/packages/web_profiler.yaml');
 
-        self::assertSame(1, preg_match("/^\\s+dsn: '([^']*)'\\s*$/m", $yaml, $match));
-        self::assertSame('file:/var/profiler/symfony', $match[1]);
+        self::assertIsArray($config);
+        $profilerEnvironment = $config['when@profiler'] ?? null;
+        self::assertIsArray($profilerEnvironment);
+        $framework = $profilerEnvironment['framework'] ?? null;
+        self::assertIsArray($framework);
+        $profiler = $framework['profiler'] ?? null;
+        self::assertIsArray($profiler);
+
+        self::assertSame('file:/var/profiler/symfony', $profiler['dsn'] ?? null);
     }
 }
