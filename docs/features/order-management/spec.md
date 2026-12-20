@@ -344,7 +344,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `ReceiveStock::byStaff(variantId, quantity, "return:<returnId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
   username)`. Klucz przyjęcia ze zwrotu i wariantu wiąże ruch stanu ze zwrotem; przed drugim przyjęciem chronią
   blokada, wersja i reguła agregatu. Klucze z przedrostkiem `return:` zakłada tylko serwer (panel nie może go użyć,
-  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
+  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariants`, jeden odczyt) o każdy wariant
   z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
   ze wszystkimi takimi wariantami, a handler nazywa ich pozycje z kopii zamówienia (`Ordering_Application`, 422,
   „Tych produktów nie ma już w katalogu: Buty (42), Czapka. Przy tych pozycjach wpisz 0.”, nazwa i wariant albo sama

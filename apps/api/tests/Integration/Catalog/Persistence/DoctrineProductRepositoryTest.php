@@ -10,6 +10,7 @@ use App\Catalog\Domain\Product\ProductAlreadyExists;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductNotFound;
 use App\Catalog\Domain\Product\ProductVariant;
+use App\Catalog\Domain\Product\Sku;
 use App\Catalog\Domain\Product\SkuAlreadyTaken;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
@@ -216,6 +217,18 @@ final class DoctrineProductRepositoryTest extends KernelTestCase
         }
 
         self::assertSame('Competing', $this->committedValue($this->entityManager, 'SELECT name FROM catalog_product WHERE id = ?', $product->id()->toString()));
+    }
+
+    public function testTheOwnersOfMoreSkusThanTheParametersOfAStatementAreReadAtOnce(): void
+    {
+        [$main] = $this->savedCategories(1);
+        $product = ProductFactory::createOne(['mainCategory' => $main, 'variants' => [['id' => 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'values' => [], 'sku' => '1234567']]]);
+        $this->products->save($product, null, null, new \DateTimeImmutable());
+        // A batch of the validation: up to 1000 products of up to 100 variants, past the 65 535 parameters of PostgreSQL.
+        $skus = array_map(static fn (int $i): Sku => Sku::stored('BRAK-'.$i), range(1, 70_000));
+        $skus[] = Sku::stored('1234567');
+
+        self::assertEquals(['1234567' => $product->id()->toString()], $this->products->ownersOfSkus($skus));
     }
 
     public function testRepositoryWorksAgainAfterSkuAlreadyTakenOnceServicesAreReset(): void

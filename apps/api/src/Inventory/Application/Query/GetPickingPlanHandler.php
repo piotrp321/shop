@@ -6,8 +6,10 @@ namespace App\Inventory\Application\Query;
 
 use App\Inventory\Application\Port\WarehouseDirectory;
 use App\Inventory\Domain\Reservation\ReservationKey;
+use App\Inventory\Domain\Reservation\ReservationLine;
 use App\Inventory\Domain\Reservation\ReservationRepository;
 use App\Inventory\Domain\Reservation\ReservationStatus;
+use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Stock\WarehouseAllocation;
 use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Inventory\Domain\Warehouse\WarehouseId;
@@ -23,7 +25,7 @@ final readonly class GetPickingPlanHandler
     }
 
     /**
-     * Split by the warehouse rule (WarehouseAllocation) from the stocks as they are now, without a lock; the shipment
+     * Split by the warehouse rule (WarehouseAllocation) from the stocks as they are now, read in one query without a lock; the shipment
      * sends this plan back and the commit takes exactly it under the lock (R6).
      * The reservation and the stocks are read apart, so a line whose warehouses hold less (the reservation was
      * committed meanwhile) takes what they hold.
@@ -39,9 +41,10 @@ final readonly class GetPickingPlanHandler
             throw new PickingPlanNotFound();
         }
 
+        $stockOf = $this->warehouses->stockOf(array_map(static fn (ReservationLine $line): VariantId => $line->variantId(), $reservation->lines()));
         $plan = [];
         foreach ($reservation->lines() as $line) {
-            $stocks = $this->warehouses->stockOf($line->variantId());
+            $stocks = $stockOf[$line->variantId()->toString()] ?? [];
             $warehouses = [];
             foreach ($stocks as $stock) {
                 $warehouses[$stock->warehouse->id] = $stock->warehouse;

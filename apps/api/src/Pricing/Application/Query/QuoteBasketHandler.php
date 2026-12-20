@@ -20,6 +20,7 @@ use App\Pricing\Domain\DiscountCode\DiscountCodeRepository;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsageRepository;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
 use App\Pricing\Domain\DiscountCode\InvalidDiscountCode;
+use App\Pricing\Domain\Money\Currency;
 use App\Pricing\Domain\Price\VariantId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -37,38 +38,53 @@ final readonly class QuoteBasketHandler
 
     /**
      * Checks the query before any read, then one read of the effective prices at now (the prices and the active
-     * promotions), the code by its normalised text and, only for a code with a limit, the count of its active usages
-     * (along the partial index). BasketQuote does the rest.
+     * promotions) of the lines and the variants priced only, the code by its normalised text and, only for a code with
+     * a limit, the count of its active usages (along the partial index). BasketQuote does the rest. Without lines (only
+     * variants priced only) nothing is quoted: no cart promotion and no code is read, the totals are 0.
      *
      * @throws InvalidBasketQuery
      */
     public function __invoke(QuoteBasket $query): QuotedBasket
     {
         $lines = self::lines($query->lines);
+        $pricedOnly = self::pricedOnly($query->pricedOnly, $lines);
+        if ([] === $lines && [] === $pricedOnly) {
+            throw InvalidBasketQuery::lines();
+        }
         $text = self::codeText($query->discountCode);
 
         $now = $this->clock->now();
-        $prices = array_map(
-            static fn (CurrentEffectivePrice $price): BasketPrice => new BasketPrice(
-                $price->effective,
-                $price->catalog->taxClass(),
-                null === $price->promotion ? null : new BasketPromotion($price->promotion->promotion, $price->promotion->name),
-            ),
-            $this->effectivePrices->at(array_map(static fn (BasketLine $line): VariantId => $line->variantId(), $lines), $now),
-        );
+        $effective = $this->effectivePrices->at([...array_values(array_map(static fn (BasketLine $line): VariantId => $line->variantId(), $lines)), ...$pricedOnly], $now);
+        $prices = [];
+        $unitsOnly = [];
+        foreach ($effective as $key => $price) {
+            if (isset($lines[$key])) {
+                $prices[$key] = new BasketPrice(
+                    $price->effective,
+                    $price->catalog->taxClass(),
+                    null === $price->promotion ? null : new BasketPromotion($price->promotion->promotion, $price->promotion->name),
+                );
+            } else {
+                $unitsOnly[$key] = $price->effective->breakdown()->gross()->amount();
+            }
+        }
+        if ([] === $lines) {
+            return new QuotedBasket([], 0, 0, 0, 0, 0, Currency::PLN->value, null, null, pricedOnly: $unitsOnly);
+        }
+        $lines = array_values($lines);
         $cartPromotions = $this->promotions->cartAt($now);
         $options = self::options($query->deliveryOptions);
 
         if (null === $text) {
-            return self::view(BasketQuote::of($lines, $prices, $cartPromotions, null, 0, $options, $now), null);
+            return self::view(BasketQuote::of($lines, $prices, $cartPromotions, null, 0, $options, $now), null, $unitsOnly);
         }
         $code = $this->code($text);
         if (null === $code) {
-            return self::view(BasketQuote::withUnknownCode($lines, $prices, $cartPromotions, $options), $text);
+            return self::view(BasketQuote::withUnknownCode($lines, $prices, $cartPromotions, $options), $text, $unitsOnly);
         }
         $activeUses = null === $code->usageLimit() ? 0 : $this->usages->activeUsesOf($code->id());
 
-        return self::view(BasketQuote::of($lines, $prices, $cartPromotions, $code, $activeUses, $options, $now), $text);
+        return self::view(BasketQuote::of($lines, $prices, $cartPromotions, $code, $activeUses, $options, $now), $text, $unitsOnly);
     }
 
     /**
@@ -92,13 +108,13 @@ final readonly class QuoteBasketHandler
     /**
      * @param list<QuoteBasketLine> $requested
      *
-     * @return list<BasketLine>
+     * @return array<string, BasketLine> by variant id, in the order of the basket
      *
      * @throws InvalidBasketQuery
      */
     private static function lines(array $requested): array
     {
-        if ([] === $requested || \count($requested) > QuoteBasket::MAX_LINES) {
+        if (\count($requested) > QuoteBasket::MAX_LINES) {
             throw InvalidBasketQuery::lines();
         }
         $lines = [];
@@ -115,7 +131,37 @@ final readonly class QuoteBasketHandler
             $lines[$key] = $basketLine;
         }
 
-        return array_values($lines);
+        return $lines;
+    }
+
+    /**
+     * @param list<string>              $requested
+     * @param array<string, BasketLine> $lines
+     *
+     * @return list<VariantId>
+     *
+     * @throws InvalidBasketQuery
+     */
+    private static function pricedOnly(array $requested, array $lines): array
+    {
+        if (\count($lines) + \count($requested) > QuoteBasket::MAX_LINES) {
+            throw InvalidBasketQuery::lines();
+        }
+        $ids = [];
+        foreach ($requested as $id) {
+            try {
+                $variantId = VariantId::fromString($id);
+            } catch (\InvalidArgumentException) {
+                throw InvalidBasketQuery::lines();
+            }
+            $key = $variantId->toString();
+            if (isset($lines[$key]) || isset($ids[$key])) {
+                throw InvalidBasketQuery::lines();
+            }
+            $ids[$key] = $variantId;
+        }
+
+        return array_values($ids);
     }
 
     /**
@@ -150,7 +196,10 @@ final readonly class QuoteBasketHandler
         }
     }
 
-    private static function view(BasketQuote $quote, ?string $text): QuotedBasket
+    /**
+     * @param array<string, int> $pricedOnly
+     */
+    private static function view(BasketQuote $quote, ?string $text, array $pricedOnly): QuotedBasket
     {
         $discount = $quote->discount();
         $rejection = $quote->rejection();
@@ -207,6 +256,7 @@ final readonly class QuoteBasketHandler
                 $delivery->codeAmountGross,
                 self::freeDelivery($delivery->freeDelivery),
             ), $quote->deliveries()),
+            $pricedOnly,
         );
     }
 

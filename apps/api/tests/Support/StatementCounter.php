@@ -9,12 +9,16 @@ use Doctrine\DBAL\Driver\Connection;
 use Doctrine\DBAL\Driver\Middleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractStatementMiddleware;
 use Doctrine\DBAL\Driver\Result;
 use Doctrine\DBAL\Driver\Statement;
 
 /**
  * DBAL middleware (tagged doctrine.middleware in the test environment) that counts SQL statements sent to the
- * database, so tests can assert that an operation issues a constant number of queries.
+ * database, so tests can assert that an operation issues a constant number of queries. count() and writes() count
+ * the statements prepared or sent (prepare, query, exec): a prepared statement executed many times (the ORM inserts
+ * the rows of one class with one) counts once. executions() counts the round trips: every execute of a prepared
+ * statement, and every query and exec.
  */
 final class StatementCounter implements Middleware
 {
@@ -22,6 +26,7 @@ final class StatementCounter implements Middleware
     // (and so a new middleware instance); tests compare counts taken before and after an operation.
     private static int $count = 0;
     private static int $writes = 0;
+    private static int $executions = 0;
     /** @var list<string>|null the statements since record(), null when not recording */
     private static ?array $recorded = null;
 
@@ -36,6 +41,15 @@ final class StatementCounter implements Middleware
     public function writes(): int
     {
         return self::$writes;
+    }
+
+    /**
+     * Statements executed (every execute of a prepared statement, every query and exec): the round trips to the
+     * database.
+     */
+    public function executions(): int
+    {
+        return self::$executions;
     }
 
     /**
@@ -81,12 +95,20 @@ final class StatementCounter implements Middleware
                     {
                         $this->counter->increment($sql);
 
-                        return parent::prepare($sql);
+                        return new class(parent::prepare($sql)) extends AbstractStatementMiddleware {
+                            public function execute(): Result
+                            {
+                                StatementCounter::executed();
+
+                                return parent::execute();
+                            }
+                        };
                     }
 
                     public function query(string $sql): Result
                     {
                         $this->counter->increment($sql);
+                        StatementCounter::executed();
 
                         return parent::query($sql);
                     }
@@ -94,12 +116,18 @@ final class StatementCounter implements Middleware
                     public function exec(string $sql): int|string
                     {
                         $this->counter->increment($sql);
+                        StatementCounter::executed();
 
                         return parent::exec($sql);
                     }
                 };
             }
         };
+    }
+
+    public static function executed(): void
+    {
+        ++self::$executions;
     }
 
     public function increment(string $sql = ''): void

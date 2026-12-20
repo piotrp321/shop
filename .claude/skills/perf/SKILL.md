@@ -95,6 +95,8 @@ W PERF wielokrotnie powstawały duplikaty skryptów pomiarowych. Sprawdź: `load
 
 Pomiar i diagnostyka na worf.pl celami `infra/k8s/Makefile` albo `kubectl`; zgody i tryb nocny: `infra/k8s/CLAUDE.md`
 i skill `night`. Pomiar z logowaniem do
-panelu: `make -C infra/k8s test-accounts ON=1`, przed zwolnieniem `ON=0`, także po przerwanym przebiegu. Najpierw lokalnie.
+panelu: `make -C infra/k8s test-accounts ON=1`, przed zwolnieniem `ON=0`, także po przerwanym przebiegu. Symulator
+ruchu demo przez całe okno wyłączony: `make -C infra/k8s demo-traffic ON=0`, na końcu `ON=1`, także po przerwanym
+przebiegu. Najpierw lokalnie.
 
 Budżet niespełniony albo ryzyko nierozstrzygnięte: przynieś właścicielowi z liczbą i wariantami.

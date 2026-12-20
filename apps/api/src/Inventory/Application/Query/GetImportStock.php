@@ -11,9 +11,10 @@ namespace App\Inventory\Application\Query;
 final readonly class GetImportStock
 {
     /**
-     * @param list<string> $skus as stored (CodeText)
+     * @param list<string> $skus           as stored (CodeText)
+     * @param list<string> $warehouseCodes the codes of the rows, in capitals: only these warehouses are read
      */
-    public function __construct(public array $skus)
+    public function __construct(public array $skus, public array $warehouseCodes)
     {
     }
 }
