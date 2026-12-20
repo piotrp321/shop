@@ -21,14 +21,12 @@ final readonly class GetImportStockHandler
     }
 
     /**
-     * Four reads for all the SKUs: the warehouses, the variants, their stocks and their warehouse rows.
+     * Four reads for all the SKUs: the warehouses of the codes of the rows, the variants, their stocks and their
+     * warehouse rows.
      */
     public function __invoke(GetImportStock $query): ImportStock
     {
-        $warehouses = [];
-        foreach ($this->warehouses->all() as $warehouse) {
-            $warehouses[$warehouse->code] = $warehouse->id;
-        }
+        $warehouses = $this->warehouses->idsOf($query->warehouseCodes);
         $skus = array_values(array_unique($query->skus));
         $ids = [] === $skus ? [] : $this->variants->of($skus);
         if ([] === $ids) {

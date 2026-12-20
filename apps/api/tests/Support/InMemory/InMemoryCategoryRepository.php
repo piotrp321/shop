@@ -80,6 +80,19 @@ final class InMemoryCategoryRepository implements CategoryRepository
         $this->assignmentLocks[] = $id->toString();
     }
 
+    public function existing(array $ids): array
+    {
+        ++$this->reads;
+        $existing = [];
+        foreach ($ids as $id) {
+            if (isset($this->categories[$id->toString()])) {
+                $existing[$id->toString()] = true;
+            }
+        }
+
+        return $existing;
+    }
+
     public function remove(Category $category): void
     {
         unset($this->categories[$category->id()->toString()]);

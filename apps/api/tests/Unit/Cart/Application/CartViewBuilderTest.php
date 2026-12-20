@@ -39,6 +39,7 @@ final class CartViewBuilderTest extends TestCase
     private const string C = '0192f0c4-7c1a-7c4e-9a6e-00000000000c';
     private const string D = '0192f0c4-7c1a-7c4e-9a6e-00000000000d';
     private const string E = '0192f0c4-7c1a-7c4e-9a6e-00000000000e';
+    private const string F = '0192f0c4-7c1a-7c4e-9a6e-00000000000f';
 
     private FakeCartQuote $quote;
     private FakeCartDelivery $delivery;
@@ -334,6 +335,70 @@ final class CartViewBuilderTest extends TestCase
         $json = json_encode($this->builder()->build(null, [self::line(self::A, 1)], $data), \JSON_THROW_ON_ERROR);
 
         self::assertStringNotContainsStringIgnoringCase('tracking', $json);
+    }
+
+    public function testAReadAsksPricingOnceAndShowsWhatBuildShowsForEveryState(): void
+    {
+        // A is unknown to Catalog but has a price and stock; B has no price and no stock; F has stock but no price.
+        $summaries = [self::summary(self::B, 'Bez ceny', null), self::summary(self::C, 'Brak', null), self::summary(self::D, 'Mało', null), self::summary(self::E, 'Jest', null), self::summary(self::F, 'Bez ceny, jest', null)];
+        $stock = [self::stock(self::A, 10), self::stock(self::C, 0), self::stock(self::D, 2), self::stock(self::E, 9), self::stock(self::F, 4)];
+        $lines = [self::line(self::A, 1), self::line(self::B, 1), self::line(self::C, 1), self::line(self::D, 3), self::line(self::E, 2), self::line(self::F, 1)];
+        $methods = [new CartDeliveryOption('m1', 'Kurier', '', 1_999, 50_000)];
+        $promotion = new CartPromotionView('Zima', 'percent', 10, 100);
+        $discount = new AppliedCartDiscount('WITAJ10', 90, 'percent', 10);
+        $read = $this->quote;
+        foreach ([$read, $built = new FakeCartQuote()] as $quote) {
+            $quote->price(self::A, 100)->price(self::C, 300)->price(self::D, 400)->price(self::E, 500)
+                ->discount($discount, 190)->promotions($promotion, null, ['m1' => [1_999, 49_190, 2_809]]);
+        }
+        $this->delivery->answers($methods);
+
+        $view = $this->builder()->read(CartId::fromString(self::CART), $lines, new ProductData($summaries, [], $stock), 'witaj10');
+        $expected = new CartViewBuilder($built, $this->delivery)->build(
+            CartId::fromString(self::CART),
+            $lines,
+            new ProductData($summaries, [self::price(self::A, 100), self::price(self::C, 300), self::price(self::D, 400), self::price(self::E, 500)], $stock),
+            'witaj10',
+        );
+
+        self::assertEquals($expected, $view);
+        self::assertSame(['unavailable_product', 'no_price', 'out_of_stock', 'insufficient_stock', 'purchasable', 'no_price'], array_map(static fn (CartLineView $l): string => $l->state, $view->lines));
+        self::assertSame([100, null, 300, 400, 500, null], array_map(static fn (CartLineView $l): ?int => $l->unitPrice?->gross, $view->lines));
+        self::assertSame([[[[self::E, 2], [self::F, 1]], 'witaj10']], $read->calls, 'one quote: the lines purchasable once priced');
+        self::assertSame([[self::A, self::B, self::C, self::D]], $read->pricedOnlyCalls, 'the other lines priced only, in the same question');
+        self::assertSame([1_000, 190, 810], [$view->totals->subtotalGross, $view->totals->discountGross, $view->totals->gross]);
+        self::assertSame($discount, $view->discount);
+        self::assertSame($promotion, $view->cartPromotion);
+        self::assertSame(2_809, $view->delivery?->options[0]->totalGross);
+    }
+
+    public function testAReadWithoutALineToQuoteAsksOnlyThePricesWithoutTheCodeAndWithoutTheDelivery(): void
+    {
+        $summaries = [self::summary(self::A, 'Brak', null), self::summary(self::B, 'Mało', null)];
+        $stock = [self::stock(self::A, 0), self::stock(self::B, 1)];
+        $lines = [self::line(self::A, 1), self::line(self::B, 2)];
+        $this->quote->price(self::A, 300)->price(self::B, 400);
+        $this->delivery->answers([new CartDeliveryOption('m1', 'Kurier', '', 1_999, null)]);
+
+        $view = $this->builder()->read(null, $lines, new ProductData($summaries, [], $stock), 'WITAJ10');
+
+        self::assertEquals(new CartViewBuilder(new FakeCartQuote(), new FakeCartDelivery())->build(null, $lines, new ProductData($summaries, [self::price(self::A, 300), self::price(self::B, 400)], $stock), 'WITAJ10'), $view);
+        self::assertSame([[[], null]], $this->quote->calls);
+        self::assertSame([[self::A, self::B]], $this->quote->pricedOnlyCalls);
+        self::assertSame([300, 400], array_map(static fn (CartLineView $l): ?int => $l->unitPrice?->gross, $view->lines));
+        self::assertSame([0, 0, 0], [$view->totals->subtotalGross, $view->totals->discountGross, $view->totals->gross]);
+        self::assertNull($view->discount);
+        self::assertNull($view->delivery);
+        self::assertSame(0, $this->delivery->calls);
+    }
+
+    public function testAReadOfACartWithoutLinesAsksNothing(): void
+    {
+        $view = $this->builder()->read(CartId::fromString(self::CART), [], new ProductData([], [], []), 'WITAJ10');
+
+        self::assertEquals($this->builder()->empty(CartId::fromString(self::CART)), $view);
+        self::assertSame([], $this->quote->calls);
+        self::assertSame(0, $this->delivery->calls);
     }
 
     private function builder(): CartViewBuilder

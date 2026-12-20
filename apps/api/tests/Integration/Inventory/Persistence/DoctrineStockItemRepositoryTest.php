@@ -144,6 +144,66 @@ final class DoctrineStockItemRepositoryTest extends KernelTestCase
         self::assertSame(0, $this->connection->fetchOne("SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id = ? AND type <> 'receipt'", [$id]));
     }
 
+    public function testSaveOfManyStocksTakesThreeStatementsWhateverTheirNumber(): void
+    {
+        $counter = self::getContainer()->get(StatementCounter::class);
+        self::assertInstanceOf(StatementCounter::class, $counter);
+        $measured = [];
+        foreach ([1, 10] as $number) {
+            $ids = [];
+            for ($i = 0; $i < $number; ++$i) {
+                $ids[] = StockFixture::stock($this->connection, 10, 2, 3);
+            }
+            $items = $this->connection->transactional(function () use ($ids, $counter, &$measured, $number): array {
+                $items = $this->repository->lockManyWithWarehouses(array_map(VariantId::fromString(...), $ids));
+                foreach ($items as $item) {
+                    $item->reserve(1, ReservationKey::fromString('order-1'));
+                    $item->commit(2, ReservationKey::fromString('order-0'), [new WarehouseStock(WarehouseId::fromString(Warehouse::MAIN_ID), 2)]);
+                }
+                [$statements, $executions] = [$counter->count(), $counter->executions()];
+                $this->repository->save(...$items);
+                $measured[$number] = [$counter->count() - $statements, $counter->executions() - $executions];
+
+                return $items;
+            });
+
+            foreach ($items as $item) {
+                $id = $item->id()->toString();
+                $row = $this->connection->fetchAssociative('SELECT physical, reserved, version, updated_at FROM inventory_stock_item WHERE variant_id = ?', [$id]);
+                self::assertIsArray($row);
+                self::assertSame([8, 1, 4], [$row['physical'], $row['reserved'], $row['version']]);
+                self::assertIsString($row['updated_at']);
+                self::assertSame($item->updatedAt()->getTimestamp(), new \DateTimeImmutable($row['updated_at'])->getTimestamp(), 'stored to the second, like the DATETIMETZ type');
+                self::assertSame(8, $this->connection->fetchOne('SELECT physical FROM inventory_warehouse_stock WHERE variant_id = ? AND warehouse_id = ?', [$id, Warehouse::MAIN_ID]));
+                self::assertSame(['reservation', 'commit'], $this->connection->fetchFirstColumn("SELECT type FROM inventory_stock_movement WHERE variant_id = ? AND type <> 'receipt' ORDER BY id", [$id]));
+            }
+        }
+
+        self::assertSame([1 => [3, 3], 10 => [3, 3]], $measured, 'one UPDATE of the stocks, one upsert of the warehouses, one INSERT of the movements');
+    }
+
+    public function testSaveOfManyStocksWithOneChangedSinceItWasReadIsRefusedWithoutMovements(): void
+    {
+        $kept = StockFixture::stock($this->connection, 10, 0, 3);
+        $changed = StockFixture::stock($this->connection, 10, 0, 3);
+        $items = $this->repository->findMany([VariantId::fromString($kept), VariantId::fromString($changed)]);
+        $this->connection->executeStatement('UPDATE inventory_stock_item SET reserved = 1, version = 4 WHERE variant_id = ?', [$changed]);
+        foreach ($items as $item) {
+            $item->reserve(2, ReservationKey::fromString('order-1'));
+        }
+
+        try {
+            // As command.bus does: the transaction of the save is rolled back.
+            $this->connection->transactional(fn () => $this->repository->save(...$items));
+            self::fail('Expected a LogicException.');
+        } catch (\LogicException) {
+        }
+
+        self::assertSame(['reserved' => 0, 'version' => 3], $this->connection->fetchAssociative('SELECT reserved, version FROM inventory_stock_item WHERE variant_id = ?', [$kept]));
+        self::assertSame(['reserved' => 1, 'version' => 4], $this->connection->fetchAssociative('SELECT reserved, version FROM inventory_stock_item WHERE variant_id = ?', [$changed]));
+        self::assertSame(0, $this->connection->fetchOne("SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id IN (?, ?) AND type <> 'receipt'", [$kept, $changed]));
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

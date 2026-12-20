@@ -140,7 +140,8 @@ Stałe domeny (jedyne miejsce tych reguł): `MAX_LINES = 50`, `MAX_QUANTITY = 99
 ### Widok koszyka (`CartView`)
 
 Budowany w warstwie aplikacji z koszyka i portów (`ProductCatalog`, `CartPrices`, `StockAvailability`), po jednym
-wywołaniu każdego portu dla wszystkich linii (`ProductDataLoader`; bez linii porty nie są wołane). Sumy i mapowanie
+wywołaniu każdego portu dla wszystkich linii (`ProductDataLoader`; bez linii porty nie są wołane). Odczyt koszyka
+(`GetCart`) nie woła `CartPrices`: ceny wszystkich linii daje ta sama wycena `CartQuote` (niżej). Sumy i mapowanie
 stanów linii są w jednej klasie (`CartViewBuilder`), testowanej jednostkowo. Sama reguła zakupu (cena, potem stan) jest
 tylko w `ProductOffer::purchasability` (`ProductData::offerFor`); widok rozstrzyga wyłącznie `unavailable_product`.
 Linia ma `variantId` i `product {productId, name, variantLabel, image}` z `GetVariantSummaries` (etykieta wariantu pusta
@@ -156,12 +157,18 @@ Stan linii, w kolejności priorytetu:
 | `insufficient_stock` | `quantity > available` |
 | `purchasable` | pozostałe |
 
-- Kupowalność (cena, potem stan) ustala `ProductOffer::purchasability()` z cenami z `CartPrices`. Linie `purchasable`
-  wycenia jedną wyceną port `CartQuote` (Pricing `QuoteBasket`, D9 w `docs/features/discount-codes/spec.md`) z kodem
-  odczytu: to dwa odczyty cen na widok (świadomie: kupowalność zależy od stanu, a rabat od zbioru linii kupowalnych);
-  na granicy promocji mogą się różnić, ale zamówienie bierze wycenę z chwili złożenia.
-- `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices` (gdy
-  jest). `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
+- Kupowalność (cena, potem stan) ustala `ProductOffer::purchasability()`. Linie `purchasable` wycenia jedną wyceną port
+  `CartQuote` (Pricing `QuoteBasket`, D9 w `docs/features/discount-codes/spec.md`) z kodem odczytu. Widok po zmianie
+  (dodanie, zmiana ilości, usunięcie, scalenie) bierze ceny do kupowalności z `CartPrices`: to dwa odczyty cen (domena
+  potrzebuje ceny przed zmianą, wycena dotyczy koszyka po niej); na granicy promocji mogą się różnić, ale zamówienie
+  bierze wycenę z chwili złożenia. Odczyt koszyka (`GetCart`, `CartViewBuilder::read()`) pyta Pricing raz: do wyceny
+  idą linie znanych wariantów z wystarczającym stanem (kupowalne, jeśli mają cenę: `ProductOffer` z ceną), pozostałe
+  linie jako warianty „tylko do wyceny” (`pricedOnly`); linia wyceny bez ceny skutecznej wypada z wyceny i ma stan
+  `no_price`, więc stany i sumy są te same co przy dwóch odczytach. Bez takiej linii wycena dostaje tylko warianty do
+  wyceny, bez kodu i bez metod dostawy (decyzja właściciela 2026-12-19, wariant A epiku POSTGRES-PERFORMANCE: kontrakt
+  Pricing rozszerzony minimalnie, wycena i reguły R10/R11 zostają w Pricing; komendy bez zmian).
+- `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices`
+  (w `GetCart` cena skuteczna z `pricedOnly` tej samej wyceny), gdy jest. `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
   `purchasable`; widok nie pokazuje rabatu linii, więc linie i wiersz kodu sumują się do `totals.gross`.
 - `cartPromotion {name, kind: percent|amount, value, amountGross} | null` (zastosowany rabat koszykowy) i `freeDelivery
   {name, kind: free_delivery, value: null, amountGross: null} | null` (promocja darmowej dostawy, którą wygrała
@@ -352,7 +359,7 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 | `ProductCatalog::summaries(variantIds)` → `VariantSummary {variantId, productId, name, label, image}` | `QueryBusProductCatalog` | Catalog `GetVariantSummaries` |
 | `ProductCatalog::variantsOf(productIds)` → `ProductVariants {productId, variantAxes, variants: [{variantId, label}]}` | `QueryBusProductCatalog` | Catalog `ListProductVariants` |
 | `CartPrices::current(variantIds, withLowestPriorPrice = false)` → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
-| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie)}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
+| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods, pricedOnly)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie), pricedOnly: cena brutto po wariancie}` (0–50 linii do wyceny i pozostałe linie koszyka `pricedOnly`, razem 1–50; bez linii nic nie jest wyceniane) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
 | `CartDelivery::methods()` → `list<CartDeliveryOption {methodId, name, description, kind, priceGross, freeFromGross}>` (aktywne metody po pozycji, bez szablonu linku śledzenia; koszt liczy `CartQuote`) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
 | `StockAvailability::of(variantIds)` → `VariantAvailability {variantId, available, level}` | `QueryBusStockAvailability` | Inventory `GetStockLevels` |
 | `CartReader::find(id)`, `findForCustomer(customerId)` | `DbalCartReader` | odczyt DBAL |

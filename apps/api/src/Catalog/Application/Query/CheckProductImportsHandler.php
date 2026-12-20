@@ -19,15 +19,6 @@ final readonly class CheckProductImportsHandler
      */
     public function __invoke(CheckProductImports $query): array
     {
-        $results = [];
-        foreach ($query->commands as $command) {
-            try {
-                $results[] = $this->import->run($command, false);
-            } catch (\DomainException $refused) {
-                $results[] = $refused;
-            }
-        }
-
-        return $results;
+        return $this->import->check($query->commands);
     }
 }

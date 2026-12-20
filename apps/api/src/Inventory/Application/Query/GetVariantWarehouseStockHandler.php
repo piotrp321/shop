@@ -34,6 +34,6 @@ final readonly class GetVariantWarehouseStockHandler
             throw new VariantNotFound();
         }
 
-        return $this->warehouses->stockOf($variantId);
+        return $this->warehouses->stockOf([$variantId])[$variantId->toString()] ?? [];
     }
 }

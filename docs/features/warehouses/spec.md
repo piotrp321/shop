@@ -228,7 +228,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<returnId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
+| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak o warianty `GetVariants`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<returnId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
 
 ### Migracja i wdrożenie (D4)
 
