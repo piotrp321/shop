@@ -131,6 +131,17 @@ trait RunsDemoDataSteps
         return Sql::string($value);
     }
 
+    /** The rows the planner expects in a table (the estimate of EXPLAIN, from the statistics in pg_class). */
+    private function estimatedRows(string $table): int
+    {
+        $plan = json_decode(Sql::string($this->connection()->fetchOne('EXPLAIN (FORMAT JSON) SELECT * FROM '.$table)), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($plan);
+        self::assertIsArray($plan[0] ?? null);
+        self::assertIsArray($plan[0]['Plan'] ?? null);
+
+        return Sql::int($plan[0]['Plan']['Plan Rows'] ?? null);
+    }
+
     private function connection(): Connection
     {
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
