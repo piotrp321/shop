@@ -104,7 +104,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | Redis `maxmemory`, `maxmemory-policy` | 512 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; sesja 3,6 KB przez 30 min bezczynności, więc 60 tys. aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB sesji | raport §10.2 |
 | wątki żądań FrankenPHP (`num` workera albo `num_threads`, `docker/frankenphp/php-*.caddy`) | 32 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
-| `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu; request poda 320 Mi (cache i narzut) | raport §4.3, §9 |
+| `VARNISH_SIZE` | 1G | wartość jawna, niezależna od obrazu; narzut wątków, VCL i alokatora 233 MiB przy 200 wątkach i jednej trzeciej cache (worf.pl, 2026-12-20), więc request 1408 Mi i limit 1536 Mi trzymają cache z narzutem 384 MiB; 512M z limitem 768 Mi zabijał OOM killer | pomiar P2 PERF |
 | `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 150; zmierzony szczyt 6 | raport §4.2, §5.4 |
 
 Przerwane zapytanie (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5`. Przy pełnym Redisie API przepuszcza żądanie
