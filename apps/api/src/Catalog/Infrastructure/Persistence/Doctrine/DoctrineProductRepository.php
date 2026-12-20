@@ -123,6 +123,10 @@ final readonly class DoctrineProductRepository implements ProductRepository
         return $products;
     }
 
+    /**
+     * The SKUs travel as one JSON parameter: a batch of the validation holds up to 1000 products of up to 100 variants,
+     * more SKUs than the 65 535 parameters of one statement.
+     */
     public function ownersOfSkus(array $skus): array
     {
         if ([] === $skus) {
@@ -130,9 +134,8 @@ final readonly class DoctrineProductRepository implements ProductRepository
         }
         /** @var list<array{sku: string, product_id: string}> $rows */
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            'SELECT sku, product_id FROM catalog_product_variant WHERE sku IN (:skus)',
-            ['skus' => array_map(static fn (Sku $sku): string => $sku->value(), $skus)],
-            ['skus' => ArrayParameterType::STRING],
+            'SELECT sku, product_id FROM catalog_product_variant WHERE sku = ANY(ARRAY(SELECT jsonb_array_elements_text(CAST(:skus AS jsonb))))',
+            ['skus' => json_encode(array_map(static fn (Sku $sku): string => $sku->value(), $skus), \JSON_THROW_ON_ERROR)],
         );
 
         return array_column($rows, 'product_id', 'sku');
