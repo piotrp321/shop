@@ -162,7 +162,7 @@ final readonly class PlaceGuestOrderRequest
             properties: [
                 new OA\Property(property: 'type', type: 'string', enum: [BillingDetails::COMPANY, BillingDetails::PERSON], description: 'A company (with a NIP) or a person (without one).'),
                 new OA\Property(property: 'name', type: 'string', maxLength: BillingDetails::MAX_NAME_LENGTH, description: 'The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.', example: 'Firma Żółw sp. z o.o.'),
-                new OA\Property(property: 'nip', type: 'string', nullable: true, description: 'The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.', example: '526-025-02-74'),
+                new OA\Property(property: 'nip', type: 'string', nullable: true, description: 'The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.', example: '526-025-02-74'),
                 new OA\Property(property: 'street', type: 'string', maxLength: ShippingAddress::MAX_STREET_LENGTH, description: 'Street and number, by the rules of the shipping address.', example: 'ul. Długa 5/3'),
                 new OA\Property(property: 'postalCode', type: 'string', description: 'Polish postal code NN-NNN, by the rules of the shipping address.', example: '00-950'),
                 new OA\Property(property: 'city', type: 'string', maxLength: ShippingAddress::MAX_CITY_LENGTH, description: 'City in Poland, by the rules of the shipping address.', example: 'Warszawa'),

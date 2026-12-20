@@ -93,7 +93,7 @@ final class InvoicingTextRows
             ['between U+00A0', "\u{A0}5260250274\u{A0}", 200, '5260250274'],
             ['between U+200B', "\u{200B}5260250274\u{200B}", 200, '5260250274'],
             ['wrong checksum', '5260250275', 422, 'NIP ma niepoprawną sumę kontrolną.'],
-            ['zeros', '0000000000', 422, 'NIP ma niepoprawną sumę kontrolną.'],
+            ['zeros', '0000000000', 422, 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'],
             ['nine digits', '526025027', 422, self::NIP],
             ['PL prefix', 'PL5260250274', 422, self::NIP],
             ['U+00A0 inside', "526\u{A0}0250274", 422, self::NIP],

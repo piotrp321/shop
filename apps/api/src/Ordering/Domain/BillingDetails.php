@@ -99,8 +99,12 @@ final readonly class BillingDetails
         if (!$given) {
             throw InvalidBillingDetails::nipMissing();
         }
-        if (Text::hasForbiddenCharacters($nip) || 1 !== preg_match(self::DIGITS, str_replace([' ', '-'], '', Text::normalize($nip)))) {
+        $digits = str_replace([' ', '-'], '', Text::normalize($nip));
+        if (Text::hasForbiddenCharacters($nip) || 1 !== preg_match(self::DIGITS, $digits)) {
             throw InvalidBillingDetails::nipFormat();
+        }
+        if (!Nip::hasTaxOfficeCode($digits)) {
+            throw InvalidBillingDetails::nipTaxOfficeCode();
         }
 
         return Nip::digits(Text::normalize($nip)) ?? throw InvalidBillingDetails::nipChecksum();

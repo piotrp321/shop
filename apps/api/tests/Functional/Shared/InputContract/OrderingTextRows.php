@@ -212,7 +212,7 @@ final class OrderingTextRows
             ['between U+00A0', "\u{A0}5260250274\u{A0}", 201, '5260250274'],
             ['between U+200B', "\u{200B}5260250274\u{200B}", 201, '5260250274'],
             ['wrong checksum', '5260250275', 422, 'NIP ma niepoprawną sumę kontrolną.'],
-            ['zeros', '0000000000', 422, 'NIP ma niepoprawną sumę kontrolną.'],
+            ['zeros', '0000000000', 422, 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'],
             ['nine digits', '526025027', 422, 'NIP musi mieć 10 cyfr.'],
             ['PL prefix', 'PL5260250274', 422, 'NIP musi mieć 10 cyfr.'],
             ['U+00A0 inside', "526\u{A0}0250274", 422, 'NIP musi mieć 10 cyfr.'],

@@ -213,10 +213,11 @@ final class OrderVerifyTest extends KernelTestCase
         $shipped = 'o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NOT NULL AND o.pickup_point IS NULL';
         yield 'no delivery method' => ['UPDATE ordering_order SET delivery_method_id = NULL, delivery_method_name = NULL, delivery_tracking_url_template = NULL, tracking_number = NULL WHERE number = (SELECT o.number FROM ordering_order o WHERE o.delivery_gross = 0 AND o.pickup_point IS NULL ORDER BY o.number LIMIT 1) RETURNING number'];
         yield 'a tracking number of a shape Ordering refuses' => ["UPDATE ordering_order SET tracking_number = 'two words' WHERE number = (SELECT o.number FROM ordering_order o WHERE $shipped ORDER BY o.number LIMIT 1) RETURNING number"];
-        yield 'a tracking number of a method without a template' => ["UPDATE ordering_order SET tracking_number = 'DEMO-1' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'a pickup point without billing details' => ['UPDATE ordering_order SET billing_details = NULL WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number'];
         yield 'a courier order with billing details of a person' => ['UPDATE ordering_order SET billing_details = \'{"type": "person", "name": "Jan Kowalski", "nip": null, "street": "ul. Polna 1", "postalCode": "00-001", "city": "Warszawa"}\' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number'];
         yield 'a courier order with a company without a valid NIP' => ["UPDATE ordering_order SET billing_details = jsonb_build_object('type', 'company', 'name', 'Firma', 'nip', '12', 'street', 'ul. Polna 1', 'postalCode', '00-001', 'city', 'Warszawa') WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'a courier order with a company whose NIP the KSeF refuses (00 after the first digit, a valid checksum)' => ["UPDATE ordering_order SET billing_details = jsonb_build_object('type', 'company', 'name', 'Firma', 'nip', '7007435673', 'street', 'ul. Polna 1', 'postalCode', '00-001', 'city', 'Warszawa') WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL AND o.billing_details IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
+        yield 'a pickup point order with a company whose NIP the KSeF refuses' => ["UPDATE ordering_order SET billing_details = jsonb_set(billing_details, '{type}', '\"company\"') || '{\"nip\": \"7007435673\"}' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'a pickup point without its city' => ["UPDATE ordering_order SET pickup_point = pickup_point - 'city' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NOT NULL ORDER BY o.number LIMIT 1) RETURNING number"];
         yield 'an order to an address without its street' => ["UPDATE ordering_order SET street = NULL, postal_code = NULL, city = NULL, pickup_point = '{}' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.pickup_point IS NULL ORDER BY o.number LIMIT 1) RETURNING number"];
     }
@@ -228,6 +229,35 @@ final class OrderVerifyTest extends KernelTestCase
         $number = $this->text($this->connection()->fetchOne($sql));
 
         $this->assertViolation('An order of the generator has no delivery method, or its pickup point, shipping address, billing details or tracking number do not fit its method and status: '.$number);
+    }
+
+    public function testATrackingNumberOfAMethodWithoutATemplateIsNoViolation(): void
+    {
+        $this->allSteps();
+        // Staff give a shipment a number whatever its method (W8 of docs/features/delivery/spec.md), the demo traffic too.
+        self::assertSame(1, $this->connection()->executeStatement("UPDATE ordering_order SET tracking_number = 'DEMO-1' WHERE number = (SELECT o.number FROM ordering_order o WHERE o.shipped_at IS NOT NULL AND o.delivery_tracking_url_template IS NULL ORDER BY o.number LIMIT 1)"));
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
+    public function testAnOrderWithACartDiscountIsNoViolation(): void
+    {
+        $this->allSteps();
+        $this->orderWithCartDiscount(100);
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
+    public function testItListsAnOrderWhoseLineDiscountsAreNotItsCartDiscount(): void
+    {
+        $this->allSteps();
+        $number = $this->orderWithCartDiscount(101);
+
+        $this->assertViolation('The lines of an order less its discount and with its delivery are not its total: '.$number);
     }
 
     public function testItListsAPaidOrderWithoutAPaymentOfItsTotal(): void
@@ -513,6 +543,24 @@ final class OrderVerifyTest extends KernelTestCase
             $connection->executeStatement(\sprintf('INSERT INTO %s SELECT * FROM clone', $table));
             $connection->executeStatement('DROP TABLE clone');
         }
+
+        return $number;
+    }
+
+    /**
+     * An unpaid order of the generator without a code (no payment, invoice or usage has to follow it) given a cart discount
+     * of 1 zł on its first line, as Pricing gives one (taken from the gross and net of the line and of the totals), with
+     * the copy of the promotion of the given amount on the order (R14 of docs/features/discount-codes/spec.md): 100 is
+     * the discount of the lines. Returns its number.
+     */
+    private function orderWithCartDiscount(int $promotionGross): string
+    {
+        $connection = $this->connection();
+        $number = $this->text($connection->fetchOne('SELECT number FROM ordering_order WHERE paid_at IS NULL AND discount_code IS NULL ORDER BY number LIMIT 1'));
+        self::assertSame(1, $connection->executeStatement('UPDATE ordering_order_line SET discount_gross = discount_gross + 100, line_gross = line_gross - 100, line_net = line_net - 100
+            WHERE id = (SELECT l.id FROM ordering_order_line l JOIN ordering_order o ON o.id = l.order_id WHERE o.number = ? ORDER BY l.position LIMIT 1)', [$number]));
+        $connection->executeStatement("UPDATE ordering_order SET total_gross = total_gross - 100, total_net = total_net - 100, cart_promotion_id = gen_random_uuid(),
+            cart_promotion_name = 'Rabat 1 zł', cart_promotion_kind = 'amount', cart_promotion_value = 100, cart_promotion_gross = ? WHERE number = ?", [$promotionGross, $number]);
 
         return $number;
     }
