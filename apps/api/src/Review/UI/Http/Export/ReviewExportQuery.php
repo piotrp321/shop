@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Review\UI\Http\Export;
 
 use App\Review\UI\Http\BackofficeReviewListQuery;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -16,9 +15,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class ReviewExportQuery
 {
     public function __construct(
-        #[OA\Property(type: 'string', enum: BackofficeReviewListQuery::STATUSES, nullable: true)]
         public ?string $status = null,
-        #[OA\Property(type: 'string', format: 'uuid', nullable: true)]
         public ?string $productId = null,
     ) {
     }

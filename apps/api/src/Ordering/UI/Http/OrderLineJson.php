@@ -15,7 +15,7 @@ use App\Ordering\Application\View\ShippingAddressView;
 /**
  * The lines, the discount code, the delivery and the shipment of an order in the bodies of the store and the panel (schemas
  * OrderLine, OrderDiscount, OrderDelivery, BackofficeOrderLine, BackofficeOrderDiscount and BackofficeOrderDelivery of
- * nelmio_api_doc.yaml); only the panel adds the promotion of a line.
+ * openapi.json and openapi-admin.json); only the panel adds the promotion of a line.
  */
 final class OrderLineJson
 {

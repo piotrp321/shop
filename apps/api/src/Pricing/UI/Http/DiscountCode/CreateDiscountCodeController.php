@@ -11,10 +11,6 @@ use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\UI\Http\Promotion\Rfc3339;
 use App\Shared\Infrastructure\Http\Idempotency\AdminCreations;
 use App\Shared\UI\Http\IdempotencyKeyHeader;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,30 +31,6 @@ final readonly class CreateDiscountCodeController
     }
 
     #[Route('/api/v1/admin/discount-codes', name: 'pricing_create_discount_code', methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'createDiscountCode',
-        summary: 'Create a discount code',
-        description: 'Creates a percent or an amount code with its period, minimum order and usage limit. Requires the '
-            .'`marketing.discount_codes.manage` permission. The text is unique among all codes for ever, without regard to case. The code names the staff '
-            .'member of the token.'.IdempotencyKeyHeader::REPLAY,
-        tags: ['Pricing'],
-        parameters: [
-            new OA\Parameter(name: IdempotencyKeyHeader::NAME, in: 'header', required: true, description: IdempotencyKeyHeader::DESCRIPTION, schema: new OA\Schema(type: 'string', maxLength: 100, minLength: 1, pattern: IdempotencyKeyHeader::PATTERN)),
-        ],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateDiscountCodeRequest::class))),
-        responses: [
-            new OA\Response(response: 201, description: 'The created code (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
-            new OA\Response(response: 200, description: 'The code created earlier by a request with the same key and body.', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
-            new ProblemResponse(400, 'The body is not valid JSON, or the `Idempotency-Key` header is missing or malformed (problem details, the header with `violations`).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `marketing.discount_codes.manage` permission (problem details).'),
-            new ProblemResponse(409, 'Another code has the same text (`discount-code-taken`), or the key was used for another body (`creation-key-reused`); see `PricingConflictProblem`. Nothing is changed.', 'PricingConflictProblem'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_DISCOUNT_CODES_MANAGE)]
     public function __invoke(
         #[CurrentUser] AuthenticatedStaffMember $staffMember,

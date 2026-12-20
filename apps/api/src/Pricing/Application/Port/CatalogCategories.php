@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\Application\Port;
 
+use App\Pricing\Domain\Price\ProductId;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Promotion\CategoryId;
 use App\Pricing\Domain\Promotion\CategoryMembership;
@@ -19,11 +20,17 @@ interface CatalogCategories
      * The product of each variant and the categories that hold it now, with all their ancestors. A variant Catalog
      * does not know is absent.
      *
-     * @param list<VariantId> $variantIds at most MAX_VARIANTS
+     * When $products names the product of every variant (the caller has it from Catalog, as the offers of the store
+     * list do), Catalog is asked for the categories of those products and not for the variants, which saves a random
+     * read of every variant; a product Catalog does not know leaves its variants absent. Otherwise the variants are
+     * read, and $products is not used.
+     *
+     * @param list<VariantId>          $variantIds at most MAX_VARIANTS
+     * @param array<string, ProductId> $products   the product of each variant, by variant id
      *
      * @return array<string, array{productId: string, categoryIds: list<string>}> by variant id
      */
-    public function ofVariants(array $variantIds): array;
+    public function ofVariants(array $variantIds, array $products = []): array;
 
     /**
      * The categories of the products now and the journal of their changes and of the tree since the moment.

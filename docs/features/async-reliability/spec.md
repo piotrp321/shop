@@ -340,7 +340,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   `{ healthy: bool, failed: { count: int, capped: bool, oldestAt: date-time|null }, transports: [{ name, ready: int,
   capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }` (liczone do 1000, panel pokazuje „1000+”; outbox to
   transport `outbox` tej listy), `queues` (RabbitMQ) obok.
-  Eksport `openapi-admin.json` i klient panelu (`make -C apps/api openapi`, `make api-client`) w tym samym zadaniu, razem
+  Opis w `openapi-admin.json` i klient panelu (`make api-client`) w tym samym zadaniu, razem
   z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Bez tego uprawnienia: 403.
 - Komenda `app:messaging:check` (warstwa UI Backoffice) wypisuje tę samą ocenę: linię `failed` i linię na transport (bez
   treści wiadomości). Kod wyjścia: 0 – zdrowe, 1 – `failed` niepuste albo kolejka stoi, 2 – błąd odczytu (np. niedostępna

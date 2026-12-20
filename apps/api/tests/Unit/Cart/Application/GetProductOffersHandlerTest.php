@@ -160,6 +160,10 @@ final class GetProductOffersHandlerTest extends TestCase
         self::assertSame([[self::SHOES, self::DUMBBELLS, self::UNKNOWN, self::KAYAK]], $this->products->variantsOfCalls());
         $variants = [self::SHOES_42, self::SHOES_43, self::SHOES_44, self::SHOES_45, self::DUMBBELLS_DEFAULT, self::KAYAK_GREEN, self::KAYAK_RED];
         self::assertSame(['summaries' => [], 'current' => [$variants], 'of' => [$variants]], $this->products->calls());
+        self::assertSame([[
+            self::SHOES_42 => self::SHOES, self::SHOES_43 => self::SHOES, self::SHOES_44 => self::SHOES, self::SHOES_45 => self::SHOES,
+            self::DUMBBELLS_DEFAULT => self::DUMBBELLS, self::KAYAK_GREEN => self::KAYAK, self::KAYAK_RED => self::KAYAK,
+        ]], $this->products->productMaps, 'Pricing gets the product of every variant from Catalog');
     }
 
     public function testWithoutVariantsNeitherPricesNorStockAreAsked(): void
@@ -249,6 +253,9 @@ final class GetProductOffersHandlerTest extends TestCase
             self::assertSame([68 * 70, 70], array_map(\count(...), $calls), $port);
             $productsPerCall = array_map(static fn (array $call): array => array_values(array_unique(array_map(static fn (string $id): string => $variantsOf[$id], $call))), $calls);
             self::assertSame([], array_values(array_intersect(...$productsPerCall)), $port.': a product in two calls');
+        }
+        foreach ($products->calls()['current'] as $n => $call) {
+            self::assertSame(array_intersect_key($variantsOf, array_flip($call)), $products->productMaps[$n], 'the products of the variants of the call, and only those');
         }
     }
 

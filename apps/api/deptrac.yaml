@@ -309,7 +309,7 @@ deptrac:
       - Backoffice_Application
     Customer_UI:
       - Native
-      # Problem responses of the OpenAPI description (ProblemResponse, Shared_UI), as in every module.
+      # The console's batch size and the text validation of request fields (Shared_UI).
       - Shared_UI
       - Customer_Application
       - Customer_Domain
@@ -444,8 +444,6 @@ deptrac:
       - Delivery_Application
     Cart_UI:
       - Native
-      # Problem responses of the OpenAPI description (ProblemResponse, Shared_UI), as in every module.
-      - Shared_UI
       - Cart_Application
       - Cart_Domain
       - Shared_Domain
@@ -539,7 +537,7 @@ deptrac:
       - Backoffice_Application
     Payment_UI:
       - Native
-      # Problem responses of the OpenAPI description (ProblemResponse, Shared_UI), as in every module.
+      # The panel's list totals, the required keys of request bodies and the text validation of fields (Shared_UI).
       - Shared_UI
       - Payment_Application
       - Payment_Domain

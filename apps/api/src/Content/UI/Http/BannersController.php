@@ -12,11 +12,7 @@ use App\Content\Application\Command\ReviseBanner;
 use App\Content\Application\Query\BannerView;
 use App\Content\Application\Query\GetBanner;
 use App\Content\Application\Query\ListBanners;
-use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,19 +35,6 @@ final readonly class BannersController
     }
 
     #[Route('/api/v1/admin/content/banners', name: 'content_banners', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'listBanners',
-        summary: 'The banners of the home page',
-        description: 'Every banner (at most 10) by position, with the preview of its photo. Requires the `marketing.content.manage` permission.',
-        tags: ['Content'],
-        responses: [
-            new OA\Response(response: 200, description: 'The banners.', content: new OA\JsonContent(ref: new Model(type: BannerListResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
-            new ProblemResponse(403, ContentProblems::FORBIDDEN),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function list(): JsonResponse
     {
@@ -62,23 +45,6 @@ final readonly class BannersController
     }
 
     #[Route('/api/v1/admin/content/banners/{id}', name: 'content_banner', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'getBanner',
-        summary: 'A banner',
-        description: 'Requires the `marketing.content.manage` permission.',
-        tags: ['Content'],
-        parameters: [
-            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Banner id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-        ],
-        responses: [
-            new OA\Response(response: 200, description: 'The banner.', content: new OA\JsonContent(ref: new Model(type: BannerResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
-            new ProblemResponse(403, ContentProblems::FORBIDDEN),
-            new ProblemResponse(404, ContentProblems::NO_BANNER),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function get(string $id): JsonResponse
     {
@@ -86,25 +52,6 @@ final readonly class BannersController
     }
 
     #[Route('/api/v1/admin/content/banners', name: 'content_create_banner', methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'createBanner',
-        summary: 'Create a banner',
-        description: 'Requires the `marketing.content.manage` permission. At most 10 banners exist; delete one to free a place. '
-            .'The photo is uploaded first (`POST /api/v1/admin/product-images`) and its key is given here. The home page of the store is purged.',
-        tags: ['Content'],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: BannerRequest::class))),
-        responses: [
-            new OA\Response(response: 201, description: 'The created banner (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: BannerResponse::class))),
-            new ProblemResponse(400, ContentProblems::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
-            new ProblemResponse(403, ContentProblems::FORBIDDEN),
-            new ProblemResponse(409, 'There are 10 banners already (problem details, `content-limit-reached`). Nothing is changed.'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, ContentProblems::INVALID_BANNER),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function create(#[RequiredKeysBody] BannerRequest $banner): JsonResponse
     {
@@ -118,28 +65,6 @@ final readonly class BannersController
     }
 
     #[Route('/api/v1/admin/content/banners/{id}', name: 'content_revise_banner', methods: ['PUT'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Put(
-        operationId: 'reviseBanner',
-        summary: 'Change a banner',
-        description: 'Sends the whole banner as it should be, based on the `version` seen. Requires the `marketing.content.manage` permission. The home page of the store is purged.',
-        tags: ['Content'],
-        parameters: [
-            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Banner id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-        ],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ReviseBannerRequest::class))),
-        responses: [
-            new OA\Response(response: 200, description: 'The banner as saved.', content: new OA\JsonContent(ref: new Model(type: BannerResponse::class))),
-            new ProblemResponse(400, ContentProblems::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
-            new ProblemResponse(403, ContentProblems::FORBIDDEN),
-            new ProblemResponse(404, ContentProblems::NO_BANNER),
-            new ProblemResponse(409, ContentProblems::CHANGED),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, ContentProblems::INVALID_BANNER),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function revise(string $id, #[RequiredKeysBody] ReviseBannerRequest $banner): JsonResponse
     {
@@ -150,27 +75,6 @@ final readonly class BannersController
     }
 
     #[Route('/api/v1/admin/content/banners/{id}', name: 'content_delete_banner', methods: ['DELETE'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Delete(
-        operationId: 'deleteBanner',
-        summary: 'Delete a banner',
-        description: 'Deletes a banner for good, based on the `version` seen, so a place under the limit is free again. Requires the `marketing.content.manage` permission. '
-            .'The home page of the store is purged. The photo stays in the storage.',
-        tags: ['Content'],
-        parameters: [
-            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Banner id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-            new OA\Parameter(name: 'version', in: 'query', required: true, description: 'The `version` of the banner the deletion is based on.', schema: new OA\Schema(type: 'integer', minimum: 1)),
-        ],
-        responses: [
-            new OA\Response(response: 204, description: 'Deleted.'),
-            new ProblemResponse(400, 'The version is missing or not a positive integer (problem details with `violations`).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
-            new ProblemResponse(403, ContentProblems::FORBIDDEN),
-            new ProblemResponse(404, ContentProblems::NO_BANNER),
-            new ProblemResponse(409, ContentProblems::CHANGED),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_CONTENT_MANAGE)]
     public function delete(string $id, Request $request): Response
     {

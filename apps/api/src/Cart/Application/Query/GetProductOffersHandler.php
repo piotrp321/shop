@@ -40,7 +40,9 @@ final readonly class GetProductOffersHandler
      * each, a batch of the search index one call to Catalog per ProductCatalog::MAX_PRODUCTS products and one to each
      * of the others per group of whole products of up to 4800 variants. A product is never split between two calls:
      * each call reads its own moment (the clock of the promotions, the stock), and the summary of a product must come
-     * from one. No lock: the offers are a read for the list, an addition to the cart checks again. One offer per requested product, in the order of the request, a repeated id once.
+     * from one. Pricing gets the product of each variant along, so that it reads the categories of a promotion by
+     * product without reading the variants again. No lock: the offers are a read for the list, an addition to the
+     * cart checks again. One offer per requested product, in the order of the request, a repeated id once.
      *
      * @return list<ProductOfferView>
      *
@@ -66,11 +68,15 @@ final readonly class GetProductOffersHandler
         // Whole products per group: a product has at most 100 variants (Catalog), far below the limit of a group.
         $limit = min(CartPrices::MAX_PRICED_VARIANTS, StockAvailability::MAX_STOCKED_VARIANTS);
         $byProduct = [];
+        $productOf = [];
         $groups = [[]];
         foreach (array_chunk(array_values($ids), ProductCatalog::MAX_PRODUCTS) as $chunk) {
             foreach ($this->catalog->variantsOf($chunk, $query->includeDrafts) as $list) {
                 $byProduct[$list->productId->toString()] = $list;
                 $variantIds = array_map(static fn (VariantLabel $variant): VariantId => $variant->variantId, $list->variants);
+                foreach ($variantIds as $variantId) {
+                    $productOf[$variantId->toString()] = $list->productId;
+                }
                 if (\count($groups[array_key_last($groups)]) + \count($variantIds) > $limit) {
                     $groups[] = [];
                 }
@@ -84,7 +90,11 @@ final readonly class GetProductOffersHandler
             if ([] === $group) {
                 continue;
             }
-            foreach ($this->prices->current($group, $query->withLowestPriorPrice) as $price) {
+            $products = [];
+            foreach ($group as $variantId) {
+                $products[$variantId->toString()] = $productOf[$variantId->toString()];
+            }
+            foreach ($this->prices->current($group, $query->withLowestPriorPrice, $products) as $price) {
                 $prices[$price->variantId->toString()] = $price;
             }
             foreach ($this->stock->of($group) as $one) {

@@ -240,8 +240,8 @@ dostarcza Elasticsearch). Żaden transport nie dostaje 0. Pomiar czasu najdłuż
 
 | Ustawienie | Dziś | Proponowane | Kiedy |
 |---|---|---|---|
-| sterta | 2 GiB (`-Xms2g -Xmx2g`) | 2 GiB (D3): lokalnie na profilu `server` sterta 3 GiB nie zmieniła wyniku W8, a po GC zajmowała 0,6–0,7 z 2 GiB bez wyłączników (raport, sekcja 10.1) | teraz; potwierdzone strojeniem na worf.pl |
-| limit pamięci | 4 GiB | 8 GiB, request 4 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
+| sterta | 3 GiB (`-Xms3g -Xmx3g`), cache zapytań 20% sterty | 3 GiB (D3, PERF P4): cache zapytań przy 10% z 2 GiB przelewał się na 40 mln dokumentów Lucene (5% trafień) | teraz; do potwierdzenia pomiarem na worf.pl |
+| limit pamięci | 12 GiB | 12 GiB, request 5 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
 | request CPU | 1 | 1,5 (Z2: typowe zużycie; szczyt 2,2 rdzenia pod obciążeniem PERF-2B) | teraz |
 | `node.processors`, pule wątków | domyślne | bez zmiany (brak limitu CPU; pule to PERF-3) | – |
 | `bootstrap.memory_lock` | – | bez zmiany (węzeł bez swapu) | – |
@@ -300,8 +300,9 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 
 ### Varnish
 
-- `VARNISH_SIZE` jawnie: kandydat 256M przy limicie 512 MiB; wartość z `varnishstat` (`SMA.s0.g_bytes`,
-  `MAIN.n_lru_nuked`, liczba obiektów) przy mieszance adresów PERF-0 lokalnie. **[PERF-0]**
+- `VARNISH_SIZE` jawnie: 1G przy limicie 1536 MiB (request 1408 MiB); narzut ponad cache (wątki, VCL, alokator) zmierzony
+  na serwerze z `varnishstat` (`SMA.s0.g_bytes`, `MAIN.threads`) i pamięcią kontenera, budżet z narzutem 384 MiB pilnuje
+  `infra/k8s/tests/budget.py`.
 - Transient: `SMA.Transient.g_bytes` w tym samym pomiarze; ograniczamy go tylko, gdy szczyt zagraża limitowi poda.
 
 ### Keycloak i imgproxy
@@ -350,8 +351,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, systemem i rezerwą (test `infra/k8s/tests/budget.py`,
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
-wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 17,7–19,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
-vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 30,5 GiB (overcommit).
+wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Dla `prod` pamięć: 21,6–25,0 z 30 GiB; CPU: 5,97–6,22 pod stałych z 7
+vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem ok. 35 GiB (overcommit).
 
 ## Ryzyka
 
@@ -399,7 +400,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 |---|---|---|---|
 | D1 | Reguła węzła dla Z1 | przyjęta 2026-11-29: requesty pamięci i CPU w zasobach węzła, limity z kontrolowanym overcommitem i obserwacją restartów, OOM i PSI (zastępuje sumę limitów w węźle) | – |
 | D2 | Pamięć Postgresa | przyjęta 2026-11-29, limit podniesiony 2026-12-05: limit 10 GiB, `shared_buffers` 1 GB, `effective_cache_size` 8 GB, request bez zmian; limit ponad request to cache plików, który w 5 GiB był pełny przy odczycie indeksów przez generator (Grafana Cloud, 2026-12-04), autovacuum `catalog_product` po 1% wierszy; bez zmian po strojeniu na worf.pl (2026-11-29) | – |
-| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29: sterta 2 GiB, limit 8 GiB; bez zmian po strojeniu na worf.pl (2026-11-29) | – |
+| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29, zmieniona 2026-12-20 (PERF P4, `docs/reports/perf-stage3c-diagnosis-2026-12-20.md`, 9): sterta 3 GiB, limit 12 GiB, request 5 GiB, `indices.queries.cache.size` 20% (przy 10% cache zapytań przelewał się: 5% trafień, 328 tys. wstawień); do potwierdzenia pomiarem na worf.pl | – |
 | D4 | Pamięć w W15 mierzona osobno: pamięć nieodzyskiwalna kontenera ≤ request; cache plików bez progu. Kontrole zostają: 0 OOM, eksmisji i restartów, minimum dostępnej pamięci węzła ≥ rezerwa, PSI pamięci `full` nie wyżej niż w linii bazowej, iowait ≤ 5% | przyjęta 2026-11-26; zmienia się tylko miara pamięci w W15, wymagania wydajnościowe W1–W14 zostają; gdy nie da się ich spełnić w budżecie, decyzja właściciela (program, zasada 7) | zmiana definicji wymagania (program, zasada 10) |
 | D5 | Redis: `noeviction` z `maxmemory`, RDB z limitem poda ≥ 2 × `maxmemory` + narzut | przyjęta 2026-11-26; `maxmemory` 512 MB z rozmiaru kluczy i 60 tys. aktywnych użytkowników (sekcja „Redis”); alternatywa bez RDB usuwa ryzyko copy-on-write, ale restart wylogowuje wszystkich i zeruje limity | – |
 | D6 | Dysk, jeśli zmierzony szczyt reindeksu `server` (z `pg_wal` ponad `max_wal_size`) przekroczy 80%: mniejszy `max_wal_size`, reindeks bez równoległego generatora, albo usunięcie starego indeksu tuż po zamianie aliasu (PERF-6) | otwarta: według szczytu zmierzonego w PERF-9 | [server] |

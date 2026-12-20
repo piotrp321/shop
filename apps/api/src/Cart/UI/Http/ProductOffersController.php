@@ -9,9 +9,6 @@ use App\Cart\Application\View\ProductOfferView;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
-use App\Shared\UI\Http\ProblemResponse;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -39,39 +36,6 @@ final class ProductOffersController
     }
 
     #[Route('/api/v1/product-offers', name: 'cart_product_offers', methods: ['GET'], defaults: [PublicReadErrorCacheSubscriber::ROUTE_DEFAULT => true])]
-    #[OA\Get(
-        operationId: 'getProductOffers',
-        summary: 'Offers of products of the list',
-        description: 'For each requested product its variants (label, current gross price, availability level, whether one unit can be '
-            .'bought now), the lowest price among the purchasable variants (`fromGross`, with `hasPriceRange` when their prices differ) '
-            .'and the best level among them; a product without a purchasable variant, also one unknown to Catalog, has no price and is '
-            .'`out_of_stock`. The number of units is never returned. Send the ids as a repeated `productId` key '
-            .'(`?productId=<uuid>&productId=<uuid>`); the `productId[]` form is not accepted. The response is public and tagged for '
-            .'purging: a shared cache keeps it until a change of a price or an availability level purges it (an hour at most). It '
-            .'does not decide a purchase: an addition to the cart checks the price and the stock again.',
-        tags: ['Cart'],
-        parameters: [
-            new OA\Parameter(
-                name: self::PARAMETER,
-                in: 'query',
-                required: true,
-                description: 'Product ids (UUID), 1 to 48.',
-                style: 'form',
-                explode: true,
-                schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', format: 'uuid'), minItems: 1, maxItems: GetProductOffers::MAX_PRODUCTS),
-            ),
-        ],
-        responses: [
-            new OA\Response(
-                response: 200,
-                description: 'One offer per requested product, in the order of the request; a repeated id answers once.',
-                content: new OA\JsonContent(ref: new Model(type: ProductOfferListResponse::class)),
-            ),
-            new ProblemResponse(400, 'No id, more than 48 ids, or an id that is not a UUID (problem details with `violations`).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
-            new ProblemResponse(503, 'A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).'),
-        ],
-    )]
     public function __invoke(Request $request): JsonResponse
     {
         $query = new ProductOffersQuery(self::productIds($request));

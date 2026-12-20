@@ -12,6 +12,7 @@ use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
 use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -326,6 +327,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
 
         $this->receive($variantId, ['quantity' => 1, 'note' => str_repeat('ż', 500)], key: 'a');
         self::assertResponseStatusCodeSame(201);
+        ApiContract::acceptNonCanonicalInput('the longest note is sent between spaces the API trims');
         $this->receive($variantId, ['quantity' => 100_000, 'note' => '  '.str_repeat('n', 500).'  '], key: 'b');
         self::assertResponseStatusCodeSame(201);
 
