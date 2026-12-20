@@ -369,7 +369,7 @@ Zmiana dodaje wymagane pole do żądań API panelu, więc w tym samym zadaniu zm
 - okna stanów w `apps/admin/src/inventory`;
 - okno zwrotu zamówienia.
 
-Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) idą w tym samym commicie co zmiana API.
+Zmiana dokumentu OpenAPI i klienci TS (`make api-client`) idą w tym samym commicie co zmiana API.
 
 ## Testy
 
