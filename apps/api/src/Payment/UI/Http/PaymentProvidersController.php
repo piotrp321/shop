@@ -6,7 +6,6 @@ namespace App\Payment\UI\Http;
 
 use App\Payment\Application\Query\ListPaymentProviders;
 use App\Payment\Application\Query\PaymentProviderView;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -24,15 +23,6 @@ final readonly class PaymentProvidersController
     }
 
     #[Route('/api/v1/payment-providers', name: 'payment_providers', methods: ['GET'])]
-    #[OA\Get(
-        operationId: 'listPaymentProviders',
-        summary: 'Payment providers',
-        description: 'Every provider a customer can choose in the checkout, with the name to show, in the order to show them.',
-        tags: ['Payment'],
-        responses: [
-            new OA\Response(response: 200, description: 'The providers.', content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: '#/components/schemas/PaymentProvider'))),
-        ],
-    )]
     public function __invoke(): JsonResponse
     {
         $providers = $this->queryBus->dispatch(new ListPaymentProviders())->last(HandledStamp::class)?->getResult();

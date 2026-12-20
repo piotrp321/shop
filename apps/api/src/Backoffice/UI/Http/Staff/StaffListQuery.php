@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http\Staff;
 
 use App\Shared\Domain\Text;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -26,11 +25,8 @@ final readonly class StaffListQuery
     public const string BAD_PER_PAGE = 'Liczba wyników na stronie to liczba całkowita od 1 do 100.';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_TERM_LENGTH)]
         public mixed $q = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: self::MAX_PAGE)]
         public mixed $page = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: self::MAX_PER_PAGE)]
         public mixed $perPage = null,
     ) {
     }

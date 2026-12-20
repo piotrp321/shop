@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Backoffice\UI\Http\Audit;
 
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -14,17 +13,11 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class AuditExportQuery
 {
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true)]
         public mixed $actorId = null,
-        #[OA\Property(type: 'string', nullable: true)]
         public mixed $resourceType = null,
-        #[OA\Property(type: 'string', nullable: true)]
         public mixed $resourceId = null,
-        #[OA\Property(type: 'string', nullable: true)]
         public mixed $action = null,
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public mixed $from = null,
-        #[OA\Property(type: 'string', format: 'date', nullable: true)]
         public mixed $to = null,
     ) {
     }

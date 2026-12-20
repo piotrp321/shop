@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http\Staff;
 
 use App\Backoffice\Application\Staff\StaffListFilter;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -23,19 +22,12 @@ final readonly class StaffAccountListQuery
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: StaffListQuery::MAX_TERM_LENGTH)]
         public mixed $q = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: StaffListQuery::MAX_PAGE)]
         public mixed $page = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: StaffListQuery::MAX_PER_PAGE)]
         public mixed $perPage = null,
-        #[OA\Property(type: 'string', format: 'uuid', nullable: true)]
         public mixed $roleId = null,
-        #[OA\Property(type: 'string', enum: StaffListFilter::STATUSES, nullable: true)]
         public mixed $status = null,
-        #[OA\Property(type: 'string', enum: StaffListFilter::TOTP_STATES, nullable: true)]
         public mixed $totp = null,
-        #[OA\Property(type: 'string', enum: StaffListFilter::SORTS, nullable: true)]
         public mixed $sort = null,
     ) {
     }

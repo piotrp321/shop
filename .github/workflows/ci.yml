@@ -373,14 +373,13 @@ jobs:
         if: env.FULL_CI == 'true' && matrix.name == 'apps'
         run: make -C apps/api test-unit RUN="$CI_RUN"
 
-      # The committed OpenAPI files and generated clients must equal a fresh export and generation
-      # (no services needed, so --no-deps works).
+      # The generated clients must equal a fresh generation from the committed OpenAPI documents (the sources of the
+      # contract; their lint runs in `make -C apps/api check`). No services needed, so --no-deps works.
       - name: Contract freshness
         if: env.FULL_CI == 'true' && matrix.name == 'apps'
         run: |
-          make -C apps/api openapi RUN="$CI_RUN"
           make api-client RUN="$CI_RUN"
-          git diff --exit-code -- apps/api/openapi.json apps/api/openapi-admin.json apps/store/src/api/schema.d.ts apps/admin/src/api/schema.d.ts
+          git diff --exit-code -- apps/store/src/api/schema.d.ts apps/admin/src/api/schema.d.ts
 
       # VCL tests: varnishtest in the image of the varnish service, without the stack.
       - name: VCL tests

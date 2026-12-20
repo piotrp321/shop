@@ -167,8 +167,8 @@ Operacje: `POST /orders`, `POST /me/orders`, `POST /orders/{orderId}/payments`, 
 
 Schematy `openapi.json` i `openapi-admin.json` (opis 400 usuwania promocji mówi o `violations`), typy klientów TS,
 sklep, panel i E2E nie zależą od tekstów z tabel A–D ani od liczby naruszeń. Zadanie, które zmienia klasę zapytania
-albo kontroler, uruchamia `make -C apps/api openapi` i `make api-client`; różnica, jeśli wystąpi, wchodzi do tego
-samego commita. Zmiana tekstów i kodu API nie wymaga migracji, zmian compose ani chartu.
+albo kontroler, zmienia dokument OpenAPI ręcznie i uruchamia `make api-client`; różnica wchodzi do tego samego
+commita. Zmiana tekstów i kodu API nie wymaga migracji, zmian compose ani chartu.
 
 ## Testy
 
@@ -561,8 +561,8 @@ Skutek:
   w zwykłym użyciu, albo znaków niewidocznych; odpowiedź trafia do pola jak każde inne naruszenie.
 - Opisy pól tekstowych w `openapi.json` i `openapi-admin.json` (także `q`) mówią o regule tekstu. Wzorce `pattern`
   nazwy metody dostawy i notatek (magazynu, zmiany statusu, wykonania zwrotu) zniknęły: reguły nie da się zapisać
-  wzorcem, a sprawdza ją API. Zadanie, które zmienia klasę żądania albo zapytania, uruchamia `make -C apps/api openapi`
-  i `make api-client`; różnica wchodzi do tego samego commita.
+  wzorcem, a sprawdza ją API. Zadanie, które zmienia klasę żądania albo zapytania, zmienia dokument OpenAPI ręcznie
+  i uruchamia `make api-client`; różnica wchodzi do tego samego commita.
 - **Skutek przy wdrożeniu.** Powtórzenie złożenia zamówienia z tym samym `Idempotency-Key` i treścią, wysłane po
   wdrożeniu dla żądania sprzed wdrożenia, w którym `fullName`, `street` albo `city` miały na brzegach biały znak inny
   niż ASCII albo znak z T2, dostaje 409 zamiast 200: odcisk liczy się z wartości po normalizacji. Powtórzenie żądania

@@ -5,18 +5,15 @@ declare(strict_types=1);
 namespace App\Customer\UI\Http;
 
 use App\Customer\Domain\Wishlist;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Body of POST /api/v1/me/wishlist/merge: the list of a guest. The values are taken as JSON gives them and never cast.
  */
-#[OA\Schema(description: 'The favourite products of a guest, to join the list of the customer.', required: ['productIds'])]
 final readonly class MergeWishlistRequest
 {
     public function __construct(
-        #[OA\Property(type: 'array', items: new OA\Items(type: 'string', format: 'uuid'), maxItems: Wishlist::LIMIT, description: 'Product ids (UUID), at most 500.')]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Lista produktów jest wymagana.'),
             new Assert\Type('array', message: 'Lista produktów jest wymagana.'),

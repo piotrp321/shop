@@ -17,6 +17,9 @@ założeniami, od których zależy poprawność albo skala, i z decyzjami właś
   życia, retencja), co widzi użytkownik, gdy coś się nie uda.
 - Każde twierdzenie o istniejącym kodzie sprawdź w pliku. Kontrakty, kody błędów, autoryzację i granice modułów
   (Deptrac) bierz z kodu, nie z pamięci.
+- Kontrakt API to ręcznie utrzymywane `apps/api/openapi.json` i `openapi-admin.json`
+  (`docs/features/api-contract/spec.md`): projekt zmiany API zapisuje zmianę dokumentu (operacje, pola, statusy, typy
+  problemów), a implementacja zmienia go w tym samym commicie co kod, razem z `make api-client`.
 
 ## Założenia, które tu zawiodły
 

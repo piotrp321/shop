@@ -8,7 +8,6 @@ use App\Ordering\Application\Query\BackofficeCustomerSearchTerm;
 use App\Ordering\Application\Query\BackofficeCustomerSort;
 use App\Ordering\Application\Query\InvalidBackofficeCustomerList;
 use App\Ordering\Application\Query\ListBackofficeCustomers;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -30,13 +29,9 @@ final readonly class BackofficeCustomerListQuery
     public const string BAD_CURSOR = 'Kursor strony jest nieprawidłowy.';
 
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true, minLength: 3, maxLength: BackofficeCustomerSearchTerm::MAX_LENGTH)]
         public mixed $q = null,
-        #[OA\Property(type: 'string', enum: self::SORTS, nullable: true)]
         public mixed $sort = null,
-        #[OA\Property(type: 'string', nullable: true, minLength: 1, maxLength: self::MAX_CURSOR_LENGTH)]
         public mixed $after = null,
-        #[OA\Property(type: 'integer', minimum: 1, maximum: ListBackofficeCustomers::MAX_PER_PAGE)]
         public mixed $perPage = null,
     ) {
     }

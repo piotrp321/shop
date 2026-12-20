@@ -227,7 +227,7 @@ na serwerze przy 3 mln wariantów.
   `ListVariantIdentities`, `ListProductVariants`, `GetVariant`) i dokument Elasticsearch: bez zmian. Skrót definicji
   indeksu (`_meta`) zostaje ten sam, więc etap nie wymaga reindeksacji.
 
-Po zmianie klas żądań i odpowiedzi: `make -C apps/api openapi` i `make api-client` w tym samym commicie.
+Zmiana klas żądań i odpowiedzi zmienia dokument OpenAPI i klientów (`make api-client`) w tym samym commicie.
 Wołający zapis produktu poza wygenerowanymi klientami (`git grep 'admin/products'`): testy funkcjonalne API
 (`tests/Functional/Catalog`, `Pricing`, `DemoData`, `Shared`, `Backoffice`) i `e2e/tests/catalog-admin.spec.ts`;
 `load/` i `infra/k8s/smoke/` go nie wołają.

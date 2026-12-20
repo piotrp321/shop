@@ -1,0 +1,7 @@
+# Rules of `make -C apps/api openapi-lint` (Redocly CLI) for openapi.json and openapi-admin.json.
+extends:
+  # The recommended rules, each an error: a passing lint has a clean output.
+  - recommended-strict
+rules:
+  # A demo project without a licence of its API.
+  info-license: off

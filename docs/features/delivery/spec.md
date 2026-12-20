@@ -220,7 +220,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `syst
   | `trackingUrlTemplate` | „Link śledzenia musi być tekstem.”; „Link śledzenia może mieć najwyżej 500 znaków.”; „Link śledzenia musi zaczynać się od https:// i mieć nazwę hosta.”; „Link śledzenia nie może zawierać spacji ani znaków sterujących.”; „Link śledzenia musi zawierać dokładnie jedno {numer}.”; `null` i tekst z samych białych znaków to brak szablonu |
   | `version` (PUT) | „Wersja metody jest wymagana.”; „Wersja metody musi być liczbą całkowitą od 1.” |
 
-- 409 (problem z `type`, schemat `DeliveryConflictProblem` w `nelmio_api_doc.yaml`, obszar `admin`):
+- 409 (problem z `type`, schemat `DeliveryConflictProblem` w `openapi-admin.json`):
   `tag:piotrp321.github.io,2026:shop/problems/delivery-method-name-taken` „Metoda dostawy o tej nazwie już istnieje.”
   (także nazwa różniąca się wielkością liter, także wobec nieaktywnej); `…/delivery-method-limit-reached` „Aktywnych
   metod dostawy może być najwyżej 20. Wyłącz inną metodę.”; `about:blank` przy innej wersji „Metoda dostawy została

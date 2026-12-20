@@ -1,4 +1,4 @@
-.PHONY: shell check audit phpstan deptrac cs-fix cs-check test test-unit init init-test warm-test-cache migrate migration openapi
+.PHONY: shell check audit phpstan deptrac cs-fix cs-check test test-unit init init-test warm-test-cache migrate migration openapi-lint
 
 # Override RUN to run outside Docker Compose, e.g. inside CI.
 RUN ?= docker compose exec
@@ -6,7 +6,7 @@ RUN ?= docker compose exec
 shell:
 	$(RUN) api sh
 
-check: phpstan deptrac cs-check audit
+check: phpstan deptrac cs-check audit openapi-lint
 
 # Known vulnerabilities of the production dependencies in composer.lock (`composer audit --locked --no-dev` asks
 # Packagist for security advisories, so it needs the network): any advisory fails the target, abandoned packages are only
@@ -96,18 +96,10 @@ migrate:
 migration:
 	$(RUN) api bin/console doctrine:migrations:diff
 
-# Exports the OpenAPI documents: `default` (store) to openapi.json, `admin` (panel) to openapi-admin.json.
-# Both are dumped to temporary files and validated first; only when both are good are the targets written, so a
-# failing dump never leaves a truncated or empty target, and never changes one while the other fails. The target
-# fails if either dump fails or is not valid JSON.
-# The targets are overwritten in place (cat, not mv): their inode stays, so a file bind-mounted into a container
-# (the store reads openapi.json that way) keeps seeing the current content.
-openapi:
-	$(RUN) api sh -c ' \
-		trap "rm -f openapi.json.tmp openapi-admin.json.tmp" EXIT; \
-		dump() { \
-			bin/console nelmio:apidoc:dump --area="$$1" --no-interaction > "$$2.tmp" \
-				&& php -r "json_decode(file_get_contents(\$$argv[1]), false, 512, JSON_THROW_ON_ERROR);" "$$2.tmp"; \
-		}; \
-		dump default openapi.json && dump admin openapi-admin.json \
-			&& cat openapi.json.tmp > openapi.json && cat openapi-admin.json.tmp > openapi-admin.json'
+# Lints the OpenAPI documents, the sources of the contract (openapi.json for the store, openapi-admin.json for the
+# panel), with Redocly CLI (rules in redocly.yaml, justified exceptions in .redocly.lint-ignore.yaml), in its pinned
+# image, without network.
+REDOCLY_IMAGE := redocly/cli:2.97.0@sha256:d224c3306b0d77d6e5ad904508a2218c3bf968fb9690a43d9946bd27a30efd1c
+openapi-lint:
+	docker run --rm --network none -e REDOCLY_TELEMETRY=off -e REDOCLY_SUPPRESS_UPDATE_NOTICE=true \
+		-v "$(CURDIR):/spec:ro" -w /spec $(REDOCLY_IMAGE) lint openapi.json openapi-admin.json

@@ -8,7 +8,6 @@ use App\Pricing\UI\Http\BackofficePricesQuery;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\ProductOfferExportFilters;
 use App\Shared\UI\Http\Validation\TextCharacters;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -37,10 +36,8 @@ final readonly class PriceExportQuery
         #[Assert\Choice(choices: ['draft', 'published'], message: self::BAD_STATUS)]
         public ?string $status = null,
         // A string checked by validateSort: a value of another kind (`sort[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: BackofficePricesQuery::SORTS, nullable: true)]
         public mixed $sort = null,
         // A string checked by validateImages: a value of another kind (`images[]=…`) gets the same Polish message.
-        #[OA\Property(type: 'string', enum: ['none'], nullable: true)]
         public mixed $images = null,
         // The offer filters of the list, checked by ProductOfferExportFilters.
         public ?string $availability = null,

@@ -147,7 +147,7 @@ final class BackofficeCases
         }
 
         $before = '0199a000-0000-7000-8000-000000000001';
-        foreach (['GET /api/v1/admin/roles/{id}/history' => 'role', 'GET /api/v1/admin/staff/{id}/history' => 'staffDirectory'] as $history => $historyFixture) {
+        foreach (['GET /api/v1/admin/roles/{id}/history' => 'role', 'GET /api/v1/admin/staff/{id}/history' => 'staffAccount'] as $history => $historyFixture) {
             foreach (['before[]=x', 'before=abc'] as $invalid) {
                 yield InputCase::query($history, $staff, $historyFixture, 'before', $invalid, 'before='.$before, $invalid, [['before', 'Kursor musi być identyfikatorem zmiany.']]);
             }
