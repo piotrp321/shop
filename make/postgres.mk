@@ -1,4 +1,4 @@
-.PHONY: postgres-config-test pg-top
+.PHONY: postgres-config-test pg-top pg-activity
 
 CI_AFTER_E2E += postgres-config-test
 
@@ -20,3 +20,8 @@ pg-top:
 	else \
 	  docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -v top=$(PG_TOP) -U postgres -d postgres < infra/postgres/top-statements.sql; \
 	fi
+
+# The sessions of the local Postgres at this moment and who waits for whom (infra/postgres/activity.sql): `make pg-activity`.
+# The cluster: make -C infra/k8s pg-activity.
+pg-activity:
+	docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres < infra/postgres/activity.sql

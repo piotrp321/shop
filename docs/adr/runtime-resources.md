@@ -87,7 +87,8 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 
 | Ustawienie | Wartość | Powód | Źródło |
 |---|---|---|---|
-| Postgres `shared_preload_libraries`, `pg_stat_statements.track_utility` | `pg_stat_statements`, off | koszt zapytań bez logowania parametrów; polecenia użytkowe mogłyby nieść literały | raport §5.3 |
+| Postgres `shared_preload_libraries`, `pg_stat_statements.track_utility` | `pg_stat_statements,auto_explain`, off | koszt zapytań bez logowania parametrów; polecenia użytkowe mogłyby nieść literały | raport §5.3 |
+| Postgres `auto_explain.log_min_duration`, `auto_explain.log_parameter_max_length` | 500 ms, 0 | plan wolnego zapytania z tym samym progiem co jego tekst, bez `log_analyze` i bez linii parametrów | `docs/stack.md`, „PostgreSQL” |
 | Postgres `track_io_timing` | on | odróżnia brak pamięci od kosztu CPU; narzut 15,4 ns na pomiar | raport §4.3, §5.3 |
 | Postgres `log_lock_waits`, `log_error_verbosity`, `log_min_error_statement` | on, `terse`, `panic` | blokady widoczne w logu, a wartości kluczy, wiersze `COPY` i tekst zapytań poza logiem | spec, „Dane w logach i metrykach” |
 | Postgres `wal_compression`, `max_wal_size`, `checkpoint_timeout` | `lz4`, 8 GB, 15 min | 81 z 89 checkpointów wymuszonych na `medium`, ok. 2 815 w 10 h na `server` | raport §1.5, §2.3, §5.3 |

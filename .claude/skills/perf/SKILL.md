@@ -53,14 +53,17 @@ Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `
 | Pytanie | Lokalnie | worf.pl |
 |---|---|---|
 | Najdroższe zapytania SQL | `make pg-top` (`RESET=1` przed przebiegiem) | `make -C infra/k8s pg-top` |
+| Plan wolnego zapytania (> 500 ms, `auto_explain`) | `docker compose logs postgres` | `kubectl -n shop logs postgres-0` (w Loki linie planu są zamaskowane) |
+| Sesje i blokady w chwili problemu | `make pg-activity` | `make -C infra/k8s pg-activity` |
 | Czas jednego żądania PHP | `?_profile=1`, `/_profiler` (`APP_ENV=dev`) | `make -C infra/k8s profiler ON=1`, `profiler-forward`, `ON=0` |
 | CPU w PHP (flame graph) | SPX w obrazie `dev` (klucz losowy, wyżej) | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
 | Komenda konsoli albo worker | SPX w CLI (niżej) | brak celu |
 | CPU i pamięć Node sklepu | `node --cpu-prof` / `--heap-prof` | `make -C infra/k8s node-inspect APP=store` |
 | Wolne zapytania ES | Profile API | `make -C infra/k8s search-slowlog ON=1`, Loki, `ON=0` na koniec |
+| Wątki ES w chwili problemu | `_nodes/hot_threads` przez `docker compose exec elasticsearch curl` | `make -C infra/k8s hot-threads` |
 | Wątki API, p95/p99, RabbitMQ, Redis, PG, ES, k6 | `curl` portu 9180 API i 15692 RabbitMQ | Grafana Cloud |
 | Pętla zdarzeń, GC, pamięć Node; Varnish | `curl` portu 9464 kontenera `store` (Varnish tylko w klastrze) | Grafana Cloud (`job` `shop/store`, `shop/varnish`) |
-| Błędy i trace'y | logi (brak lokalnego Sentry) | Sentry |
+| Błędy i trace'y | Sentry w środowisku `perf-local` (wiersze `.env.local`: `docs/features/sentry/spec.md`, „Trace'y diagnostyczne”) | Sentry; trace'y `make -C infra/k8s traces RATE=0.05`, na koniec `RATE=0` |
 
 - p95/p99 API: `histogram_quantile(0.95, sum by (le, method) (rate(caddy_http_request_duration_seconds_bucket[5m])))`.
   Kubełki tylko dla handlera `srv0`, GET i POST z 2xx, kończą się na 10 s.
@@ -72,7 +75,9 @@ Zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw: `
   (interfejs `/?SPX_KEY=<klucz>&SPX_UI_URI=/`, klucz losowy z buildu obrazu: `docker compose exec api php -r 'echo ini_get("spx.http_key");'`; `SPX_REPORT=flat` drukuje profil na stderr). Worker: ograniczony
   `messenger:consume <transport> --limit=<n> --time-limit=<s>` po zatrzymaniu kontenera workera tego transportu. SPX
   łapie start kernela: porównuj funkcje handlera, nie całość.
-- Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` pisze do tych
+- Profiler, SPX, inspektor Node, slowlog i trace'y Sentry mają narzut: nigdy w przebiegu akceptacyjnym. Trace'y zużywają
+  limit 5 mln spanów miesięcznie na trzy projekty: stawka 0,02–0,05, nigdy 1; `traces` i `profiler ON=1` zmieniają
+  klaster i wymagają zgody, która nazywa operację i host. `api-profiler` pisze do tych
   samych baz, odpowiada tylko z poda, a `measure` odmawia, gdy ma replikę. Profile zawierają tokeny i dane osobowe:
   leżą 48 h na wolumenie i nie trafiają do raportu w całości.
 - Nowa metryka w Grafana Cloud (limit serii): lista dozwolonych metryk i etykiet w `monitoring.yaml` i

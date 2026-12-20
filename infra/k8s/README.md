@@ -295,6 +295,13 @@ Wszystko **użytkownik**.
 - **Profilowanie**: standardowe wdrożenie nie buduje obrazu `profiler` ani nie renderuje `api-profiler`. Na czas
   diagnozy: `gh workflow run deploy.yml --ref main -f profiler=true` (**zgoda użytkownika**), potem
   `make -C infra/k8s profiler ON=1|0` i `profiler-forward`; `api-profiler` znika przy następnym wdrożeniu bez tej opcji.
+- **Diagnoza w chwili problemu** (odczyt, agent sam): `make -C infra/k8s pg-activity` (sesje Postgresa, kto na kogo
+  czeka), `make -C infra/k8s hot-threads` (najbardziej zajęte wątki Elasticsearcha ze stosami), `make -C infra/k8s pg-top`.
+  Plan zapytania wolniejszego niż 500 ms zapisuje `auto_explain` w logu poda: `kubectl -n shop logs postgres-0 | grep -A30
+  'plan:'` (w Grafana Cloud linie planu są zamaskowane, bo plan niestandardowy niesie wartości parametrów). Zmiana
+  `infra/postgres/postgresql.conf` (ConfigMap `postgres-config`) restartuje Postgresa przy wdrożeniu.
+- **Trace'y Sentry na okno diagnostyczne** (**zgoda użytkownika**, nazywa operację i host): `make -C infra/k8s traces
+  RATE=0.05` (sekcja 10), na koniec okna `RATE=0`.
 - **Mapa strony** (`/sitemap.xml`, `/sitemaps/listing.xml`, `/sitemaps/products/<klucz>.xml`): pliki XML (gzip) w bucketcie
   `sitemaps` Garage'a, serwowane przez Varnish z końcówki WWW Garage'a (cache 1 godzina, tag xkey `sitemap`) za Traefikiem,
   bez PHP i bez Next.js. Pliki zapisuje komenda `catalog:sitemap:generate`: co godzinę CronJob `sitemap-generate`
@@ -644,6 +651,13 @@ obrazów, `image.tag`) i `SENTRY_TRACES_SAMPLE_RATE` (`sentry.tracesSampleRate`,
 7. **użytkownik** – po pierwszym miesiącu sprawdza zużycie limitów darmowego planu (Usage Stats); przy przekroczeniu Sentry gubi
    zdarzenia do końca okresu rozliczeniowego (aplikacje działają dalej). Powiadomienia i reguły alertów Sentry ustawia
    w jego ustawieniach, poza repozytorium.
+
+Trace'y na okno diagnostyczne bez wdrożenia: `make -C infra/k8s traces RATE=0.05` (**zgoda użytkownika**, nazywa operację
+i host) ustawia `SENTRY_TRACES_SAMPLE_RATE` w kontenerach z DSN (Deploymenty `api`, `store`, `store-checkout`, `admin` z
+rolloutem; CronJoby konsoli API od następnego uruchomienia; workery bez zmian), `RATE=0` usuwa zmienną, czyli wraca do
+chartu. Argo CD nie ma `selfHeal`, więc stawka trwa do następnego wdrożenia (aplikacja `shop` jest w tym czasie OutOfSync).
+Limit darmowego planu to 5 mln spanów miesięcznie na trzy projekty: okno ma stawkę 0,02–0,05, nigdy 1, i nie obejmuje
+przebiegu akceptacyjnego. Komendy `messenger:consume` i `demo-traffic:run` nie są śledzone (`docs/features/sentry/spec.md`, P4).
 
 Ruch wychodzący do `*.ingest.de.sentry.io` dopuszcza wiersz internetu na porcie 443 (pody API i sklepu).
 
