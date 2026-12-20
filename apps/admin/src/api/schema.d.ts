@@ -4341,7 +4341,7 @@ export interface components {
              */
             sellerName: string;
             /**
-             * @description Ten digits with a valid checksum; spaces and hyphens are removed.
+             * @description Ten digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum; spaces and hyphens are removed.
              * @example 123-456-32-18
              */
             sellerNip: string;
