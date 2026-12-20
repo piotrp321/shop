@@ -585,6 +585,9 @@ services:
       - path: ./.env.local
         required: true
     environment: &store-environment
+      # Never the SENTRY_DSN of .env.local (the project of the API in perf-local), also in `docker compose exec` (the tests
+      # of the store); the server of the store takes STORE_SENTRY_DSN in its command.
+      SENTRY_DSN: ""
       # `dev` (`next dev`, default) or `production` (`next build` + `next start`), see command.
       STORE_MODE: ${STORE_MODE:-dev}
       # The server calls the API over the compose network, never through the browser-facing port.
