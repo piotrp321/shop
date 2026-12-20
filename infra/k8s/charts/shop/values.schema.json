@@ -601,12 +601,18 @@
       "additionalProperties": false,
       "required": [
         "javaOpts",
+        "queryCacheSize",
         "refreshInterval"
       ],
       "properties": {
         "javaOpts": {
           "type": "string",
           "minLength": 1
+        },
+        "queryCacheSize": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]?%|100%|[1-9][0-9]*(b|kb|mb|gb))$",
+          "description": "indices.queries.cache.size of Elasticsearch: a percentage of the heap or a size."
         },
         "refreshInterval": {
           "type": "string",
