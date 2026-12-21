@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 final class ProductSearchQueryMergedGroupTest extends TestCase
 {
     #[Test]
-    public function tokens_brands_and_parameters_of_the_same_conditions_are_one_search(): void
+    public function tokensBrandsAndParametersOfTheSameConditionsAreOneSearch(): void
     {
         $query = new ProductSearchQuery(new ProductSearchCriteria(1, 24, categoryId: 'c1'));
         $searches = $query->facetSearches();
