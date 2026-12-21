@@ -238,6 +238,8 @@ płatności demo.
   - Przełączniki wdrożenia są w HTML każdej strony i kasy (każdy z dwóch serwerów czyta je ze swoich zmiennych), więc
     martwy `store` nie dotyka przełączników kasy.
 - Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
+- Oba serwery Node mają `KEEP_ALIVE_TIMEOUT` 120 s (chart i compose), więcej niż bezczynność ich klientów (Traefik i k6 90 s,
+  Varnish 60 s), bo domyślne 5 s zrywało pojedyncze żądania (także POST koszyka) wysłane w połączenie, które serwer właśnie zamykał.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
   pliki są niezmienne i cache'owane przez przeglądarkę, a ich koszt mierzy K2.

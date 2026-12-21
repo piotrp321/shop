@@ -78,6 +78,10 @@
 #                             a list in one value with commas (CAPACITY_SCALES=0.5,1); only those settings (SHOP_SETTINGS of
 #                             measure-lib.sh), anything else is refused (exit 2) before the cluster is touched. MEASURE_TIMEOUT
 #                             holds the run of the profile and 1800 s more (setup, result), or the stage is refused: soak needs 9000
+#   MEASURE_SHOP_K6_CPU=2     the CPU limit of the k6 container of the stage shop (a positive number or millicores such as 1500m)
+#   MEASURE_SHOP_K6_MEMORY=3Gi   the memory limit of the same container (<number>Mi or <number>Gi); k6 holds about 9-13 MB per virtual
+#                             user, so the profile overload and the high scales of capacity need more than 3Gi, and a generator killed
+#                             by the OOM ends the measurement incomplete
 #   The writes and the freshness (run by default) go through the panel as the test account test-admin: an initContainer of the Job
 #                             logs it in (e2e/support/kc_login.py, the password PANEL_TEST_PASSWORD of the Secret shop-secrets by
 #                             secretKeyRef, Keycloak at http://keycloak:8080 with the Host of its public address) into an emptyDir
@@ -153,6 +157,8 @@ for n in $step $burst $listings $products $timeout $k6_steps $k6_start $k6_rate_
 done
 shop_profile="${MEASURE_SHOP_PROFILE:-nominal}"
 shop_env="${MEASURE_SHOP_ENV:-}"
+shop_k6_cpu="${MEASURE_SHOP_K6_CPU:-2}"
+shop_k6_memory="${MEASURE_SHOP_K6_MEMORY:-3Gi}"
 for r in $rates $listing_rates; do
   case "$r" in "" | *[!0-9]* | 0*) echo "measure: a rate is not a positive number: $r" >&2; exit 2 ;; esac
 done
@@ -185,6 +191,12 @@ shop_token=0
 if has shop; then
   case "$shop_profile" in nominal | capacity | overload | spike | soak) ;; *) echo "measure: an unknown MEASURE_SHOP_PROFILE: $shop_profile" >&2; exit 2 ;; esac
   shop_env_valid "$shop_env" || exit 2
+  printf '%s' "$shop_k6_cpu" | grep -Eq '^([0-9]+m|[0-9]+(\.[0-9]+)?)$' || shop_k6_cpu_bad=1
+  printf '%s' "$shop_k6_cpu" | grep -Eq '[1-9]' || shop_k6_cpu_bad=1
+  [ -z "${shop_k6_cpu_bad:-}" ] ||
+    { echo "measure: MEASURE_SHOP_K6_CPU is a positive number or millicores such as 1500m, got '$shop_k6_cpu'" >&2; exit 2; }
+  printf '%s' "$shop_k6_memory" | grep -Eq '^[1-9][0-9]*(Mi|Gi)$' ||
+    { echo "measure: MEASURE_SHOP_K6_MEMORY is <number>Mi or <number>Gi, got '$shop_k6_memory'" >&2; exit 2; }
   # The seed of the draws of the iterations (load/lib/random.js): the start of the run in seconds unless given, so that two runs do not
   # send the same addresses; it joins the settings of the stage, so the Job and run-parameters.txt carry it and the run can be repeated.
   case " $shop_env " in
@@ -335,7 +347,7 @@ params="$MEASURE_OUT/run-parameters.txt"
   if has unit; then echo "unit_rate=$unit_rate unit_seconds=$unit_seconds unit_rows=${unit_rows:-all} unit_panel_mix=${unit_mix:-none} store_origin=$store_origin"; fi
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6 || has shop || has unit; then echo "k6_image=$k6_image"; fi
-  if has shop; then echo "load_seed=$load_seed run_seed=$run_seed shop_level=$shop_level"; fi
+  if has shop; then echo "load_seed=$load_seed run_seed=$run_seed shop_level=$shop_level shop_k6_cpu=$shop_k6_cpu shop_k6_memory=$shop_k6_memory"; fi
   if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has w13 && ! has shop; then echo "demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has shop || has w13; then echo "w13_mode=$w13_mode"; fi
@@ -850,7 +862,7 @@ $(network_ready varnish:80 store-checkout:3000 api:80 keycloak:8080)$login
             - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(50),p(95),p(99),max"}$token_env$extra_env
           resources:
             requests: {cpu: "1", memory: 1Gi}
-            limits: {cpu: "2", memory: 3Gi}
+            limits: {cpu: "$shop_k6_cpu", memory: $shop_k6_memory}
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: m, mountPath: /m}
