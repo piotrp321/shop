@@ -12,8 +12,10 @@ namespace App\Catalog\Infrastructure\Search;
  */
 enum SearchStatsGroup: string
 {
-    /** The page of a store listing (the products of the page and the counting search; the retry with typos too). */
+    /** The page of a store listing (the products of the page; the retry with typos too). */
     case StorePage = 'store-page';
+    /** The search that counts the matches of a page of a listing (the total, or whether a phrase matches exactly). */
+    case StoreCount = 'store-count';
     /** The facets of a store listing (every search of its `_msearch`). */
     case StoreFacets = 'store-facets';
     /** The suggestions while typing. */

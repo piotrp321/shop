@@ -46,6 +46,7 @@ final readonly class ListProductsHandler
             $query->sort,
             brands: $query->brands,
             parameters: $query->parameters,
+            count: $query->count,
         ));
 
         return new ProductPage(
@@ -53,7 +54,7 @@ final readonly class ListProductsHandler
             $query->page,
             $query->perPage,
             $result->total,
-            (int) ceil($result->reachable / $query->perPage),
+            null === $result->reachable ? null : (int) ceil($result->reachable / $query->perPage),
         );
     }
 }

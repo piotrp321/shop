@@ -53,6 +53,7 @@ final class ListProductsController
                 null === $query->sort ? null : ProductSort::from($query->sort),
                 $filters->brands,
                 $filters->parameters,
+                ListProductsQuery::WITHOUT_COUNT !== $query->count,
             ));
         } catch (SearchUnavailable $cause) {
             // Only a transient search failure becomes a 503 with Retry-After (spec overload-protection, R2), already

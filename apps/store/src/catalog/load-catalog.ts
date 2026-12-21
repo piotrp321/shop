@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { createCatalogClient } from "@/api/client";
 import type { components } from "@/api/schema";
-import { isProductFacets, isProductOffer, isProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
+import { type CountedProductPage, isProductFacets, isProductOffer, isProductPage, isUncountedProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
 import type { ApiListQuery } from "./listing-query";
 
 type ProductPage = components["schemas"]["ProductPage"];
@@ -10,9 +10,12 @@ type ProductFacets = components["schemas"]["ProductFacets"];
 type SearchSuggestions = components["schemas"]["SearchSuggestions"];
 
 export type CatalogResult =
-  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> }
+  | { kind: "ok"; products: CountedProductPage; offers: Record<string, ProductOffer> }
   | { kind: "invalid-filter" }
   | { kind: "unknown-category" };
+
+/** The answer of the list read without the count (`loadUncountedCatalog`): the page has no totals. */
+export type UncountedCatalogResult = Exclude<CatalogResult, { kind: "ok" }> | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> };
 
 /**
  * A catalog read that cannot be answered now. Thrown, so the page is a 5xx that Varnish never keeps: it serves its
@@ -90,7 +93,15 @@ export const loadOffersOf = (products: ProductPage["items"]) => loadOffers(catal
  * product page of the contract (`isProductPage`), and a failed read of the offers, throw `CatalogUnavailableError`
  * (docs/features/overload-protection/spec.md, R3). An empty page is a valid answer.
  */
-export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> {
+export const loadCatalog = (params: ApiListQuery) => readCatalog(params, false) as Promise<CatalogResult>;
+
+/**
+ * `loadCatalog` without the count (`count=false`): the totals of the page are `null`, and the listing takes them from
+ * its facets (`loadListingForRequest`), which count the same products in the same request they are read in anyway.
+ */
+export const loadUncountedCatalog = (params: ApiListQuery) => readCatalog(params, true);
+
+async function readCatalog(params: ApiListQuery, withoutCount: boolean): Promise<UncountedCatalogResult> {
   const client = catalogClient();
   // The API validates the filter. A malformed value is sent as it came and comes back as 400, so the numbers (typed
   // as numbers in the schema) go on as the strings they are.
@@ -111,6 +122,7 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           sort: params.sort,
           page: params.page as unknown as number,
           perPage: params.perPage,
+          count: withoutCount ? false : undefined,
         },
       },
     });
@@ -128,10 +140,11 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
   if (!products.response.ok) {
     return fail("unavailable", `status_${status}`, endpoint);
   }
-  if (!isProductPage(products.data)) {
+  const page: unknown = products.data;
+  if (!(withoutCount ? isUncountedProductPage(page) : isProductPage(page))) {
     return fail("unavailable", "body", endpoint);
   }
-  return { kind: "ok", products: products.data, offers: await loadOffers(client, products.data.items) };
+  return { kind: "ok", products: page as ProductPage, offers: await loadOffers(client, (page as ProductPage).items) };
 }
 
 const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as ApiListQuery));
@@ -142,6 +155,11 @@ const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as A
  * builds the keys in the same order).
  */
 export const loadCatalogForRequest = (query: ApiListQuery) => loadCatalogByKey(JSON.stringify(query));
+
+const loadUncountedCatalogByKey = cache((key: string) => loadUncountedCatalog(JSON.parse(key) as ApiListQuery));
+
+/** `loadUncountedCatalog` shared by the parts of one render, as {@link loadCatalogForRequest}. */
+export const loadUncountedCatalogForRequest = (query: ApiListQuery) => loadUncountedCatalogByKey(JSON.stringify(query));
 
 /**
  * The query of `GET /api/v1/product-facets`: the conditions of the list without the sort and the page, which play no

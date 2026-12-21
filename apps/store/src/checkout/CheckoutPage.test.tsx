@@ -103,7 +103,7 @@ const PROVIDERS: PaymentProvider[] = [
 ];
 const REDIRECT_URL = "http://localhost:8000/payment-simulator/demo-transfer/pay/7d3f0a8e-4a1b-4c55-9f1e-2b3c4d5e6f70";
 
-const SWITCHES_ON = { demoNotice: false, customerAccounts: true, loaded: true };
+const SWITCHES_ON = { demoNotice: false, customerAccounts: true };
 
 const JAN = { name: "Jan Kowalski", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" };
 
@@ -426,19 +426,12 @@ describe("CheckoutPage content", () => {
     expect(submitButton().disabled).toBe(false);
   });
 
-  it("offers the login of a guest only after the switches are read, and only with the accounts on", async () => {
-    // The read of /api/site is under way.
-    vi.mocked(useSiteSwitches).mockReturnValue({ demoNotice: false, customerAccounts: true, loaded: false });
+  it("offers the login of a guest only with the accounts on", async () => {
+    vi.mocked(useSiteSwitches).mockReturnValue({ demoNotice: false, customerAccounts: false });
     vi.mocked(loadCart).mockResolvedValue({ status: "ok", data: cart() });
     vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session: null });
     const { rerender } = render(<CheckoutPage providers={PROVIDERS} pendingOrderNumber={null} />);
     await readFinished();
-    expect(field("E-mail")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
-
-    // The answer: the accounts are off.
-    vi.mocked(useSiteSwitches).mockReturnValue({ demoNotice: false, customerAccounts: false, loaded: true });
-    rerender(<CheckoutPage providers={PROVIDERS} pendingOrderNumber={null} />);
     expect(field("E-mail")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
     expect(screen.queryByText("Masz konto?")).toBeNull();

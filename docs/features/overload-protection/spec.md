@@ -232,10 +232,8 @@ płatności demo.
   - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
   - `/_next/static`, bo strony kasy są komponentami klienta bez `assetPrefix`. Bez tego martwy `store` zatrzymałby
     kasę mimo osobnego procesu.
-  - `/api/site` czyta `SiteSwitchesProvider` na każdej stronie; idzie ścieżką `Exact` (limit body jak `/api/`) przez
-    Varnisha (trasa `store-site`), który pyta `store-checkout`: kopia 5 minut pod tagiem `pages`, po wygaśnięciu do godziny
-    stara kopia. Martwy `store` nie dotyka przełączników ani kasy; do `store-checkout` trafia jedno żądanie na 5 minut
-    na pod Varnisha.
+  - Przełączniki wdrożenia są w HTML każdej strony i kasy (każdy z dwóch serwerów czyta je ze swoich zmiennych), więc
+    martwy `store` nie dotyka przełączników kasy.
 - Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
@@ -270,8 +268,9 @@ płatności demo.
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
-  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i żądania każdej strony
-  (`/api/site`, który przeglądarka trzyma 5 minut, i `/api/cart/summary` z sesją konta), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Na worf.pl jedna replika
+  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i żądania nagłówka
+  (`/api/cart/summary` z sesją konta, tylko przeglądarki ze znacznikiem obecności; pomiar ok. 0,4–0,65 rdzenia pod ruchem mieszanym
+  powstał, gdy każda strona wołała jeszcze `/api/site` i summary). Na worf.pl jedna replika
   z wagą 200m przy nasyconym węźle przestawała odpowiadać sondzie gotowości na 100 s i wypadała z Service na połowę
   przebiegu (`docs/reports/perf-shop-worf-2026-12-05.md`); pętla zdarzeń jednej repliki nie obsłuży ruchu BFF całego
   sklepu na wolniejszych rdzeniach serwera, a dwie repliki podwajają jej wagę; Elasticsearch ma 1300m, poniżej zużycia, żeby fala wdrożenia mieściła się w budżecie węzła. Requesty CPU są wagami

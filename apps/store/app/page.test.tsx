@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadUncountedCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 vi.mock("@/content/load-content", () => ({ loadHomeContentForRequest: vi.fn() }));
 
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
+import { loadCatalogForRequest as loadSection, loadUncountedCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
 import { makeBanner, makeSection } from "@/content/fixtures";
 import { loadHomeContentForRequest as loadContent } from "@/content/load-content";
 import Home, { generateMetadata } from "./page";
@@ -20,14 +20,20 @@ const metaProps = (query: Query = {}) => props(query) as unknown as Parameters<t
 
 const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
-  products: { items, page, perPage: 24, total: items.length, pageCount: 1 },
+  products: { items, page, perPage: 24, total: null, pageCount: null },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
+const countedPage = (items = [makeProduct(1)]) => ({
+  ...okPage(1, items),
+  products: { items, page: 1, perPage: 24, total: items.length, pageCount: 1 },
+});
+const facetsOf = (total: number) => ({ ...EMPTY_FACETS, total, reachable: total });
 
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
-  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
+  vi.mocked(loadSection).mockReset().mockResolvedValue(countedPage());
+  vi.mocked(loadFacets).mockReset().mockResolvedValue(facetsOf(1));
   vi.mocked(loadContent).mockReset().mockResolvedValue({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie", "rower"] });
   vi.stubEnv("STORE_URL", "http://store.test");
 });
@@ -95,7 +101,7 @@ describe("Home page", () => {
     });
 
     it("shows the filters in the page: active filters, sort and the pagination keep them", async () => {
-      vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(1), products: { ...okPage(1).products, total: 60, pageCount: 3 } });
+      vi.mocked(loadFacets).mockResolvedValue(facetsOf(60));
       const markup = renderToStaticMarkup(await Home(props(FILTERED)));
       expect(markup).toContain("Usuń filtr: Kolor: czarne");
       expect(markup).toMatch(/<option[^>]*selected=""[^>]*>Cena rosnąco<\/option>/);
@@ -168,7 +174,7 @@ describe("Home page", () => {
       const markup = renderToStaticMarkup(await Home(props()));
       expect(headings(markup, 2)).toEqual(["Baner 1", "Nowości", "Działy", "Wszystkie produkty"]);
       expect(markup).toContain('href="/?sort=najnowsze">Zobacz wszystkie');
-      expect(loadCatalog).toHaveBeenCalledWith({ sort: "newest", perPage: 8 });
+      expect(loadSection).toHaveBeenCalledWith({ sort: "newest", perPage: 8 });
     });
 
     it("is only the listing without banners, featured categories and sections: the h1 „Wszystkie produkty”, no empty frame", async () => {
@@ -216,6 +222,7 @@ describe("Home page", () => {
 
     it("has them for an empty list too", async () => {
       vi.mocked(loadCatalog).mockResolvedValue(okPage(1, []));
+      vi.mocked(loadFacets).mockResolvedValue(facetsOf(0));
       const markup = renderToStaticMarkup(await Home(props()));
       expect(markup).toContain("application/ld+json");
       expect(jsonLdOf(markup)).toEqual(EXPECTED);
