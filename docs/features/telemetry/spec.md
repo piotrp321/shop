@@ -148,14 +148,17 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
   model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości, liczba kompakcji oraz czas pracy, czyli
   suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na pierwszym planie; dłuższy
   odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Sesja, która wystartowała w tym repo (główny
-  checkout albo worktree; porównanie po `realpath`, więc dowiązanie wyprowadzające poza repo się nie liczy), ma blok
-  `"ash": {"project": "shop", "version": ...}`: projekt ASH to stała `ASH_PROJECT`, wersja to ostatni tag `ash-v<x.y>`
-  repo utworzony przed pierwszą wiadomością sesji (`null` przed pierwszym tagiem; tag spoza wzorca
-  `ash-v<cyfry>(.<cyfry>)*`, np. `ash-v1-final`, się nie liczy). Wersje ASH są numerowane w obrębie projektu. Sesja
-  innego projektu ma `"ash": null`; gdy git nie odpowiada, plik nie ma klucza `ash`. Pełnego katalogu startowego plik
-  nie zawiera. Ten sam plik powstaje dla sesji z ostatnich 45 dni, które go nie mają, mają starszy od transkryptu albo
-  bez którejś z tych wartości (także bez bloku `ash`); epik takiej sesji zawsze wynika z jej transkryptu tą samą regułą,
-  w każdym projekcie.
+  checkout albo worktree, także poza katalogiem repo: katalog pod głównym checkoutem po `realpath` albo katalog, którego
+  repo według gita jest tym repo; dowiązanie wyprowadzające poza repo się nie liczy), ma blok `"ash": {"project":
+  "shop", "version": ...}`: projekt ASH to stała `ASH_PROJECT`, wersja to ostatni tag `ash-v<x.y>` repo utworzony przed
+  pierwszą wiadomością sesji (`null` przed pierwszym tagiem; tag spoza wzorca `ash-v<cyfry>(.<cyfry>)*`, np.
+  `ash-v1-final`, się nie liczy). Wersje ASH są numerowane w obrębie projektu. Sesja innego projektu ma `"ash": null`;
+  gdy git nie potrafi tego ustalić (nie odpowiada, nie podaje tagów albo katalog startowy poza głównym checkoutem już
+  nie istnieje), plik nie ma klucza `ash`, a exporter dopasowuje sesję jak plik bez bloku. Pełnego katalogu startowego
+  plik nie zawiera. Ten sam plik powstaje dla sesji z ostatnich 45 dni, które go nie mają, mają starszy od transkryptu
+  albo bez którejś z tych wartości (a plik bez bloku `ash`, gdy git potrafi już go ustalić; bez tego plik nie jest
+  przepisywany przy każdym uruchomieniu); epik takiej sesji zawsze wynika z jej transkryptu tą samą regułą, w każdym
+  projekcie.
 - **Wynik komendy:** jedna linia na stdout (np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`)
   i kod 0; kod 1 z jedną linią na stderr tylko wtedy, gdy nie ustalono id sesji albo jej transkryptu. Komenda nie
   potrzebuje stosu.

@@ -428,28 +428,63 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(self.state_file()['transcript']['project'], 'api' if cwd.endswith('/api') else 'shop')
                 self.assertNotIn('start_dir', self.state_file()['transcript'])   # no directory path in the file
 
+    @staticmethod
+    def git(directory, *args):
+        subprocess.run(['git', '-C', directory, '-c', 'user.name=t', '-c', 'user.email=t@t.test'] + list(args),
+                       check=True, capture_output=True, timeout=30)
+
+    def test_a_worktree_outside_the_main_checkout_is_this_repository(self):
+        root = self.ash_repo([('2026-12-18T12:00:00', 'ash-v2.5')])
+        self.git(root, 'init', '-q')
+        self.git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
+        outside = os.path.join(self.home.name, 'shop-feature')   # `git worktree add ../shop-feature`
+        self.git(root, 'worktree', 'add', '-q', outside)
+        os.makedirs(os.path.join(outside, 'apps', 'api'))
+        for cwd in (outside, os.path.join(outside, 'apps', 'api')):
+            with self.subTest(cwd=cwd):
+                path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=cwd)])
+                document = telemetry.write_session(self.ID, None, telemetry.summarize(path))
+                self.assertEqual(document['ash'], {'project': 'shop', 'version': 'ash-v2.5'})
+        other = os.path.join(self.home.name, 'other')   # another repository next to it
+        os.makedirs(other)
+        self.git(other, 'init', '-q')
+        path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=other)])
+        self.assertIsNone(telemetry.write_session(self.ID, None, telemetry.summarize(path))['ash'])
+
     def test_a_session_outside_this_repository_has_no_ash_block(self):
         root = self.ash_repo([('2026-12-18T12:00:00', 'ash-v2.5')])
         elsewhere = os.path.join(self.home.name, 'poc')
-        os.makedirs(elsewhere)
-        os.symlink(elsewhere, os.path.join(root, 'link'))   # a link inside the checkout that leads out of it
+        os.makedirs(os.path.join(elsewhere, '.claude', 'worktrees', 'x'))
+        os.makedirs(root + '-other')
         link = os.path.join(root, 'link')
-        for cwd in (root + '-other', link, os.path.join(link, '.claude', 'worktrees', 'x'), '/x/shop', None):
+        os.symlink(elsewhere, link)   # a link inside the checkout that leads out of it
+        for cwd in (root + '-other', link, os.path.join(link, '.claude', 'worktrees', 'x'), None):
             with self.subTest(cwd=cwd):
                 path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=cwd)])
                 self.assertIsNone(telemetry.write_session(self.ID, None, telemetry.summarize(path))['ash'])
                 self.assertIsNone(self.state_file()['ash'])
 
-    def test_without_git_the_file_has_no_ash_key_and_backfill_writes_it_again(self):
+    def test_when_git_cannot_tell_the_file_has_no_ash_key_until_backfill_can_tell(self):
         root = self.ash_repo([('2026-12-18T12:00:00', 'ash-v2.5')])
-        telemetry.repo_root = lambda: None   # git did not answer
-        path = self.transcript('-x-shop', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=root)])
-        self.assertNotIn('ash', telemetry.write_session(self.ID, None, telemetry.summarize(path)))
-        self.assertNotIn('ash', self.state_file())
-        os.utime(path, (time.time() - 60, time.time() - 60))   # the file is newer than the transcript
-        telemetry.repo_root = lambda: root
-        self.assertEqual(telemetry.backfill(), 1)
-        self.assertEqual(self.state_file()['ash'], {'project': 'shop', 'version': 'ash-v2.5'})
+        tags, gone = telemetry.ash_tags, os.path.join(self.home.name, 'gone')
+        block = {'project': 'shop', 'version': 'ash-v2.5'}
+        cases = (('no git', root, lambda: setattr(telemetry, 'repo_root', lambda: None), block),
+                 ('tags do not answer', root, lambda: setattr(telemetry, 'ash_tags', lambda _root: None), block),
+                 ('removed directory outside the checkout', gone, lambda: None, None))
+        for name, cwd, break_git, after in cases:
+            with self.subTest(name):
+                path = self.transcript('-x-shop', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=cwd)])
+                break_git()
+                self.assertNotIn('ash', telemetry.write_session(self.ID, None, telemetry.summarize(path)))
+                self.assertNotIn('ash', self.state_file())
+                os.utime(path, (time.time() - 60, time.time() - 60))   # the file is newer than the transcript
+                self.assertEqual(telemetry.backfill(), 0)   # git still cannot tell: no write on every run
+                telemetry.repo_root, telemetry.ash_tags = (lambda: root), tags
+                if cwd == gone:
+                    os.makedirs(gone)   # the directory is back, and it is no repository
+                self.assertEqual(telemetry.backfill(), 1)
+                self.assertEqual(self.state_file()['ash'], after)
+                self.assertEqual(telemetry.backfill(), 0)
 
     def test_ash_tags_are_only_version_tags_ordered_by_creation_time(self):
         original = telemetry._git
@@ -459,8 +494,10 @@ class SessionTest(unittest.TestCase):
                                                     '1797550238 ash-v10.0.1\n')
         self.assertEqual(telemetry.ash_tags.__wrapped__('/r'),
                          [(1795104406, 'ash-v1.0'), (1797550237, 'ash-v2.5'), (1797550238, 'ash-v10.0.1')])
-        telemetry._git = lambda _directory, *args: None   # no git, or not a repository
+        telemetry._git = lambda _directory, *args: ''   # a repository without ASH tags
         self.assertEqual(telemetry.ash_tags.__wrapped__('/r'), [])
+        telemetry._git = lambda _directory, *args: None   # git did not answer
+        self.assertIsNone(telemetry.ash_tags.__wrapped__('/r'))
 
     def test_backfill_refreshes_a_file_written_before_the_ash_block_once(self):
         root = self.ash_repo([('2026-12-18T12:00:00', 'ash-v2.5')])

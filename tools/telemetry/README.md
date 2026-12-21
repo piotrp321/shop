@@ -40,11 +40,14 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   subagentów: projekt, tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, liczba kompakcji, czas pracy
   jako suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym
   planie; wiadomość strumieniowana liczy się raz). Sesja, która wystartowała w tym repo (główny checkout albo worktree,
-  porównanie po `realpath`), dostaje też blok `"ash": {"project": "shop", "version": "ash-v2.5"}`: wersja to ostatni
-  tag `ash-v<x.y>` repo utworzony przed pierwszą wiadomością (`null` przed pierwszym tagiem), projekt to stała
-  `ASH_PROJECT` w `telemetry.py`; sesja innego projektu dostaje `"ash": null`. Plik bez klucza `ash` jest zapisywany
-  ponownie (także gdy git nie odpowiedział i klucza nie zapisano). Następnie robi to samo dla sesji z ostatnich 45 dni,
-  które nie mają pliku, mają plik starszy od transkryptu albo bez którejś z tych wartości, w każdym projekcie. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`,
+  także poza katalogiem repo; przynależność ustala `realpath` i git), dostaje też blok `"ash": {"project": "shop",
+  "version": "ash-v2.5"}`: wersja to ostatni tag `ash-v<x.y>` repo utworzony przed pierwszą wiadomością (`null` przed
+  pierwszym tagiem), projekt to stała `ASH_PROJECT` w `telemetry.py`; sesja innego projektu dostaje `"ash": null`. Gdy
+  git nie potrafi tego ustalić (nie odpowiada, nie podaje tagów albo katalog startowy poza głównym checkoutem już nie
+  istnieje), plik nie ma klucza `ash`; plik bez klucza jest zapisywany ponownie, gdy git już to potrafi. Następnie robi
+  to samo dla sesji z ostatnich 45 dni, które nie mają pliku, mają plik starszy od transkryptu albo bez którejś z tych
+  wartości, w każdym projekcie. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3
+  sesji`,
   i kończy kodem `0`; kod `1` (jedna linia na stderr) tylko wtedy, gdy nie da się ustalić sesji albo jej transkryptu.
   Zgodności tokenów z telemetrią komenda nie sprawdza: pokazują ją panele „Zgodność tokenów” i „Sesje bez telemetrii”
   dashboardu „ASH: sesje”. Licznika czasu aktywnego klienta komenda nie czyta, bo dolicza czas uśpienia komputera.

@@ -206,17 +206,28 @@ def _git(directory, *args):
     return done.stdout if done.returncode == 0 else None
 
 
+ASH_UNKNOWN = object()   # ash_block: git cannot tell now; the file gets no `ash` key, so backfill writes it again
+
+
 @functools.lru_cache(maxsize=None)
+def checkout_of(directory):
+    """The main checkout of the repository that holds `directory` (its main checkout, a worktree anywhere on the disk
+    or a subdirectory of one), or None when git does not know it as a repository."""
+    common = _git(directory, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    return os.path.realpath(os.path.dirname(common.strip().rstrip('/'))) if common and common.strip() else None
+
+
 def repo_root():
     """The main checkout of this repository (also when the script runs in a worktree), or None without git."""
-    common = _git(os.path.dirname(os.path.abspath(__file__)), 'rev-parse', '--path-format=absolute', '--git-common-dir')
-    return os.path.realpath(os.path.dirname(common.strip().rstrip('/'))) if common and common.strip() else None
+    return checkout_of(os.path.dirname(os.path.abspath(__file__)))
 
 
 @functools.lru_cache(maxsize=None)
 def ash_tags(root):
-    """[(creation time, tag)] of the ASH version tags of the repository, oldest first."""
-    out = _git(root, 'for-each-ref', '--format=%(creatordate:unix) %(refname:short)', 'refs/tags/ash-v*') or ''
+    """[(creation time, tag)] of the ASH version tags of the repository, oldest first; None when git does not answer."""
+    out = _git(root, 'for-each-ref', '--format=%(creatordate:unix) %(refname:short)', 'refs/tags/ash-v*')
+    if out is None:
+        return None
     tags = []
     for line in out.splitlines():
         when, _, tag = line.partition(' ')
@@ -227,20 +238,30 @@ def ash_tags(root):
 
 def ash_block(start_dir, first):
     """The `ash` block of a session file: {project, version} for a session that started in this repository (its main
-    checkout or a worktree; a symlink that leads out of it does not count), the version being the last ASH tag created
-    before the first message (None before the first tag); None for a session of another project."""
+    checkout or a worktree, also one outside the main checkout; a symlink that leads out of the repository does not
+    count), the version being the last ASH tag created before the first message (None before the first tag); None for
+    a session of another project. ASH_UNKNOWN when git cannot tell now: git or the tags do not answer, or the start
+    directory outside the main checkout no longer exists (a removed worktree may have been one of this repository)."""
     root = repo_root()
-    if not root or not isinstance(start_dir, str):
+    if not root:
+        return ASH_UNKNOWN
+    if not isinstance(start_dir, str):
         return None
     here = os.path.realpath(start_dir)
     if here != root and not here.startswith(root + os.sep):
-        return None
+        if not os.path.isdir(here):
+            return ASH_UNKNOWN
+        if checkout_of(here) != root:
+            return None
+    tags = ash_tags(root)
+    if tags is None:
+        return ASH_UNKNOWN
     try:
         started = _parse_time(first)
     except (TypeError, ValueError):
         started = None
     version = None
-    for when, tag in ash_tags(root):
+    for when, tag in tags:
         if started is not None and when <= started:
             version = tag
     return {'project': ASH_PROJECT, 'version': version}
@@ -298,6 +319,26 @@ def _parse_time(text):
     return datetime.datetime.strptime(text[:19], '%Y-%m-%dT%H:%M:%S').replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
+def _start_dir(cwd):
+    """The directory a session started in without the worktree part (`<checkout>/.claude/worktrees/<name>`)."""
+    return cwd.split('/.claude/worktrees/', 1)[0].rstrip('/') or None
+
+
+def transcript_start_dir(path):
+    """_start_dir of the first entry of the main transcript with a directory, or None; reads only up to that entry."""
+    with open(path, encoding='utf-8', errors='replace') as handle:
+        for line in handle:
+            if '"cwd"' not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and isinstance(entry.get('cwd'), str):
+                return _start_dir(entry['cwd'])
+    return None
+
+
 def summarize(path):
     """What the transcript (and its subagent transcripts) say about the session: first and last message time, the active
     time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the tokens by
@@ -330,7 +371,7 @@ def summarize(path):
                     if 0 < branch_rank(entry.get('gitBranch')) >= branch_rank(branch):
                         branch = entry['gitBranch']
                     if start is None and isinstance(entry.get('cwd'), str):
-                        start = entry['cwd'].split('/.claude/worktrees/', 1)[0].rstrip('/') or None
+                        start = _start_dir(entry['cwd'])
                     compactions += entry.get('type') == 'system' and entry.get('subtype') == 'compact_boundary'
                     if entry.get('type') == 'derived-from':
                         parent = launched_by(entry) or parent
@@ -352,7 +393,7 @@ def summarize(path):
 
 def write_session(session_id, epic, summary):
     """sessions/<session_id>.json in the state directory: epic (may be None), the ASH project and version (ash_block;
-    None for another project; no key when git does not give the repository) and the transcript summary. The starting
+    None for another project; no key for ASH_UNKNOWN) and the transcript summary. The starting
     directory itself is not written."""
     directory = os.path.join(state_dir(), 'sessions')
     os.makedirs(directory, exist_ok=True)
@@ -360,8 +401,8 @@ def write_session(session_id, epic, summary):
     start_dir = summary.pop('start_dir', None)
     document = {'session_id': session_id, 'epic': epic, 'ash': ash_block(start_dir, summary.get('first')),
                 'transcript': summary}
-    if not repo_root():
-        del document['ash']   # git did not answer: no block, so that backfill writes the file again later
+    if document['ash'] is ASH_UNKNOWN:
+        del document['ash']   # no key, so that backfill writes the file again later
     target = os.path.join(directory, session_id + '.json')
     handle, temporary = tempfile.mkstemp(dir=directory, prefix='.' + session_id, suffix='.tmp')   # unique: parallel sessions
     with os.fdopen(handle, 'w', encoding='utf-8') as stream:
@@ -375,7 +416,8 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file lacks the newest value of the summary or the ash block; for a session without a work branch of its own also
+    file lacks the newest value of the summary, or lacks the ash block when ash_block can tell it now (ASH_UNKNOWN
+    leaves the file as it is, so a removed start directory costs no write on every run); for a session without a work branch of its own also
     when the transcript of the session that launched it changed since (its epic may be the one of that session). The
     epic is always derived from the transcripts (session_epic); an epic written earlier is not kept. Number of files
     written. Time = last message, not the modification time of the file (an update of the app may touch old
@@ -389,10 +431,11 @@ def backfill(days=BACKFILL_DAYS):
         try:
             with open(target, encoding='utf-8') as handle:
                 document = json.load(handle)
-            written, _ = document['transcript'], document['ash']   # a file written before the ash block is refreshed
+            written = document['transcript']
             follows = written['parent'] and branch_rank(written['branch']) < 2   # its epic may be the launcher's
             launcher = transcript_path(written['parent']) if follows else None
-            if os.path.getmtime(target) >= max(os.path.getmtime(source) for source in (path, launcher) if source):
+            if os.path.getmtime(target) >= max(os.path.getmtime(source) for source in (path, launcher) if source) \
+                    and ('ash' in document or ash_block(transcript_start_dir(path), written['first']) is ASH_UNKNOWN):
                 continue
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass
