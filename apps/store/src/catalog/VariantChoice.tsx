@@ -8,9 +8,8 @@ import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { ProductPrice } from "./ProductPrice";
 import { VariantCodes } from "./VariantCodes";
-import { axisValues, buildChoiceVariants, chosenVariant, initialSelection, selectValue, valueState, type Selection } from "./variant-choice";
+import { axisValues, buildChoiceVariants, chosenVariant, initialSelection, selectValue, valueState, type DetailsVariant, type Selection } from "./variant-choice";
 
-type ProductDetails = components["schemas"]["ProductDetails"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 /**
@@ -20,17 +19,17 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * variant at once). `children` (the price and the level of the product, rendered on the server) stay until
  * a variant is chosen; then the page shows the price and the level of that variant. Everything shown comes from the
  * offer of the API; the page only matches the chosen values to a variant. The first render is the same for every
- * visitor, so Varnish can share the HTML.
+ * visitor, so Varnish can share the HTML. It takes only the axes and the variants of the details, not the whole object:
+ * its props go into the HTML of the page (the description, the parameters and the photos are already in it once).
  */
-export function VariantChoice({ details, offer, children }: { details: ProductDetails; offer: ProductOffer; children: ReactNode }) {
-  const variants = buildChoiceVariants(details, offer);
-  const axes = details.variantAxes;
+export function VariantChoice({ axes, detailsVariants, offer, children }: { axes: string[]; detailsVariants: DetailsVariant[]; offer: ProductOffer; children: ReactNode }) {
+  const variants = buildChoiceVariants(detailsVariants, offer);
   const [selection, setSelection] = useState<Selection>(() => initialSelection(variants, axes.length));
   const chosen = chosenVariant(variants, selection);
   const single = variants.length === 1;
   // The codes of the only variant at once, otherwise of the chosen one: the first render depends only on the data (the
   // chosen variant is the only purchasable one or none), so it is the same for every visitor.
-  const coded = single ? details.variants[0] : details.variants.find((variant) => variant.variantId === chosen?.variantId);
+  const coded = single ? detailsVariants[0] : detailsVariants.find((variant) => variant.variantId === chosen?.variantId);
   const hintId = useId();
   // Until a variant is chosen the button says why it is blocked; the controls stay in the focus order (`aria-disabled`).
   // Only when there is something to choose: a single variant or a product without axes has no hint.

@@ -21,6 +21,9 @@ server s1 -listen 127.0.0.1:80 {
 	expect req.url == "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/reviews?page=2"
 	txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog product-a" -body "reviews"
 	rxreq
+	expect req.url == "/api/v1/product-views/1001"
+	txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog product-a" -body "product view"
+	rxreq
 	expect req.url == "/api/v1/product-facets?brand=Puls"
 	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog" -body "facets"
 	rxreq
@@ -90,6 +93,16 @@ client c1 {
 	expect resp.body == "reviews"
 	expect resp.http.X-Cache == "HIT"
 
+	# The product page in one read: the details, the offer and the reviews of the product.
+	txreq -url "/api/v1/product-views/1001"
+	rxresp
+	expect resp.http.X-Cache == "MISS"
+	txreq -url "/api/v1/product-views/1001"
+	rxresp
+	expect resp.body == "product view"
+	expect resp.http.X-Cache == "HIT"
+	expect resp.http.xkey == <undef>
+
 	# The facets of a listing, the suggestions and the similar products (docs/features/search-completeness/spec.md).
 	txreq -url "/api/v1/product-facets?brand=Puls"
 	rxresp
@@ -114,6 +127,6 @@ client c1 {
 	expect resp.http.X-Cache == "HIT"
 } -run
 
-# Nine objects fetched once each; everything else came from the cache.
-varnish v1 -expect cache_hit == 8
-varnish v1 -expect backend_req == 9
+# Ten objects fetched once each; everything else came from the cache.
+varnish v1 -expect cache_hit == 9
+varnish v1 -expect backend_req == 10
