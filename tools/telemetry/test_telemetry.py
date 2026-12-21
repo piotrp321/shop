@@ -433,19 +433,32 @@ class SessionTest(unittest.TestCase):
         elsewhere = os.path.join(self.home.name, 'poc')
         os.makedirs(elsewhere)
         os.symlink(elsewhere, os.path.join(root, 'link'))   # a link inside the checkout that leads out of it
-        for cwd in (root + '-other', os.path.join(root, 'link'), os.path.join(root, 'link', '.claude', 'worktrees', 'x'),
-                    '/x/shop', None):
+        link = os.path.join(root, 'link')
+        for cwd in (root + '-other', link, os.path.join(link, '.claude', 'worktrees', 'x'), '/x/shop', None):
             with self.subTest(cwd=cwd):
                 path = self.transcript('p', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=cwd)])
                 self.assertIsNone(telemetry.write_session(self.ID, None, telemetry.summarize(path))['ash'])
                 self.assertIsNone(self.state_file()['ash'])
 
+    def test_without_git_the_file_has_no_ash_key_and_backfill_writes_it_again(self):
+        root = self.ash_repo([('2026-12-18T12:00:00', 'ash-v2.5')])
+        telemetry.repo_root = lambda: None   # git did not answer
+        path = self.transcript('-x-shop', [self.message('a', 'm', 1, '2026-12-19T10:00:00.000Z', cwd=root)])
+        self.assertNotIn('ash', telemetry.write_session(self.ID, None, telemetry.summarize(path)))
+        self.assertNotIn('ash', self.state_file())
+        os.utime(path, (time.time() - 60, time.time() - 60))   # the file is newer than the transcript
+        telemetry.repo_root = lambda: root
+        self.assertEqual(telemetry.backfill(), 1)
+        self.assertEqual(self.state_file()['ash'], {'project': 'shop', 'version': 'ash-v2.5'})
+
     def test_ash_tags_are_only_version_tags_ordered_by_creation_time(self):
         original = telemetry._git
         self.addCleanup(setattr, telemetry, '_git', original)
         telemetry._git = lambda _directory, *args: ('1797550237 ash-v2.5\n1795973498 ash-v1-final\n'
-                                                    '1795104406 ash-v1.0\nnot-a-time ash-v9.9\n1795104407 ash-v1.0x\n')
-        self.assertEqual(telemetry.ash_tags.__wrapped__('/r'), [(1795104406, 'ash-v1.0'), (1797550237, 'ash-v2.5')])
+                                                    '1795104406 ash-v1.0\nnot-a-time ash-v9.9\n1795104407 ash-v1.0x\n'
+                                                    '1797550238 ash-v10.0.1\n')
+        self.assertEqual(telemetry.ash_tags.__wrapped__('/r'),
+                         [(1795104406, 'ash-v1.0'), (1797550237, 'ash-v2.5'), (1797550238, 'ash-v10.0.1')])
         telemetry._git = lambda _directory, *args: None   # no git, or not a repository
         self.assertEqual(telemetry.ash_tags.__wrapped__('/r'), [])
 

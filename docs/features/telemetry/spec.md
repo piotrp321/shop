@@ -78,8 +78,8 @@ Stan potwierdzony eksperymentami na Claude Code 2.1.311 (`claude -p`, model Haik
   przez `telemetry.py check`; `session` stosu nie potrzebuje. Testy `test_telemetry.py` używają atrap odbiorników
   i nie potrzebują stosu.
 - Stos promuje atrybut zasobu `ash.source` do etykiety, a jego eksporter czyta pliki sesji z
-  `~/.local/state/shop-metrics` i bierze projekt ASH oraz wersję sesji z ich bloku `ash` (zmiana w repo
-  `agent-observability`, nie tutaj).
+  `~/.local/state/shop-metrics` i bierze projekt ASH oraz wersję sesji z ich bloku `ash` (konfiguracja repo
+  `agent-observability`).
 
 ## Model zagrożeń
 
@@ -147,15 +147,15 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
   transkryptów subagentów): projekt (nazwa katalogu, w którym sesja wystartowała, bez części worktree), tokeny na
   model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości, liczba kompakcji oraz czas pracy, czyli
   suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na pierwszym planie; dłuższy
-  odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Sesja, która wystartowała w tym repo
-  (główny checkout albo worktree; porównanie po `realpath`, więc dowiązanie wyprowadzające poza repo się nie liczy),
-  ma blok `"ash": {"project": "shop", "version": ...}`: projekt ASH to stała `ASH_PROJECT`, wersja to ostatni tag
-  `ash-v<x.y>` repo utworzony przed pierwszą wiadomością sesji (`null` przed pierwszym tagiem; tag spoza wzorca
+  odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Sesja, która wystartowała w tym repo (główny
+  checkout albo worktree; porównanie po `realpath`, więc dowiązanie wyprowadzające poza repo się nie liczy), ma blok
+  `"ash": {"project": "shop", "version": ...}`: projekt ASH to stała `ASH_PROJECT`, wersja to ostatni tag `ash-v<x.y>`
+  repo utworzony przed pierwszą wiadomością sesji (`null` przed pierwszym tagiem; tag spoza wzorca
   `ash-v<cyfry>(.<cyfry>)*`, np. `ash-v1-final`, się nie liczy). Wersje ASH są numerowane w obrębie projektu. Sesja
-  innego projektu ma `"ash": null`. Pełnego katalogu startowego plik nie zawiera. Ten sam plik powstaje dla sesji
-  z ostatnich 45 dni, które go nie mają, mają starszy od transkryptu albo bez którejś z tych wartości (także bez bloku
-  `ash`); epik takiej sesji zawsze
-  wynika z jej transkryptu tą samą regułą, w każdym projekcie.
+  innego projektu ma `"ash": null`; gdy git nie odpowiada, plik nie ma klucza `ash`. Pełnego katalogu startowego plik
+  nie zawiera. Ten sam plik powstaje dla sesji z ostatnich 45 dni, które go nie mają, mają starszy od transkryptu albo
+  bez którejś z tych wartości (także bez bloku `ash`); epik takiej sesji zawsze wynika z jej transkryptu tą samą regułą,
+  w każdym projekcie.
 - **Wynik komendy:** jedna linia na stdout (np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`)
   i kod 0; kod 1 z jedną linią na stderr tylko wtedy, gdy nie ustalono id sesji albo jej transkryptu. Komenda nie
   potrzebuje stosu.
