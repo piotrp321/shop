@@ -10,6 +10,15 @@ server s1 -listen 127.0.0.1:3000 {
 	rxreq
 	txresp -hdr "Content-Type: text/html" -body "search"
 	rxreq
+	expect req.url == "/szukaj/a/2"
+	txresp -hdr "Content-Type: text/html" -body "search page"
+	rxreq
+	expect req.url == "/szukaj/a?dostepne=1"
+	txresp -hdr "Content-Type: text/html" -body "filtered search"
+	rxreq
+	expect req.url == "/szukaj/a?sort=cena-rosnaco"
+	txresp -hdr "Content-Type: text/html" -body "sorted search"
+	rxreq
 	txresp -status 404 -hdr "Content-Type: text/html" -body "not found"
 	rxreq
 	txresp -status 500 -hdr "Content-Type: text/html" -body "error"
@@ -24,6 +33,9 @@ logexpect l1 -v v1 -g raw {
 	expect * * TTL "^VCL 86400 3600 0 [0-9]+ cacheable"
 	expect * * TTL "^VCL 30 3600 0 [0-9]+ cacheable"
 	expect * * TTL "^VCL 30 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 30 3600 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 30 2 0 [0-9]+ cacheable"
+	expect * * TTL "^VCL 30 2 0 [0-9]+ cacheable"
 	expect * * TTL "^VCL 0 0 0 [0-9]+ uncacheable"
 } -start
 
@@ -36,6 +48,18 @@ client c1 {
 	rxresp
 	txreq -url "/szukaj/a"
 	rxresp
+	# A further page of a search keeps the hour; a search with a filter or a sort leaves with the short grace. The
+	# default sort is not a sort: it is the copy of the plain search.
+	txreq -url "/szukaj/a/2"
+	rxresp
+	txreq -url "/szukaj/a?dostepne=1"
+	rxresp
+	txreq -url "/szukaj/a?sort=cena-rosnaco"
+	rxresp
+	txreq -url "/szukaj/a?sort=trafnosc"
+	rxresp
+	expect resp.body == "search"
+	expect resp.http.X-Cache == "HIT"
 	txreq -url "/p2"
 	rxresp
 	expect resp.status == 404
@@ -53,4 +77,4 @@ client c2 {
 } -run
 
 logexpect l1 -wait
-varnish v1 -expect backend_req == 6
+varnish v1 -expect backend_req == 9
