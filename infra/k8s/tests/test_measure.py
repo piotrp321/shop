@@ -35,6 +35,7 @@ class Refusals(unittest.TestCase):
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_ROWS": "idle cart nonsense"}, "an unknown row of MEASURE_UNIT_ROWS: nonsense"),
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_SECONDS": "x"}, "not a positive number: x"),
                           ({"MEASURE_STAGES": "shop", "MEASURE_SHOP_ENV": "RUN_SEED=x1"}, "RUN_SEED is a whole number, got 'x1'"),
+                          ({"MEASURE_STAGES": "shop", "MEASURE_SHOP_ENV": "SHOP_LEVEL=middle"}, "SHOP_LEVEL is ambitious or basic, got 'middle'"),
                           ({"MEASURE_STAGES": "shop", "MEASURE_SHOP_ENV": "LOAD_SEED=3"}, "LOAD_SEED is set by the stage shop itself"),
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_PANEL_MIX": "/nonexistent/mix.json"}, "MEASURE_UNIT_PANEL_MIX cannot be read")):
             with self.subTest(text):

@@ -399,7 +399,7 @@ Gość (bez tokena; token wysłany mimo to i niepoprawny daje 401, a gdy nie da 
 
 | Endpoint | Sukces | Błędy |
 |---|---|---|
-| `POST /api/v1/guest-carts` | 201 `CartView` (pusty), nagłówek `Location`; ciało nie jest czytane | 429 limit zakładania koszyków z adresu (`guest_cart_create`) |
+| `POST /api/v1/guest-carts`, ciało nieobowiązkowe: `{variantId: uuid, quantity: int}` jak przy dodaniu | 201 `CartView`, nagłówek `Location`: bez ciała pusty koszyk, z ciałem koszyk z tą jedną linią (założony i zapisany jednym zapisem) | z ciałem jak przy dodaniu: 400, 404 wariant, 409, 415, 422 (odrzucona linia nie zostawia koszyka); 429 limit zakładania koszyków z adresu (`guest_cart_create`), jedyny, który liczy pierwszą linię (nie liczy się do `guest_cart_write`) |
 | `GET /api/v1/guest-carts/{cartId}?discountCode=` | 200 `CartView` (z podglądem kodu) | 400 (kod nie jest tekstem, nie jest UTF-8 albo ma ponad 64 znaki), 404; 429 limit podglądów kodu z adresu (`discount_preview`, tylko odczyt z `discountCode` innym niż pusty napis) |
 | `GET /api/v1/guest-carts/{cartId}/summary` | 200 `{itemCount}` | 404 |
 | `POST /api/v1/guest-carts/{cartId}/items`, body `{variantId: uuid, quantity: int}` | 200 `CartView` | 400 treść nie jest poprawnym JSON-em; 404 koszyk albo wariant; 409 `CartLineQuantityLimit`, `CartLineLimit`, `ProductNotPurchasable`, `InsufficientStock`; 415 treść inna niż JSON; 422 (z `violations`, komunikaty w punkcie „Komunikaty 422” niżej); 429 limit zmian koszyków gościa z adresu (`guest_cart_write`, wspólny dla dodania, zmiany i usunięcia) |
@@ -533,8 +533,9 @@ zwracana.
      zostawia ciasteczko, trafia do logu (`logFailure`) i operacja idzie dalej na koszyku klienta; 401 scalenia kończy
      sesję (jak 401 każdego wywołania API), ciasteczko zostaje. Koszyk gościa, który zniknął (wygasły, scalony), załatwia
      samo scalenie: odpowiada `nothing_to_merge` albo `already_merged` i ciasteczko jest czyszczone.
-  2. Bez sesji: koszyk gościa z `store_cart`. Pierwsze dodanie bez ciasteczka: `POST /guest-carts`, ustawienie
-     `store_cart`, potem dodanie. Odczyt i usunięcie bez ciasteczka: pusty koszyk bez wywołania API (`summary`:
+  2. Bez sesji: koszyk gościa z `store_cart`. Pierwsze dodanie bez ciasteczka: jedno `POST /guest-carts` z linią
+     w ciele (koszyk powstaje razem z linią, odmowa 404, 409 albo 422 nie zostawia koszyka ani ciasteczka), ustawienie
+     `store_cart`. Odczyt i usunięcie bez ciasteczka: pusty koszyk bez wywołania API (`summary`:
      `itemCount = 0`, `notice = null`); zmiana ilości bez ciasteczka: 404 „Tej pozycji nie ma w koszyku.”.
   3. `store_cart` bez poprawnego podpisu albo z podpisaną wartością, która nie jest UUID: ciasteczko usuwane, jak brak
      ciasteczka (przy sesji bez scalania).
@@ -594,7 +595,9 @@ zwracana.
   błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `HeaderSession` podaje komponentowi konta
   w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
   pochodzi z `GET /auth/session`.
-- Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
+- Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Powłoka
+  (HTML) jest taka sama dla każdego, więc trzyma ją Varnish (`docs/features/frontend-cache/spec.md`, F1); strona czeka na
+  drzewo kategorii jak strona katalogu i nie czyta ciasteczek ani nagłówków. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;
   wartość niebędąca liczbą całkowitą 1–99 albo bez zmiany wraca do bieżącej ilości bez żądania; liczba całkowita ponad 99

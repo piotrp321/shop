@@ -219,7 +219,7 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |
 | `catalog_product_list`, `cart_product_offers` | nie | K: wyszukiwanie w Elasticsearchu |
-| `catalog_product_details`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
+| `catalog_product_details`, `storefront_product_view`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
 | `pricing_promotion*`, `pricing_discount_code*`, `pricing_price_history`, `pricing_change_price` | nie | K: listy stronicowane z `LIMIT` i licznikiem z limitem; licznik wariantów promocji i użyć kodu po indeksie (PM: kody ZM 3 ms, SZ 16 ms); promocja ma najwyżej 1000 wariantów (`Promotion::MAX_VARIANTS`) |
 | `inventory_stock_history`, `inventory_correct_stock`, `inventory_receive_stock` | nie | K: jeden wariant, stronicowanie kursorem |
 | `ordering_backoffice_order`, `ordering_backoffice_customer`, zmiana statusu, numer przesyłki, zwrot | nie | K: jedno zamówienie albo klient po kluczu; historia zamówień klienta z indeksu po kliencie |
@@ -301,9 +301,11 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 
 ### Varnish
 
-- `VARNISH_SIZE` jawnie: 1G przy limicie 1536 MiB (request 1408 MiB); narzut ponad cache (wątki, VCL, alokator) zmierzony
-  na serwerze z `varnishstat` (`SMA.s0.g_bytes`, `MAIN.threads`) i pamięcią kontenera, budżet z narzutem 384 MiB pilnuje
-  `infra/k8s/tests/budget.py`.
+- `VARNISH_SIZE` jawnie: 2G przy limicie 3840 MiB (request 3200 MiB). Narzut ponad cache (obiekty, wątki, VCL, alokator)
+  rośnie z liczbą obiektów: 501 MiB ponad pełny magazyn 1G z 90 tys. obiektów po 11 KB (`varnishstat`: `SMA.s0.g_bytes`,
+  `n_object`, pamięć kontenera, worf.pl), więc budżet liczy 128 MiB plus połowę magazynu (1152 MiB przy 2G), a limit
+  trzyma zużycie pełnego magazynu w 85% (W15); pilnuje tego `infra/k8s/tests/budget.py`. Pełny magazyn 1G wystarczał
+  na ok. 28 minut napływu przy 22,5 strony/s (zmierzone: ok. 36 MB/min nowej treści); przy skali W10 ok. 240 MB/min (wyliczenie, nie pomiar) to ok. 4 minuty.
 - Transient: `SMA.Transient.g_bytes` w tym samym pomiarze; ograniczamy go tylko, gdy szczyt zagraża limitowi poda.
 
 ### Keycloak i imgproxy
@@ -352,8 +354,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, systemem i rezerwą (test `infra/k8s/tests/budget.py`,
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
-wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Dla `prod` pamięć: 21,6–25,0 z 30 GiB; CPU: 5,97–6,22 pod stałych z 7
-vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem ok. 35 GiB (overcommit).
+wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Dla `prod` pamięć: 23,3–28,5 z 30 GiB (fala 1 liczy drugi pod Varnisha, `maxSurge`); CPU: 5,97–6,22 pod stałych z 7
+vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem ok. 37 GiB (overcommit).
 
 ## Ryzyka
 

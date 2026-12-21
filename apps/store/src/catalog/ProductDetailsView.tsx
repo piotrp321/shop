@@ -78,7 +78,7 @@ export function ProductDetailsView({
               {details.variants.length === 1 && <VariantCodes variant={details.variants[0]} />}
             </>
           ) : (
-            <VariantChoice details={details} offer={offer}>
+            <VariantChoice axes={details.variantAxes} detailsVariants={details.variants} offer={offer}>
               <ProductPrice
                 price={offer.hasPriceRange ? `od ${formatPrice(offer.fromGross, offer.currency)}` : formatPrice(offer.fromGross, offer.currency)}
                 lowestPriorGross={offer.fromPromotion?.lowestPriorGross}

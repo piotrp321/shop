@@ -118,8 +118,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a guest cart
-         * @description A new, empty cart with a random id, which is also the key to it. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it. No body is read.
+         * Create a guest cart, empty or with its first line
+         * @description A new cart with a random id, which is also the key to it. Without a body the cart is empty. With the body of `addGuestCartItem` the cart holds that line, made in the same step and judged like an addition (the variant must have a current price and enough available units; the quantity is 1–99); a refused line makes no cart. Only the rate limit of the creation counts. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it.
          */
         post: operations["createGuestCart"];
         delete?: never;
@@ -304,6 +304,26 @@ export interface paths {
          * @description The product page data: the category path from the root to the main category, all the images in position order, the variant axes and the variants (label and values in the order of the axes) in position order. The price and the availability are in the product offer. `slug` is worked out from the current name (the address of the store page is `/p<publicId>-<slug>`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged for purging; the 404 for 60 seconds, tagged for purging when the product is published.
          */
         get: operations["getProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/product-views/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product page
+         * @description Everything the store page of a product reads, in one answer: the details (as `GET /api/v1/products/{publicId}`), the offer of the product (the item `GET /api/v1/product-offers` gives for it, with the Omnibus price of its promotions) and the summary of the ratings with the first page of the published reviews (as `GET /api/v1/products/{productId}/reviews`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged with the tags of the three parts, so a change of the price, the stock or the ratings purges it as it purges them; the 404 is kept for 60 seconds, tagged for purging when the product is published.
+         */
+        get: operations["getProductView"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1169,6 +1189,11 @@ export interface components {
                     url: string;
                 }[];
             };
+        };
+        ProductView: {
+            details: components["schemas"]["ProductDetails"];
+            offer: components["schemas"]["ProductOfferResponse"];
+            reviews: components["schemas"]["ProductReviews"];
         };
         ProductDetails: {
             /** Format: uuid */
@@ -3179,9 +3204,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddCartItemRequest"];
+            };
+        };
         responses: {
-            /** @description The empty cart; `Location` is its address. */
+            /** @description The cart (empty, or with the line of the body); `Location` is its address. */
             201: {
                 headers: {
                     /** @description Address of the cart. */
@@ -3192,8 +3221,53 @@ export interface operations {
                     "application/json": components["schemas"]["CartView"];
                 };
             };
+            /** @description The body is given and is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such variant in Catalog (problem details). No cart is made. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description More than 99 units of the variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`). No cart is made. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and a key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`). No cart is made. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3862,6 +3936,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetails"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No published product has the number (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductView"];
                 };
             };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */

@@ -69,7 +69,7 @@ test("the address of a product with another slug or none redirects to the canoni
   expect((await request.get("/p/buty-szosowe-tarvik-asfalt-200", { maxRedirects: 0 })).status(), "the old address with the slug only").toBe(404);
 });
 
-test("Varnish keeps the HTML of a product page, never its RSC payload or the cart", async ({ request }) => {
+test("Varnish keeps the HTML of a product page, never its RSC payload", async ({ request }) => {
   const PRODUCT_PATH = await productPath(request, PRODUCT_NAME);
   const get = (path: string, headers: Record<string, string> = {}) => request.get(`${urls.storeCache}${path}`, { headers, maxRedirects: 0 });
 
@@ -79,10 +79,34 @@ test("Varnish keeps the HTML of a product page, never its RSC payload or the car
   expect(second.headers()["x-cache"]).toBe("HIT");
   expect(second.headers()["cache-control"]).toBe("no-cache");
 
-  // The navigation of the client (RSC) and the cart go to the store every time.
-  for (const [path, headers] of [[PRODUCT_PATH, { RSC: "1" }], ["/cart", {}], ["/cart", {}]] as const) {
-    const response = await get(path, headers);
-    expect(response.headers()["x-cache"], `${path} ${JSON.stringify(headers)}`).not.toBe("HIT");
+  // The navigation of the client (RSC) goes to the store every time.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await get(PRODUCT_PATH, { RSC: "1" });
+    expect(response.headers()["x-cache"], `RSC of ${PRODUCT_PATH}`).not.toBe("HIT");
+  }
+});
+
+// The shell of the cart is a page of Varnish (docs/features/frontend-cache/spec.md, F1): the same HTML for everyone, the
+// lines, the counters and the session are read by the browser from the BFF, which is never cached.
+test("Varnish keeps the shell of the cart, the same for a visitor with a cart cookie, and never the BFF of the cart", async ({ request }) => {
+  const get = (path: string, headers: Record<string, string> = {}) => request.get(`${urls.storeCache}${path}`, { headers, maxRedirects: 0 });
+  const CART_COOKIE = "store_cart=aaaa.bbbb; store_present=1";
+
+  expect((await get("/cart")).status()).toBe(200);
+  const second = await get("/cart");
+  expect(second.status()).toBe(200);
+  expect(second.headers()["x-cache"], "the second request of /cart").toBe("HIT");
+
+  const withCookie = await get("/cart", { Cookie: CART_COOKIE });
+  expect(withCookie.status()).toBe(200);
+  expect(withCookie.headers()["x-cache"], "/cart with the cart cookie").toBe("HIT");
+  expect(await withCookie.text(), "the shell has no data of a cart").toBe(await second.text());
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (const headers of [{}, { Cookie: CART_COOKIE }] as Record<string, string>[]) {
+      const response = await get("/api/cart", headers);
+      expect(response.headers()["x-cache"], `/api/cart ${JSON.stringify(headers)}`).not.toBe("HIT");
+    }
   }
 });
 
