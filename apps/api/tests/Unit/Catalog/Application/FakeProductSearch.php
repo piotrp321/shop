@@ -39,7 +39,7 @@ final class FakeProductSearch implements ProductSearch
     {
         $this->lastCriteria = $criteria;
 
-        return new SearchResult($this->items, $this->total, $this->reachable ?? $this->total);
+        return $criteria->count ? new SearchResult($this->items, $this->total, $this->reachable ?? $this->total) : new SearchResult($this->items, null, null);
     }
 
     public function facets(ProductSearchCriteria $criteria): SearchFacets

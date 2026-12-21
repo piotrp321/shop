@@ -22,8 +22,8 @@ const edgeClass =
 /**
  * The pagination of the template: „Poprzednia”, the numbers of pages (the current one in an ink circle) and
  * „Następna”, in the addresses `hrefFor` builds for a page number (it carries the other parameters of the listing).
- * `pageCount` is the number of pages the API says can be read (the store never works it out from the number of
- * products). Renders nothing when there is a single page or when the answer has no numeric `pageCount` (an older API
+ * `pageCount` is the number of pages that can be read: the API counts them for a list, and for a listing
+ * (`loadListingForRequest`) the store divides the results the facets say can be reached by the page size. Renders nothing when there is a single page or when the answer has no numeric `pageCount` (an older API
  * from the cache). From a page past the end, "previous" leads to the last real page and no number is current.
  */
 export function CatalogPagination({ page, pageCount, hrefFor }: { page: number; pageCount: number | undefined; hrefFor: (page: number) => string }) {

@@ -64,6 +64,9 @@ final class CatalogCases
     {
         yield from self::filters(self::PRODUCTS);
         yield from ValidatorRows::perPage(self::PRODUCTS, null, InputContractFixtures::NONE, 48);
+        foreach (['count[]=x' => ValidatorRows::TYPE, 'count=true' => ValidatorRows::CHOICE] as $invalid => $title) {
+            yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'count', $invalid, 'count=false', $invalid, [['count', $title]]);
+        }
         foreach (['sort[]=x' => ValidatorRows::TYPE, 'sort=cheapest' => ValidatorRows::CHOICE] as $invalid => $title) {
             yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'sort', $invalid, 'sort=price_asc', $invalid, [['sort', $title]]);
         }
