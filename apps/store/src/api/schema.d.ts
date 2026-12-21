@@ -312,6 +312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-views/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product page
+         * @description Everything the store page of a product reads, in one answer: the details (as `GET /api/v1/products/{publicId}`), the offer of the product (the item `GET /api/v1/product-offers` gives for it, with the Omnibus price of its promotions) and the summary of the ratings with the first page of the published reviews (as `GET /api/v1/products/{productId}/reviews`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged with the tags of the three parts, so a change of the price, the stock or the ratings purges it as it purges them; the 404 is kept for 60 seconds, tagged for purging when the product is published.
+         */
+        get: operations["getProductView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-facets": {
         parameters: {
             query?: never;
@@ -1159,6 +1179,11 @@ export interface components {
                     url: string;
                 }[];
             };
+        };
+        ProductView: {
+            details: components["schemas"]["ProductDetails"];
+            offer: components["schemas"]["ProductOfferResponse"];
+            reviews: components["schemas"]["ProductReviews"];
         };
         ProductDetails: {
             /** Format: uuid */
@@ -3850,6 +3875,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetails"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No published product has the number (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductView"];
                 };
             };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */

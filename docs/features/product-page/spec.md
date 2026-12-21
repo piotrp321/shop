@@ -5,7 +5,7 @@ endpointami katalogu z unieważnianiem po tagach (xkey) po zdarzeniach domenowyc
 awaria, unieważnianie listingów): `docs/features/frontend-cache/spec.md`.
 
 Issues: #93
-Zakres: `apps/api/src/Catalog`, `apps/api/src/Pricing`, `apps/api/src/Inventory`, `apps/api/src/Shared`, `apps/api/src/Cart/UI/Http/ProductOffersController.php`, `apps/api/tests`, `apps/api/config`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/api/client.ts`, `apps/store/app`, `infra/docker-compose.yml`, `infra/scripts/init-env.sh`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/product-data.spec.ts`, `e2e/support`, `infra/varnish`, `docs/vision.md`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/variants/spec.md`, `docs/features/cart/spec.md`, `docs/features/pricing/spec.md`, `docs/features/inventory/spec.md`, `docs/features/walking-skeleton/spec.md`
+Zakres: `apps/api/src/Catalog`, `apps/api/src/Pricing`, `apps/api/src/Inventory`, `apps/api/src/Shared`, `apps/api/src/Cart/UI/Http/ProductOffersController.php`, `apps/api/src/Storefront`, `apps/api/tests`, `apps/api/config`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/api/client.ts`, `apps/store/app`, `infra/docker-compose.yml`, `infra/scripts/init-env.sh`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/product-data.spec.ts`, `e2e/support`, `infra/varnish`, `docs/vision.md`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/variants/spec.md`, `docs/features/cart/spec.md`, `docs/features/pricing/spec.md`, `docs/features/inventory/spec.md`, `docs/features/walking-skeleton/spec.md`
 
 Funkcja opiera się na wariantach produktu w Catalog i na ofercie produktów `GET /api/v1/product-offers` w Cart
 (`docs/features/variants/spec.md`).
@@ -17,7 +17,7 @@ Funkcja opiera się na wariantach produktu w Catalog i na ofercie produktów `GE
   oraz `BreadcrumbList`.
 - Kafelek listy prowadzi do strony produktu.
 - Varnish (usługa w `infra`) przed publicznymi `GET` katalogu: `/api/v1/products`, `/api/v1/products/{publicId}`,
-  `/api/v1/categories`, `/api/v1/product-offers`. Odpowiedzi mają jawny `Cache-Control` i tagi xkey.
+  `/api/v1/product-views/{publicId}`, `/api/v1/categories`, `/api/v1/product-offers`. Odpowiedzi mają jawny `Cache-Control` i tagi xkey.
 - Zmiana ceny wariantu (Pricing) i poziomu dostępności wariantu (Inventory) publikuje zdarzenie domenowe; konsument
   po zapisie dokumentu produktu do indeksu unieważnia w Varnishu odpowiedzi API i HTML strony z tagiem produktu.
   Edycja, publikacja i wycofanie produktu (`ProductChanged`, CATALOG-ADMIN) unieważniają tak samo tag produktu i tag
@@ -85,6 +85,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 | `GET /api/v1/products/{publicId}` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` |
 | `GET /api/v1/products/{publicId}` 404 | `public, max-age=60` | `catalog`, `product-page-<publicId>` (numer do 2^53 - 1; większy: tylko `catalog`) |
 | `GET /api/v1/product-offers` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` każdego żądanego id |
+| `GET /api/v1/product-views/{publicId}` 200 | `public, max-age=60, s-maxage=3600` | `catalog`, `product-<id>` |
+| `GET /api/v1/product-views/{publicId}` 404 | `public, max-age=60` | `catalog`, `product-page-<publicId>` (jak szczegóły) |
 
 - `s-maxage=3600` to siatka bezpieczeństwa dla zmian bez zdarzenia (np. koniec okresu stawki VAT, utracone
   unieważnienie) w odpowiedziach API. Zmiany ze zdarzeniem są widoczne po purge, bez czekania na TTL.
@@ -116,6 +118,16 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
   2^53 - 1: ta sama odpowiedź 404 „Produkt nie istnieje.” (problem details). Nagłówki z tabeli wyżej: 200 ma tagi
   `catalog` `product-<id>`, 404 numeru do 2^53 - 1 dodatkowo `product-page-<publicId>`, więc publikacja produktu
   z tym numerem usuwa zapamiętane 404. Kontrakt w `openapi.json`, klient sklepu wygenerowany.
+
+- `GET /api/v1/product-views/{publicId}` (moduł `Storefront`, `PUBLIC_ACCESS`; to samo wymaganie trasy co szczegóły): jedna
+  odpowiedź dla strony produktu `{details, offer, reviews}`, czyli ciała `GET /api/v1/products/{publicId}`, elementu
+  `GET /api/v1/product-offers` tego produktu (z ceną Omnibus promocji) i pierwszej strony `GET /api/v1/products/{productId}/reviews`.
+  Moduł `Storefront` (jedna warstwa Deptrac) tylko składa odczyty: pyta `query.bus` Catalog, Cart i Review i serializuje
+  klasami odpowiedzi ich warstw UI, więc ciało każdej części jest to samo co w jej własnym endpoincie (test porównuje
+  je wprost). Odpowiedź ma tagi `catalog` `product-<id>` jak szczegóły, oferta i opinie, więc zmiana ceny, stanu,
+  produktu albo ocen purge'uje ją tak samo jak je (świeżość bez zmian); 404 jak szczegóły. Nieoczekiwany brak oferty
+  opublikowanego produktu to 500, którego Varnish nie zapisuje. Trzy osobne endpointy zostają: oferta służy listom,
+  półce „Podobne” i BFF, opinie kolejnym stronom („Pokaż więcej”).
 
 ## Pricing: zdarzenie zmiany ceny
 
@@ -199,7 +211,7 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
     i odpowiada 200 z liczbą usuniętych; spoza ACL albo bez tokenu lub ze złym tokenem 403, bez `xkey-purge` 400;
     `PURGE` nigdy nie trafia do API;
   - `GET`/`HEAD` bez `Authorization` i bez `Cookie`, na ścieżce z listy (`/api/v1/products`, `/api/v1/products/*`,
-    `/api/v1/categories`, `/api/v1/product-offers`): cache po pełnym URL (z query); każde inne żądanie: `pass`;
+    `/api/v1/categories`, `/api/v1/product-offers`, `/api/v1/product-views/*`): cache po pełnym URL (z query); każde inne żądanie: `pass`;
   - TTL wyłącznie z `Cache-Control` API (`s-maxage`, potem `max-age`); `private`, `no-store` albo brak nagłówka:
     bez cache;
   - przed wysłaniem usuwa `xkey`, dodaje `X-Cache: HIT|MISS`.
@@ -220,14 +232,14 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
 - Render przy żądaniu (`dynamic = "force-dynamic"` w głównym layoucie), bez `generateStaticParams` i prerenderu
   produktów. HTML nie zależy od sesji: licznik koszyka i konto ładują Client Components, więc Varnish może go
   zapisać dla wszystkich.
-- Dane: `GET /api/v1/products/{publicId}`, potem `GET /api/v1/product-offers?productId=<id>`, oba przez
+- Dane: `GET /api/v1/product-views/{publicId}` (szczegóły, oferta i opinie w jednym odczycie) przez
   `API_CATALOG_URL`, wspólne dla `generateMetadata` i strony (`React.cache`). Numer spoza `[1-9][0-9]{0,15}` to
   strona 404 bez odczytu API. Slug inny niż bieżący (także brak) daje 308 na adres kanoniczny
   `/p<publicId>-<slug>` (bez cache). Odczyty nie trafiają do data cache Next (`no-store`); cache jest w Varnishu. Layout czyta też drzewo
   kategorii dla menu działów w nagłówku (`GET /api/v1/categories`); gdy odczyt zawiedzie, render kończy się
   wyjątkiem (500), którego Varnish nie zapisuje.
-- 404 API → `notFound()` (strona 404 z `noindex`). Inny błąd szczegółów lub oferty (status, sieć, nieoczekiwana
-  treść) → wyjątek (P7): Varnish nie zapisuje odpowiedzi 500 i podaje ostatni zapisany obiekt strony (grace do 1 h)
+- 404 API → `notFound()` (strona 404 z `noindex`). Inny błąd odczytu (status, sieć, nieoczekiwana
+  treść szczegółów, oferty albo opinii) → wyjątek (P7): Varnish nie zapisuje odpowiedzi 500 i podaje ostatni zapisany obiekt strony (grace do 1 h)
   albo 503 (`docs/features/frontend-cache/spec.md`, F6); następne wejście renderuje stronę od nowa.
 - Treść (tokeny i komponenty shadcn/ui, wygląd: `docs/features/store-design/spec.md`; na desktopie galeria obok danych, na telefonie nad danymi):
   - ścieżka: „Wszystkie produkty” › kategorie z `breadcrumb`, linki `/<ścieżka>` (`path` elementu);
@@ -404,7 +416,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 - Integracyjne: `GetProductByPublicId` (ścieżka kategorii, zdjęcia w kolejności i w rozmiarze `zoom`, warianty i wartości, numer i slug, szkic, nieznany numer);
   zdarzenia trafiają do outboxu w transakcji i znikają przy rollbacku (także savepoint w Inventory); `StorefrontCache`
   wobec dublera HTTP (nagłówki, kolejność, błąd purge zatrzymuje rewalidację, błąd rewalidacji to wyjątek).
-- Funkcjonalne API: `GET /api/v1/products/{publicId}` (200, 404, numer poza zakresem, zły format, 401 przy złym tokenie, nagłówki
+- Funkcjonalne API: `GET /api/v1/product-views/{publicId}` (ciało równe trzem odczytom, które zastępuje, tagi jak ich suma, 404 szkicu i nieznanego numeru); `GET /api/v1/products/{publicId}` (200, 404, numer poza zakresem, zły format, 401 przy złym tokenie, nagłówki
   `Cache-Control` i `xkey`); nagłówki `xkey` listy, kategorii i ofert; `storefront:cache:purge-all` (0 i 2 przy
   niedostępnym Varnishu).
 - VCL: `varnishtest` (sekcja „Varnish”).

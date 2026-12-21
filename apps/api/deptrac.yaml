@@ -228,6 +228,11 @@ deptrac:
       collectors:
         - type: classNameRegex
           value: '#^App\\DemoTraffic\\#'
+    # The composition of reads for the store pages (flat module, one layer): see the ruleset.
+    - name: Storefront
+      collectors:
+        - type: classNameRegex
+          value: '#^App\\Storefront\\#'
     - name: Shared_Domain
       collectors:
         - type: classNameRegex
@@ -694,6 +699,20 @@ deptrac:
       - Inventory_Application
       - Review_Application
       - PaymentSimulator
+    # Storefront (docs/features/product-page/spec.md) only composes the public reads that one page of the store needs
+    # into one answer, so the store makes one request instead of one per context: it asks the query bus of each context
+    # (their Application layers) and serializes with the response classes of their UI layers, which keeps one body per
+    # concept. It holds no rule and no data of its own, and nothing depends on it.
+    Storefront:
+      - Native
+      - Vendor
+      - Shared_Domain
+      - Shared_Infrastructure
+      - Catalog_Application
+      - Cart_Application
+      - Cart_UI
+      - Review_Application
+      - Review_UI
     # Review (docs/features/reviews/spec.md) depends on no context in Domain and Application: the purchases (Ordering) and
     # the names of the products (Catalog) come through its ports, with adapters on query.bus in Infrastructure, which
     # also implements ProductRatingSource of Catalog (the ratings in the search index). The panel's controllers check

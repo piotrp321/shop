@@ -51,6 +51,10 @@ function isDetails(value: ProductDetails | undefined): value is ProductDetails {
   );
 }
 
+function isOffer(value: ProductOffer | undefined, productId: string): value is ProductOffer {
+  return typeof value === "object" && value !== null && value.productId === productId && isList(value.variants);
+}
+
 function isReviews(value: ProductReviews | undefined): value is ProductReviews {
   const summary = value?.summary;
   return (
@@ -66,48 +70,24 @@ function isReviews(value: ProductReviews | undefined): value is ProductReviews {
   );
 }
 
-/** The summary of the ratings and the first page of the published reviews of the product (through Varnish). */
-async function loadReviews(productId: string): Promise<ProductReviews> {
-  const response = await catalogClient().GET("/api/v1/products/{productId}/reviews", { params: { path: { productId } } });
-  if (response.data === undefined) {
-    throw new Error(`GET /api/v1/products/{productId}/reviews failed with status ${response.response.status}.`);
-  }
-  if (!isReviews(response.data)) {
-    throw new Error("GET /api/v1/products/{productId}/reviews returned an unexpected body.");
-  }
-  return response.data;
-}
-
 /**
- * The details of the published product with the public id (digits of the address, `parseProductSegment`), then its
- * offer (price, level, variants) and its reviews (the summary of the ratings, the first page) at once. A 404 (no such
- * published product, an id out of range) is `not-found`. Any other failure (status, network, an unexpected body) of
- * the details, the offer or the reviews is thrown, so the page is an error page that Varnish does not keep, not a page
- * without a price or with ratings that are not there.
+ * The page of the published product with the public id (digits of the address, `parseProductSegment`) in one read:
+ * its details, its offer (price, level, variants) and its reviews (the summary of the ratings, the first page). A 404
+ * (no such published product, an id out of range) is `not-found`. Any other failure (status, network, an unexpected
+ * body) is thrown, so the page is an error page that Varnish does not keep, not a page without a price or with ratings
+ * that are not there.
  */
 export async function loadProduct(publicId: string): Promise<ProductResult> {
-  const detailsResponse = await catalogClient().GET("/api/v1/products/{publicId}", { params: { path: { publicId } } });
-  if (detailsResponse.response.status === 404) {
+  const response = await catalogClient().GET("/api/v1/product-views/{publicId}", { params: { path: { publicId } } });
+  if (response.response.status === 404) {
     return { kind: "not-found" };
   }
-  if (detailsResponse.data === undefined) {
-    throw new Error(`GET /api/v1/products/{publicId} failed with status ${detailsResponse.response.status}.`);
+  if (response.data === undefined) {
+    throw new Error(`GET /api/v1/product-views/{publicId} failed with status ${response.response.status}.`);
   }
-  const details = detailsResponse.data;
-  if (!isDetails(details)) {
-    throw new Error("GET /api/v1/products/{publicId} returned an unexpected body.");
-  }
-
-  const [offerResponse, reviews] = await Promise.all([
-    catalogClient().GET("/api/v1/product-offers", { params: { query: { productId: [details.id] } } }),
-    loadReviews(details.id),
-  ]);
-  if (offerResponse.data === undefined) {
-    throw new Error(`GET /api/v1/product-offers failed with status ${offerResponse.response.status}.`);
-  }
-  const offer = Array.isArray(offerResponse.data.items) ? offerResponse.data.items.find((item) => item.productId === details.id) : undefined;
-  if (offer === undefined || !isList(offer.variants)) {
-    throw new Error("GET /api/v1/product-offers returned an unexpected body.");
+  const { details, offer, reviews } = response.data;
+  if (!isDetails(details) || !isOffer(offer, details.id) || !isReviews(reviews)) {
+    throw new Error("GET /api/v1/product-views/{publicId} returned an unexpected body.");
   }
   return { kind: "ok", details, offer, reviews };
 }

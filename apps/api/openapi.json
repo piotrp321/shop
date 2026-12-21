@@ -1618,6 +1618,71 @@
                 "security": []
             }
         },
+        "/api/v1/product-views/{publicId}": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Product page",
+                "description": "Everything the store page of a product reads, in one answer: the details (as `GET /api/v1/products/{publicId}`), the offer of the product (the item `GET /api/v1/product-offers` gives for it, with the Omnibus price of its promotions) and the summary of the ratings with the first page of the published reviews (as `GET /api/v1/products/{productId}/reviews`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged with the tags of the three parts, so a change of the price, the stock or the ratings purges it as it purges them; the 404 is kept for 60 seconds, tagged for purging when the product is published.",
+                "operationId": "getProductView",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "The public number of the product: digits without a leading zero, at most 9007199254740991.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,15}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The product page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No published product has the number (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
         "/api/v1/product-facets": {
             "get": {
                 "tags": [
@@ -5519,6 +5584,26 @@
                                 "additionalProperties": false
                             }
                         }
+                    }
+                },
+                "type": "object",
+                "additionalProperties": false
+            },
+            "ProductView": {
+                "required": [
+                    "details",
+                    "offer",
+                    "reviews"
+                ],
+                "properties": {
+                    "details": {
+                        "$ref": "#/components/schemas/ProductDetails"
+                    },
+                    "offer": {
+                        "$ref": "#/components/schemas/ProductOfferResponse"
+                    },
+                    "reviews": {
+                        "$ref": "#/components/schemas/ProductReviews"
                     }
                 },
                 "type": "object",
