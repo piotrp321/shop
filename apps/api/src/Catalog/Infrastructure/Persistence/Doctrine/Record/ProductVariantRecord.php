@@ -23,6 +23,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'catalog_product_variant_position_key', columns: ['product_id', 'position'])]
 #[ORM\UniqueConstraint(name: 'catalog_product_variant_values_key', columns: ['product_id', 'values_key'])]
 #[ORM\UniqueConstraint(name: self::SKU_CONSTRAINT, columns: ['sku'])]
+// The covering index of the variants of the offers, (product_id, position) INCLUDE (id, option_values, sku); built
+// CONCURRENTLY by the migration. The schema tool reads the included columns as columns of the index, so the mapping lists them.
+#[ORM\Index(name: 'catalog_product_variant_offer_idx', columns: ['product_id', 'position', 'id', 'option_values', 'sku'])]
 class ProductVariantRecord
 {
     /** PostgreSQL's default name of the primary key constraint of the table. */

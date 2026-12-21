@@ -24,6 +24,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'inventory_stock_item')]
 #[ORM\Index(name: 'inventory_stock_item_out_of_stock_idx', columns: ['product_id'], options: ['where' => '((physical - reserved) = 0)'])]
 #[ORM\Index(name: 'inventory_stock_item_low_stock_idx', columns: ['product_id'], options: ['where' => '(((physical - reserved) >= 1) AND ((physical - reserved) <= 5))'])]
+// The covering index of the stock read by variant, (variant_id) INCLUDE (physical, reserved, version, updated_at).
+#[ORM\Index(name: 'inventory_stock_item_read_idx', columns: ['variant_id', 'physical', 'reserved', 'version', 'updated_at'])]
 class StockItemRecord
 {
     public const string QUANTITIES_CHECK = 'inventory_stock_item_quantities_check';
