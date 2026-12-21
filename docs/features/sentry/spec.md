@@ -4,7 +4,7 @@ Błędy i wydajność api, workera, sklepu i panelu w Sentry SaaS (darmowy plan)
 Cloud (DEPLOY-OPS). SDK są nieaktywne bez DSN, więc lokalny stos, CI i smoke test działają bez Sentry.
 
 Issues: #180
-Zakres: `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/config`, `apps/api/docker/php/conf.d/prod.ini`, `apps/api/src/Shared/Infrastructure/Observability`, `apps/api/src/Shared/Infrastructure/Http`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Functional/Shared`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `apps/store/package.json`, `apps/store/package-lock.json`, `apps/store/next.config.ts`, `apps/store/Dockerfile`, `apps/store/app/api/site`, `apps/store/app/error.tsx`, `apps/store/src/api/client.ts`, `apps/store/src/components/SiteSwitches.tsx`, `apps/store/src/observability`, `apps/store/CLAUDE.md`, `apps/admin/package.json`, `apps/admin/package-lock.json`, `apps/admin/vite.config.ts`, `apps/admin/Dockerfile`, `apps/admin/docker`, `apps/admin/src/main.ts`, `apps/admin/src/config`, `apps/admin/src/env.d.ts`, `apps/admin/src/observability`, `apps/admin/src/stores`, `apps/admin/src/auth`, `apps/admin/src/composables`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `infra/k8s/charts/shop`, `infra/k8s/environments/ci/values.yaml`, `infra/k8s/environments/prod/values.yaml`, `infra/k8s/tests`, `infra/k8s/smoke/checks.py`, `infra/k8s/CLAUDE.md`, `infra/k8s/README.md`, `.github/workflows/deploy.yml`, `docs/vision.md`, `docs/adr/observability.md`
+Zakres: `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/config`, `apps/api/docker/php/conf.d/prod.ini`, `apps/api/src/Shared/Infrastructure/Observability`, `apps/api/src/Shared/Infrastructure/Http`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Functional/Shared`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `apps/store/package.json`, `apps/store/package-lock.json`, `apps/store/next.config.ts`, `apps/store/Dockerfile`, `apps/store/app/error.tsx`, `apps/store/src/api/client.ts`, `apps/store/src/components/SiteSwitches.tsx`, `apps/store/src/observability`, `apps/store/CLAUDE.md`, `apps/admin/package.json`, `apps/admin/package-lock.json`, `apps/admin/vite.config.ts`, `apps/admin/Dockerfile`, `apps/admin/docker`, `apps/admin/src/main.ts`, `apps/admin/src/config`, `apps/admin/src/env.d.ts`, `apps/admin/src/observability`, `apps/admin/src/stores`, `apps/admin/src/auth`, `apps/admin/src/composables`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `infra/k8s/charts/shop`, `infra/k8s/environments/ci/values.yaml`, `infra/k8s/environments/prod/values.yaml`, `infra/k8s/tests`, `infra/k8s/smoke/checks.py`, `infra/k8s/CLAUDE.md`, `infra/k8s/README.md`, `.github/workflows/deploy.yml`, `docs/vision.md`, `docs/adr/observability.md`
 
 ## Cel i zakres
 
@@ -32,7 +32,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **P1. Region i projekty.** Organizacja Sentry w regionie UE (`*.ingest.de.sentry.io`), trzy projekty: `api` (api,
   worker, Joby), `store`, `admin`.
 - **P2. Przeglądarka sklepu.** Sklep w przeglądarce zgłasza tylko błędy, bez trace'ów i bez Session Replay; SDK
-  przeglądarki ładuje się dopiero po odczycie DSN z `/api/site` (osobny chunk), więc bez DSN strona nie pobiera kodu
+  przeglądarki ładuje się dopiero, gdy HTML strony niesie DSN (osobny chunk), więc bez DSN strona nie pobiera kodu
   Sentry, a budżety Lighthouse się nie zmieniają. Błędy przeglądarki sprzed inicjalizacji SDK są pomijane (przyjęte).
 - **P3. Mapy źródeł.** Wysyłane z budowania obrazów `prod` w jobie `images` workflowu `deploy.yml` (push do `main` albo ręczne
   uruchomienie na `main`) tokenem `SENTRY_AUTH_TOKEN` (sekret środowiska GitHub `sentry` bez zatwierdzenia i tylko dla `main`, w którym działa job `images`; montowany jako sekret budowania), dopasowane przez debug
@@ -84,8 +84,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D2. Konfiguracja przez zmienne środowiska**, wspólne nazwy: `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`,
   `SENTRY_TRACES_SAMPLE_RATE` (domyślnie 0; w każdej aplikacji wartość inna niż liczba od 0 do 1 zapisana cyframi,
   np. `0,1` albo pusty napis, to też 0, więc zła wartość nie zatrzymuje startu). Api: `%env(default::…)%` (wzorzec `CLIENT_IP_HEADER`). Sklep: odczyt
-  w `instrumentation.ts` przy starcie serwera, a dla przeglądarki pole `sentry` w odpowiedzi `/api/site`
-  (`{dsn, environment, release}` albo `null`), żeby HTML w cache Varnisha nie zależał od środowiska. Panel: opcjonalne klucze
+  w `instrumentation.ts` przy starcie serwera, a dla przeglądarki pole `sentry` przełączników w HTML (`{dsn, environment, release}` albo `null`;
+  to samo dla każdego klienta, a zmianę wdrożenia odświeża purge `pages`). Panel: opcjonalne klucze
   `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` w `/config.js` pisane przez
   `docker/40-admin-config.sh` tylko wtedy, gdy są ustawione (pozostałe klucze nadal wymagane), czytane jedną funkcją
   w `src/config` obok `readUrl`.
@@ -149,7 +149,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   (P8). Api kontynuuje trace z tych nagłówków, ale próbkuje według własnej stawki (P8), a w żądaniach wychodzących nie propaguje
   trace'u (`trace_propagation_targets: []`); spany klienta HTTP zostają.
 - **D8. Sklep.** `instrumentation.ts` (`register` dla runtime `nodejs`, `onRequestError`), filtr z D4 i propagacja z D7.
-  Inicjalizacja w przeglądarce w `SiteSwitches` po odczycie `/api/site` przez dynamiczny import modułu
+  Inicjalizacja w przeglądarce w `SiteSwitchesProvider` przez dynamiczny import modułu
   `src/observability` (P2). `app/error.tsx` zgłasza przez ten sam leniwy moduł tylko błędy bez `digest` (błąd
   z `digest` pochodzi z serwera i zgłosił go już `onRequestError`), gdy SDK jest zainicjowane; wygląd strony błędu się
   nie zmienia. Obsłużone błędy BFF (odpowiedź 502 i `console.error`) nie są zdarzeniami. `next.config.ts` nie dodaje
@@ -285,7 +285,6 @@ span oprócz jej spanów potomnych oraz dostępność widoku „Insights” i wy
   o limit transportu 2 s (D5), ścieżki bez błędu i przeglądarka bez opóźnienia widocznego dla klienta.
 - Brak DSN: aplikacje działają bez Sentry, żadnego ruchu do zewnętrznych hostów (test E2E `visual-foundation` z asercją
   „tylko `localhost`” zostaje bez zmian).
-- Błąd odczytu `/api/site` w przeglądarce sklepu: SDK się nie inicjalizuje, strona działa (przełączniki zostają domyślne).
 - Błąd wysyłki map w jobie `images` (zły token, Sentry niedostępny): budowanie obrazu kończy się błędem i deploy nie
   rusza (obraz bez map przy ustawionym sekrecie byłby cichym brakiem); brak sekretu: wysyłka pominięta z wpisem
   w podsumowaniu workflowu; sekret bez którejś ze zmiennych `SENTRY_ORG`, `SENTRY_PROJECT_STORE`,
@@ -302,7 +301,7 @@ span oprócz jej spanów potomnych oraz dostępność widoku „Insights” i wy
    a dwie kolejne wiadomości mają własne correlation ID; log `error` z kanału aplikacji daje jedno zdarzenie, a log
    `warning` żadnego; transakcja żądania ma spany Doctrine; `/health` nie ma transakcji.
 3. Sklep z DSN: błąd renderowania strony daje jedno zdarzenie serwera (`onRequestError`) bez query stringu
-   i ciasteczek; `/api/site` zwraca `sentry` tylko przy DSN; bez DSN przeglądarka nie pobiera chunka Sentry;
+   i ciasteczek; HTML niesie `sentry` tylko przy DSN; bez DSN przeglądarka nie pobiera chunka Sentry;
    przychodzący `sentry-trace` nie wymusza śledzenia.
 4. Panel z DSN w `/config.js`: nieobsłużony wyjątek daje zdarzenie z `user.id` i bez `q`/`code`/`state`; żądanie do
    api niesie `sentry-trace` i `baggage`, a preflight CORS je dopuszcza; bez kluczy Sentry `config.js` ma tylko cztery adresy,

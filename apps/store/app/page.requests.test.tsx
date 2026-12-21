@@ -50,10 +50,10 @@ beforeEach(() => {
       if (url.pathname === "/api/v1/content/home") return json({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie"] });
       if (url.pathname.endsWith("/reviews")) return json(makeReviews());
       if (url.pathname.endsWith("/similar")) return json({ items: [makeProduct(2)] });
-      if (url.pathname === "/api/v1/product-facets") return json(EMPTY_FACETS);
+      if (url.pathname === "/api/v1/product-facets") return json({ ...EMPTY_FACETS, total: 40, reachable: 40 });
       if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
       if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 }), makeOffer(2, { fromGross: 5490 })] });
-      return json(PAGE);
+      return json(url.searchParams.get("count") === "false" ? { ...PAGE, total: null, pageCount: null } : PAGE);
     }),
   );
 });

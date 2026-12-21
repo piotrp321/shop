@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The lazy entry of Sentry in the browser (spec: docs/features/sentry/spec.md, P2, D8): the module of the SDK
- * (`./browser`, its own chunk) is loaded only when `/api/site` gave a configuration; until the SDK is started errors
+ * (`./browser`, its own chunk) is loaded only when the HTML of the page carries a configuration; until the SDK is started errors
  * are not reported, and an error with `digest` never is.
  */
 

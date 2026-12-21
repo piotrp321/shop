@@ -11,16 +11,87 @@ vi.mock("@/api/client", () => ({ loadCartSummary: vi.fn(), loadAccountSession: v
 // The favourites have their own tests; the header only tells them who is signed in.
 vi.mock("@/wishlist/wishlist-store", () => ({ startWishlist: vi.fn() }));
 
+const MARKER = "store_present";
+const setMarker = (name = MARKER) => {
+  document.cookie = `${name}=1; path=/`;
+};
+const clearMarkers = () => {
+  for (const name of [MARKER, `__Host-${MARKER}`]) document.cookie = `${name}=; path=/; max-age=0`;
+};
+
+// The presence marker says the browser may have a cart or a session; most tests are about a browser that has.
 beforeEach(() => {
+  setMarker();
   vi.mocked(loadCartSummary).mockReset();
   vi.mocked(loadAccountSession).mockReset();
   vi.mocked(loadAccountSession).mockResolvedValue({ status: "unavailable" });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearMarkers();
+});
 
 const count = () => screen.queryByTestId("cart-count")?.textContent ?? null;
 
 describe("HeaderSession and CartLink", () => {
+  describe("without the presence marker", () => {
+    beforeEach(clearMarkers);
+
+    it("sends no request: an empty cart and nobody signed in", async () => {
+      const seen: (AccountSessionResult | null)[] = [];
+      function Probe() {
+        seen.push(useHeaderAccount());
+        return null;
+      }
+      render(
+        <HeaderSession>
+          <CartLink />
+          <Probe />
+        </HeaderSession>,
+      );
+
+      await act(async () => {});
+      expect(loadCartSummary).not.toHaveBeenCalled();
+      expect(loadAccountSession).not.toHaveBeenCalled();
+      expect(count()).toBe("0");
+      expect(seen.at(-1)).toEqual({ status: "ok", session: null });
+    });
+
+    it("still follows a change of the cart and a session announced on the page", async () => {
+      const seen: (AccountSessionResult | null)[] = [];
+      function Probe() {
+        seen.push(useHeaderAccount());
+        return null;
+      }
+      render(
+        <HeaderSession>
+          <CartLink />
+          <Probe />
+        </HeaderSession>,
+      );
+
+      act(() => announceCartChange(2));
+      act(() => announceSession({ name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" }));
+
+      expect(count()).toBe("2");
+      expect(seen.at(-1)).toMatchObject({ status: "ok", session: { name: "Jan" } });
+      expect(loadCartSummary).not.toHaveBeenCalled();
+    });
+  });
+
+  it("asks for the summary, and only for it, with the marker", async () => {
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null, session: { name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" } } });
+    render(
+      <HeaderSession>
+        <CartLink />
+      </HeaderSession>,
+    );
+
+    await screen.findByText("1", { selector: "[data-testid=cart-count]" });
+    expect(loadCartSummary).toHaveBeenCalledTimes(1);
+    expect(loadAccountSession).not.toHaveBeenCalled();
+  });
+
   it("links to the cart and shows the units from the summary", async () => {
     vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 3, notice: null, session: null } });
     render(<HeaderSession>

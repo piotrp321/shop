@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { type AccountRead, readAccount } from "@/auth/account-session";
 import { readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
+import { applyPresence, type PresenceChange, presenceChange } from "@/auth/presence";
 import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses";
 import type { CartSummaryBody } from "@/api/client";
 import { withRetryAfter } from "@/checkout/api";
@@ -23,7 +24,13 @@ type Outcome = { status: number; body: unknown; retryAfter?: string };
  * What the answer does to the browser's cookies: the guest cart cookie (set or cleared), the merge of the guest cart
  * into the customer's (which clears it and may leave a notice), the notice shown by the summary, and the session.
  */
-type Effects = { cart?: { id: string } | "clear"; merge?: GuestCartMerge; noticeShown?: boolean; endedSession?: boolean };
+type Effects = {
+  cart?: { id: string } | "clear";
+  merge?: GuestCartMerge;
+  noticeShown?: boolean;
+  endedSession?: boolean;
+  presence?: PresenceChange;
+};
 
 const LINE_MISSING = "Tej pozycji nie ma w koszyku.";
 const INVALID_BODY = "Nieprawidłowe dane.";
@@ -102,9 +109,9 @@ export async function runCartCommand(request: NextRequest, cartDeps: CartDeps, c
   const deps: CartDeps = { ...cartDeps, api: (accessToken) => forwardingClientIp(cartDeps.api(accessToken), request) };
   const effects: Effects = {};
   const cartCookie = request.cookies.get(CART_COOKIE)?.value;
+  const sessionId = readSignedValue(request.cookies.get(SESSION_COOKIE)?.value, deps.config.sessionSecret);
   let outcome: Outcome;
   try {
-    const sessionId = readSignedValue(request.cookies.get(SESSION_COOKIE)?.value, deps.config.sessionSecret);
     outcome = sessionId
       ? await runForCustomer(sessionId, cartCookie, deps, command, effects)
       : await runForGuest(cartCookie, deps, command, effects);
@@ -114,6 +121,13 @@ export async function runCartCommand(request: NextRequest, cartDeps: CartDeps, c
   }
   if (command.kind === "summary" && outcome.status === 200) {
     outcome = withNotice(outcome, request.cookies.get(NOTICE_COOKIE)?.value, deps, effects);
+  }
+  // A 503 says nothing of the cookies (the request may have stopped half way), every other answer does.
+  if (outcome.status !== 503) {
+    const cartStays =
+      effects.cart === undefined ? readCartId(cartCookie, deps.config.sessionSecret) !== null && effects.merge?.kind !== "merged" : effects.cart !== "clear";
+    const present = (sessionId !== null && !effects.endedSession) || cartStays;
+    effects.presence = presenceChange(request, present, command.kind === "summary");
   }
   return finish(outcome, effects, deps);
 }
@@ -141,6 +155,7 @@ function finish({ status, body, retryAfter }: Outcome, effects: Effects, { confi
   if (effects.merge) {
     applyGuestCartMerge(response, effects.merge, config);
   }
+  applyPresence(response, effects.presence, config.storeUrl);
   if (effects.noticeShown) {
     // Replaces a notice cookie the merge set above: the notice has been shown.
     clearMergeNotice(response, config.storeUrl);

@@ -13,7 +13,6 @@ export const storeUrl = trimmed(text('STORE_URL'));
 export const storeHost = text('STORE_HOST', '');
 export const apiUrl = trimmed(text('API_URL'));
 export const apiHost = text('API_HOST', '');
-// `/api/site` is not one of them: the ingress sends it to Varnish, which caches it (the VCL, tag `pages`).
 // The second server of the store (docs/features/overload-protection/spec.md, R6): the routes of CHECKOUT_PATHS go to it, as the
 // ingress of the cluster sends them (infra/k8s/charts/shop/templates/ingress.yaml). Without CHECKOUT_URL everything goes to
 // STORE_URL: the stack compose without the profile `checkout`, or the Traefik of the cluster, which routes by itself.

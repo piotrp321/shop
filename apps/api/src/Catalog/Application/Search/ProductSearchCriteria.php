@@ -23,6 +23,7 @@ final readonly class ProductSearchCriteria
      * @param list<string>                    $facetCategoryIds the categories to count in the category facet, in the order wanted
      * @param list<string>                    $brands           any of these brands, exactly as written in the products
      * @param array<int|string, list<string>> $parameters       wanted values per filterable parameter name: any of the values of a name, and every name
+     * @param bool                            $count            whether a search counts all the matches; the store gets the count from the facets of the same listing and leaves it out
      *
      * @throws \InvalidArgumentException when a number is out of range, the price range is inverted or the relevance sort has no phrase
      */
@@ -39,6 +40,7 @@ final readonly class ProductSearchCriteria
         public array $facetCategoryIds = [],
         public array $brands = [],
         public array $parameters = [],
+        public bool $count = true,
     ) {
         if ($page < 1 || $perPage < 1) {
             throw new \InvalidArgumentException('The page and the page size must be at least 1.');

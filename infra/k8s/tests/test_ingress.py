@@ -84,7 +84,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(12, len(ingresses))
+        self.assertEqual(11, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -110,7 +110,7 @@ class IngressTest(unittest.TestCase):
             self.assertTrue(headers["stsIncludeSubdomains"], case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(12, len(ingresses), case)
+            self.assertEqual(11, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -154,15 +154,6 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout")], paths_of(api), case)
             self.assertIn(BUFFERING, middlewares_of(api), case)
 
-    def test_the_switches_of_the_store_go_through_varnish(self):
-        """`/api/site` is the same for everyone and constant for a deployment: Varnish caches it (tag `pages`), the ingress does not
-        send it to store-checkout (Varnish asks store-checkout itself); the exact path wins over the BFF route `/api/` of `store`, and the body limit is the one of `/api/`."""
-        for case in ("prod", "ci"):
-            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
-            self.assertEqual([("/api/site", "Exact", "varnish", 80)], paths_of(ingresses["store-site"]), case)
-            self.assertIn(BUFFERING, middlewares_of(ingresses["store-site"]), case)
-            self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-site"]["spec"]["rules"][0]["host"], case)
-
     def test_the_store_is_at_its_subdomain_in_prod_and_at_the_domain_elsewhere(self):
         """global.storeSubdomain: prod serves the store at store.worf.pl and nothing at worf.pl itself; ci at the domain."""
         for case, store in (("prod", "store.worf.pl"), ("prod-domain", "store.other.example.net"), ("ci", "localhost")):
@@ -195,7 +186,7 @@ class IngressTest(unittest.TestCase):
         """E4: the middleware buffers the response too, so no page, RSC response, panel, Keycloak and image goes through it."""
         for case in ("prod", "ci", "prod-domain", "load"):
             buffered = {name(i) for i in of_kind(case, "Ingress") if {BUFFERING, BUFFERING_UPLOAD} & set(middlewares_of(i))}
-            self.assertEqual({"api", "api-upload", "store-api", "store-checkout-api", "store-site"}, buffered, case)
+            self.assertEqual({"api", "api-upload", "store-api", "store-checkout-api"}, buffered, case)
 
     def test_the_limits_of_the_body_are_1_and_71_mib(self):
         for case in ("prod", "ci"):

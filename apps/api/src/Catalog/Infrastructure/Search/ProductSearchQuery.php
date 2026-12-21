@@ -101,7 +101,16 @@ final readonly class ProductSearchQuery
      */
     public function pageSearches(int $from, int $size): array
     {
-        $all = $this->allFilters();
+        return [...$this->pageOnly($from, $size), ...$this->countSearches()];
+    }
+
+    /**
+     * The page without the counting search: the store takes the total of the listing from its facets.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}>
+     */
+    public function pageOnly(int $from, int $size): array
+    {
         // The page does not count: the exact total makes Elasticsearch visit, score and sort every match, while a
         // search of size 0 counts them without scoring.
         $page = [
@@ -115,12 +124,24 @@ final readonly class ProductSearchQuery
         // push out the facets, which every page and sort of the listing shares.
         $pageHeader = ['request_cache' => false];
 
-        $count = ['query' => $this->query(null === $this->criteria->phrase ? $all : []), 'size' => 0, 'track_total_hits' => true];
+        return [[$pageHeader, ['query' => $this->query($this->allFilters()), ...$page]]];
+    }
+
+    /**
+     * The search of size 0 that counts: the total without a phrase, with one the products it matches in the category
+     * and (when there are other conditions) the aggregation {@see TOTAL}. In its own group of statistics.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}>
+     */
+    public function countSearches(): array
+    {
+        $all = $this->allFilters();
+        $count = ['query' => $this->query(null === $this->criteria->phrase ? $all : []), 'size' => 0, 'track_total_hits' => true, 'stats' => [SearchStatsGroup::StoreCount->value]];
         if (null !== $this->criteria->phrase && [] !== $all) {
             $count['aggs'] = [self::TOTAL => ['filter' => self::filterOf($all)]];
         }
 
-        return [[$pageHeader, ['query' => $this->query($all), ...$page]], [[], $count]];
+        return [[[], $count]];
     }
 
     /**

@@ -28,7 +28,9 @@
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
 //   POOL_FILE                      the pool of the product pages and the search phrases written by load/pool.js (without it: the
 //                                  setup reads DISCOVER_PAGE_PRODUCTS (5000) of them, too few for TRAFFIC=realistic on a big catalog)
-//   LOAD_SEED (1), TRAFFIC (realistic), ZIPF_S (0.9), BOT_SHARE (0.3)   the draws and the model of the traffic (lib/random.js, lib/mix.js)
+//   LOAD_SEED (1), RUN_SEED (0), TRAFFIC (realistic), ZIPF_S (0.9), BOT_SHARE (0.3)   the draws and the model of the traffic (lib/random.js,
+//                                  lib/mix.js): LOAD_SEED is the state of the store (the pool and the ranking of the popularity), RUN_SEED only the
+//                                  draws of the iterations (another RUN_SEED is another sample on the same ranking; 0 is the draws as before it)
 //   WRITE_VARIANTS (default: 10 s of the highest write rate), FRESHNESS_VARIANTS (default: the probes of FRESHNESS_TIMEOUT_SECONDS + 10)
 //   WRITE_PRICE_SHARE (0.5)        the share of the price changes among the writes; the rest are receipts
 //   FRESHNESS_POLL_MS (1000), FRESHNESS_TIMEOUT_SECONDS (120)

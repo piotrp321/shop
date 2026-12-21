@@ -314,7 +314,7 @@ final class ListingRequestTest extends TestCase
      */
     private static function withoutParameters(SearchFacets $facets): SearchFacets
     {
-        return new SearchFacets($facets->categoryCounts, $facets->options, $facets->price, $facets->availableCount, $facets->brands);
+        return new SearchFacets($facets->categoryCounts, $facets->options, $facets->price, $facets->availableCount, $facets->brands, total: $facets->total, reachable: $facets->reachable);
     }
 
     private function requestCacheHits(): int
