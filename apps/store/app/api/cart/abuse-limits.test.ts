@@ -6,7 +6,6 @@ import {
   cartRequest,
   cartTestDeps,
   confirmationCookie,
-  emptyView,
   GUEST_CART_ID,
   mergeAnswer,
   NEW_GUEST_CART_ID,
@@ -50,7 +49,7 @@ function apiWorks() {
   setup.on((call) => {
     if (call.path.endsWith("/merge")) return mergeAnswer("nothing_to_merge");
     if (call.path.endsWith("/summary")) return Response.json({ itemCount: 0 });
-    if (call.method === "POST" && call.path === "/api/v1/guest-carts") return Response.json(emptyView(NEW_GUEST_CART_ID), { status: 201 });
+    if (call.method === "POST" && call.path === "/api/v1/guest-carts") return Response.json(viewWithOneLine(NEW_GUEST_CART_ID), { status: 201 });
     if (call.path.endsWith("/payment-providers")) return Response.json([{ code: "demo-card", name: "Karta" }]);
     return Response.json(viewWithOneLine(GUEST_CART_ID));
   });

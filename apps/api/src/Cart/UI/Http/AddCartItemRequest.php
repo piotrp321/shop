@@ -6,6 +6,7 @@ namespace App\Cart\UI\Http;
 
 use App\Cart\Domain\Cart;
 use App\Cart\Domain\Quantity;
+use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -15,8 +16,10 @@ use Symfony\Component\Validator\Constraints as Assert;
  * field run in order up to the first violation, so a field gives at most one, in Polish. `Assert\Uuid` alone reports
  * several violations for one value (nil, max, a wrong version and variant, an overlong text), so it sits in
  * `Assert\AtLeastOneOf` without internal messages, which reports the one message of the field. `Assert\Uuid` skips an
- * empty string, so `Assert\NotBlank` (with the UUID message, not "required") refuses it first.
+ * empty string, so `Assert\NotBlank` (with the UUID message, not "required") refuses it first. Not a service: the optional
+ * argument of POST /guest-carts would make the container try to autowire its `mixed` keys.
  */
+#[Exclude]
 final readonly class AddCartItemRequest
 {
     public function __construct(
