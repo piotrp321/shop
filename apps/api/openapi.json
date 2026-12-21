@@ -1547,6 +1547,18 @@
                             "maximum": 48,
                             "minimum": 1
                         }
+                    },
+                    {
+                        "name": "count",
+                        "in": "query",
+                        "description": "`false` leaves out the count: `total` and `pageCount` are then null, and the page is cheaper to read. The count of the same filter is `total` and `reachable` of `GET /api/v1/product-facets`. The only accepted value is `false`.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "enum": [
+                                false
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -5075,15 +5087,17 @@
                         "example": 24
                     },
                     "total": {
-                        "description": "All products matching the filter, not only this page.",
+                        "description": "All products matching the filter, not only this page; null with `count=false`.",
                         "type": "integer",
-                        "example": 412
+                        "example": 412,
+                        "nullable": true
                     },
                     "pageCount": {
-                        "description": "The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty.",
+                        "description": "The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty. Null with `count=false`.",
                         "type": "integer",
                         "example": 18,
-                        "minimum": 0
+                        "minimum": 0,
+                        "nullable": true
                     }
                 },
                 "type": "object",
@@ -5097,7 +5111,9 @@
                     "brands",
                     "parameters",
                     "price",
-                    "availableCount"
+                    "availableCount",
+                    "total",
+                    "reachable"
                 ],
                 "properties": {
                     "categories": {
@@ -5147,6 +5163,16 @@
                         "description": "The `total` the search would return with `available=true` added.",
                         "type": "integer",
                         "example": 18
+                    },
+                    "total": {
+                        "description": "All products matching the filter, the `total` of `GET /api/v1/products` with the same filter.",
+                        "type": "integer",
+                        "example": 412
+                    },
+                    "reachable": {
+                        "description": "How many of the matching products can be paged through: `total`, or less when it is beyond what the search can read; the `pageCount` of a list is this divided by `perPage`, rounded up.",
+                        "type": "integer",
+                        "example": 412
                     }
                 },
                 "type": "object",

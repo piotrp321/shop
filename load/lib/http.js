@@ -115,20 +115,6 @@ export function storeGet(ctx, path, flow, kind) {
   return send('GET', storeBaseFor(path), ctx, path, flow, kind, null, { Accept: ACCEPT });
 }
 
-// GET requests the browser sends at once (the [flow, path] pairs, all of the kind given), in one http.batch of k6, each with its own
-// tags as storeGet has them. Returns the answers in the order of the pairs.
-export function storeGetAll(ctx, requests, kind) {
-  const calls = requests.map(([flow, path]) => {
-    return ['GET', storeBaseFor(path) + path, null, paramsOf(ctx, flow, kind, { Accept: ACCEPT })];
-  });
-  const responses = http.batch(calls);
-  responses.forEach((res, i) => {
-    record(res, tagsOf(ctx, requests[i][0], kind));
-    keepSecureCookies(res, ctx.jar, storeBaseFor(requests[i][1]));
-  });
-  return responses;
-}
-
 // A write of the BFF of the store: JSON with the Origin of the store (it refuses any other).
 export function storePost(ctx, path, flow, kind, payload, extra) {
   const headers = { 'Content-Type': 'application/json', Origin: storeOrigin, ...extra };

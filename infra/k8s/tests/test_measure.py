@@ -34,6 +34,8 @@ class Refusals(unittest.TestCase):
                           ({"MEASURE_STAGES": "w1", "MEASURE_W1_RATE": "0"}, "not a positive number: 0"),
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_ROWS": "idle cart nonsense"}, "an unknown row of MEASURE_UNIT_ROWS: nonsense"),
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_SECONDS": "x"}, "not a positive number: x"),
+                          ({"MEASURE_STAGES": "shop", "MEASURE_SHOP_ENV": "RUN_SEED=x1"}, "RUN_SEED is a whole number, got 'x1'"),
+                          ({"MEASURE_STAGES": "shop", "MEASURE_SHOP_ENV": "LOAD_SEED=3"}, "LOAD_SEED is set by the stage shop itself"),
                           ({"MEASURE_STAGES": "unit", "MEASURE_UNIT_PANEL_MIX": "/nonexistent/mix.json"}, "MEASURE_UNIT_PANEL_MIX cannot be read")):
             with self.subTest(text):
                 done, calls = self.run_measure(**env)
@@ -53,6 +55,11 @@ class Script(unittest.TestCase):
         self.assertIn('{name: CHECKOUT_URL, value: "http://store-checkout:3000"}', self.text)
         self.assertNotIn('{name: STORE_URL, value: "http://store:3000"}', self.text)
         self.assertIn("varnish_counters", self.text)
+
+    def test_the_run_seed_is_the_start_of_the_run_unless_given_and_is_recorded(self):
+        self.assertIn('*) shop_env="${shop_env:+$shop_env }RUN_SEED=$(date -u +%s)" ;;', self.text)
+        self.assertIn('run_seed=$run_seed', self.text)
+        self.assertIn('for setting in $shop_env; do', self.text)  # the setting reaches the Job as an environment variable
 
     def test_the_unit_stage_has_its_own_seed(self):
         self.assertIn("unit_seed=$((seed + 100000))", self.text)

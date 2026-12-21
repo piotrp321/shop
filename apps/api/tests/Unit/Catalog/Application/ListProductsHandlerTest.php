@@ -94,6 +94,18 @@ final class ListProductsHandlerTest extends TestCase
         self::assertSame(2, $search->lastCriteria->perPage);
     }
 
+    public function testAPageReadWithoutTheCountHasNeitherTheTotalNorThePageCount(): void
+    {
+        $search = new FakeProductSearch([self::document('Buty')], 412);
+
+        $page = $this->handle($search, new ListProducts(self::CATEGORY, 3, 2, count: false));
+
+        self::assertNull($page->total);
+        self::assertNull($page->pageCount);
+        self::assertSame(['id-Buty'], array_map(static fn (ProductListItem $item): string => $item->id, $page->items));
+        self::assertFalse($search->lastCriteria?->count);
+    }
+
     /**
      * @return iterable<string, array{int, int, int, int}> total, matches inside the window, perPage, expected pageCount
      */

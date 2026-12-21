@@ -33,7 +33,7 @@ k6_runs_valid() {
 # The settings of load/shop.js and its libraries a run may give (its header); the stage sets the addresses, the token, the profile and
 # the result itself, and no variable of the process of the Job (PATH, K6_* and the like) is a setting.
 SHOP_SETTINGS="BOT_SHARE CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS FRESHNESS_POLL_MS \
-FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS POOL_CHUNKS POOL_PHRASES POOL_PRODUCTS SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE \
+FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS POOL_CHUNKS POOL_PHRASES POOL_PRODUCTS RUN_SEED SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE \
 SPIKE_AT TRAFFIC WRITE_PRICE_SHARE WRITE_VARIANTS ZIPF_S"
 # The ramp between two parts of a profile in load/shop.js (RAMP_SECONDS): a step of the capacity is longer.
 SHOP_RAMP_SECONDS=10
@@ -41,7 +41,7 @@ SHOP_RAMP_SECONDS=10
 # shop_env_valid "<settings>": the settings of load/shop.js for the stage shop, NAME=value separated by spaces: a name of SHOP_SETTINGS
 # (the stage sets the addresses, the panel session, the profile and the result itself), a non-empty value of A-Z, a-z, 0-9 and . , : _ -
 # (several values in one: commas, e.g. CAPACITY_SCALES=0.5,1); SHOP_SECONDS whole seconds above 0, CAPACITY_STEP_SECONDS whole seconds
-# above the ramp. Prints the reason to stderr and returns 1 on the first problem; creates nothing.
+# above the ramp, RUN_SEED a whole number (0 included). Prints the reason to stderr and returns 1 on the first problem; creates nothing.
 shop_env_valid() {
   for setting in $1; do
     name="${setting%%=*}"
@@ -60,6 +60,7 @@ shop_env_valid() {
     esac
     case "$value" in "" | *[!A-Za-z0-9.,:_-]*) echo "measure: the value of $name in MEASURE_SHOP_ENV is empty or has a character other than A-Z a-z 0-9 . , : _ -" >&2; return 1 ;; esac
     case "$name" in
+      RUN_SEED) case "$value" in *[!0-9]*) echo "measure: RUN_SEED is a whole number, got '$value'" >&2; return 1 ;; esac ;;
       SHOP_SECONDS | CAPACITY_STEP_SECONDS)
         case "$value" in *[!0-9]* | 0*) echo "measure: $name is whole seconds above 0, got '$value'" >&2; return 1 ;; esac
         if [ "$name" = CAPACITY_STEP_SECONDS ] && [ "$value" -le "$SHOP_RAMP_SECONDS" ]; then

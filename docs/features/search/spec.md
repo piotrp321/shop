@@ -361,8 +361,10 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   za parą tego nie zmienia, a kosztuje: Lucene kopiuje wartość każdego klucza dla każdego kandydata (pomiar w raporcie).
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
   `ProductPage` ma `pageCount`, liczbę stron osiągalnych w oknie (`ceil(min(total, okno) / perPage)`, 0 bez wyników);
-  okno zna tylko adapter wyszukiwarki (`maxResultWindow`). Sklep nie liczy stron z `total`: pokazuje „Strona X
-  z `pageCount`”, „Następna” tylko przed stroną `pageCount`, „Poprzednia” ze strony za końcem prowadzi do `pageCount`,
+  okno zna tylko adapter wyszukiwarki (`maxResultWindow`). Sklep czyta listę bez liczby wyników (`count=false`,
+  `total` i `pageCount` to `null`) i bierze `total` oraz `reachable` z faset tego samego listingu, a liczbę stron
+  dzieli z `reachable` przez `perPage` (zaokrąglenie w górę, jak w API); pokazuje „Strona X
+  z liczby stron”, „Następna” tylko przed stroną `pageCount`, „Poprzednia” ze strony za końcem prowadzi do `pageCount`,
   a licznik produktów pokazuje `total`. Odpowiedź bez liczbowego `pageCount` daje listing bez paginacji.
   `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
   (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
@@ -458,7 +460,8 @@ nazwa to nowy wpis statystyk węzła na zawsze.
 
 | Grupa | Zapytania |
 |---|---|
-| `store-page` | strona listingu: trafienia i liczba wyników (`GET /api/v1/products`) |
+| `store-page` | strona listingu: trafienia (`GET /api/v1/products`) |
+| `store-count` | wyszukiwanie liczące wyniki strony listingu (bez `count=false`; z frazą także rozstrzygnięcie literówek pustej strony) |
 | `store-facets` | fasety listingu z zakresem cen i ich dodatkowe przebiegi dla osi z nadmiarem wartości (`GET /api/v1/product-facets`) |
 | `store-suggestions` | podpowiedzi wyszukiwarki |
 | `store-similar` | podobne produkty strony produktu (odczyt produktu i wyszukiwanie podobnych) |

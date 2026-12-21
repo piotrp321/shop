@@ -164,8 +164,8 @@ final readonly class ListingOracle
     public static function shape(SearchResult $result, SearchFacets $facets): array
     {
         return [
-            'total' => $result->total,
-            'reachable' => $result->reachable,
+            'total' => $result->total ?? throw new \LogicException('The listing was read with its count.'),
+            'reachable' => $result->reachable ?? throw new \LogicException('The listing was read with its count.'),
             'page' => array_map(static fn (ProductDocument $document): string => $document->id, $result->items),
             'categories' => array_map(intval(...), $facets->categoryCounts),
             'options' => self::facetPairs($facets->options),

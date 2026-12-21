@@ -216,26 +216,37 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch(SearchStatsGroup::StorePage, $query->pageSearches($from, $size));
+        $total = null;
+        if ($criteria->count) {
+            $responses = $this->multiSearch(SearchStatsGroup::StorePage, $query->pageSearches($from, $size));
+            $total = self::total($responses[1]);
+            if (null !== $criteria->phrase) {
+                // The hits count the products the phrase matches in the category, before the other conditions.
+                if (!$typos && 0 === $total) {
+                    return null;
+                }
+                $total = self::totalOfPhrase($responses[1], $total);
+            }
+        } else {
+            $responses = $this->multiSearch(SearchStatsGroup::StorePage, $query->pageOnly($from, $size));
+        }
 
         $hits = self::map($responses[0]['hits'] ?? null);
         if (!\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
         }
-        $total = self::total($responses[1]);
-        if (null !== $criteria->phrase) {
-            // The hits count the products the phrase matches in the category, before the other conditions.
-            if (!$typos && 0 === $total) {
-                return null;
-            }
-            $total = self::totalOfPhrase($responses[1], $total);
+        // Without the count a page with hits proves that the phrase matches in the category; an empty one may be a
+        // phrase that matches nothing exactly (the facets then search with typos) or a page past the end, which the
+        // search of the matches tells apart.
+        if (!$criteria->count && null !== $criteria->phrase && !$typos && [] === $hits['hits'] && 0 === self::total($this->multiSearch(SearchStatsGroup::StoreCount, $query->countSearches())[0])) {
+            return null;
         }
         $items = [];
         foreach ($hits['hits'] as $hit) {
             $items[] = ProductIndexDefinition::document(\is_array($hit) ? ($hit['_source'] ?? null) : null);
         }
 
-        return new SearchResult($items, $total, min($total, $this->maxResultWindow));
+        return new SearchResult($items, $total, null === $total ? null : min($total, $this->maxResultWindow));
     }
 
     /**
@@ -277,7 +288,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 : self::priceOfTopHits($responses[\count($query->groups)], $responses[1 + \count($query->groups)]);
         }
 
-        return self::assemble($query, $criteria, $total, $facts, $prices);
+        return self::assemble($query, $criteria, $total, $facts, $prices, $this->maxResultWindow);
     }
 
     /**
@@ -668,7 +679,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>}> $facts
      * @param array{int, int}|null                                                                                                                                                                                                                                                                                                                $prices the price range of the buyable products, without options
      */
-    private static function assemble(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices): SearchFacets
+    private static function assemble(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices, int $window): SearchFacets
     {
         $buyable = $criteria->availableOnly || null !== $criteria->priceMin || null !== $criteria->priceMax;
         $categories = [];
@@ -729,6 +740,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             $available,
             self::brands($criteria->brands, $brands),
             self::options($parameters, $total, self::parameterCounts($attributes, $criteria), $attributes, $selectedParameters),
+            $total,
+            min($total, $window),
         );
     }
 

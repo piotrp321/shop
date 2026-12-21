@@ -197,6 +197,31 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(2, $body['pageCount']);
     }
 
+    public function testAPageWithoutTheCountHasNullTotalsAndTheFacetsCarryThem(): void
+    {
+        $this->index($this->document('A', self::LEAF, [self::LEAF]), $this->document('B', self::LEAF, [self::LEAF]), $this->document('C', self::LEAF, [self::LEAF]));
+
+        $body = $this->get('/api/v1/products?page=2&perPage=2&count=false');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['C'], array_column($this->items($body), 'name'));
+        self::assertNull($body['total']);
+        self::assertNull($body['pageCount']);
+        $this->assertKeysMatchSchema($body, 'ProductPage');
+        // A page past the end is empty, as with the count.
+        self::assertSame([], $this->items($this->get('/api/v1/products?page=9&count=false')));
+
+        $facets = self::object($this->get($this->facetsUrl([])));
+        self::assertSame([3, 3], [$facets['total'], $facets['reachable']]);
+    }
+
+    public function testOnlyFalseIsAcceptedAsTheCount(): void
+    {
+        $this->get('/api/v1/products?count=true');
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
     public function testBrandsAndParametersNarrowTheListAndAnyBrandOrValueOfANameCounts(): void
     {
         $this->index(
@@ -254,7 +279,7 @@ final class ProductsEndpointTest extends WebTestCase
 
         $facets = self::object($this->get($this->facetsUrl(['option' => ['Kolor:czarne']])));
 
-        self::assertSame(['categories', 'options', 'price', 'availableCount', 'brands', 'parameters'], array_keys($facets));
+        self::assertSame(['categories', 'options', 'price', 'availableCount', 'total', 'reachable', 'brands', 'parameters'], array_keys($facets));
         $this->assertKeysMatchSchema($facets, 'ProductFacets');
         self::assertSame(
             [['axis' => 'Kolor', 'values' => [['value' => 'czarne', 'count' => 3], ['value' => 'białe', 'count' => 2]]], ['axis' => 'Rozmiar', 'values' => [['value' => '42', 'count' => 2], ['value' => '43', 'count' => 1]]]],
@@ -266,6 +291,7 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(['min' => 10000, 'max' => 15000], $facets['price']);
         $this->assertKeysMatchSchema(self::object($facets['price']), 'PriceRange');
         self::assertSame(2, $facets['availableCount']);
+        self::assertSame([3, 3], [$facets['total'], $facets['reachable']]);
         self::assertSame([], $facets['brands']);
         self::assertSame([], $facets['parameters']);
     }
@@ -758,7 +784,7 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertIsArray($ok['content']);
         self::assertSame(['application/json'], array_keys($ok['content']));
         self::assertIsArray($operation['parameters']);
-        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'parameter', 'brand', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage'], array_column($operation['parameters'], 'name'));
+        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'parameter', 'brand', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage', 'count'], array_column($operation['parameters'], 'name'));
         self::assertIsArray($spec['components']);
         self::assertIsArray($spec['components']['schemas']);
         foreach (['ProductPage', 'ProductListItem', 'ProductImage', 'Problem'] as $schema) {

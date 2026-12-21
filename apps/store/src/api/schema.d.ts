@@ -965,15 +965,15 @@ export interface components {
              */
             perPage: number;
             /**
-             * @description All products matching the filter, not only this page.
+             * @description All products matching the filter, not only this page; null with `count=false`.
              * @example 412
              */
-            total: number;
+            total: number | null;
             /**
-             * @description The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty.
+             * @description The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty. Null with `count=false`.
              * @example 18
              */
-            pageCount: number;
+            pageCount: number | null;
         };
         /** @description Counts for the filters of the list. Each one is computed with every condition of the search except its own. The count of an axis value is the number of products that have a variant with that value meeting the other variant conditions (other axes, price, availability). For an axis without a selection it is the `total` the search would return after adding that value; for an axis with a selection it is the result of selecting only that value of the axis. */
         ProductFacets: {
@@ -992,6 +992,16 @@ export interface components {
              * @example 18
              */
             availableCount: number;
+            /**
+             * @description All products matching the filter, the `total` of `GET /api/v1/products` with the same filter.
+             * @example 412
+             */
+            total: number;
+            /**
+             * @description How many of the matching products can be paged through: `total`, or less when it is beyond what the search can read; the `pageCount` of a list is this divided by `perPage`, rounded up.
+             * @example 412
+             */
+            reachable: number;
         };
         CategoryFacet: {
             /** Format: uuid */
@@ -3824,6 +3834,8 @@ export interface operations {
                 page?: number;
                 /** @description Page size. */
                 perPage?: number;
+                /** @description `false` leaves out the count: `total` and `pageCount` are then null, and the page is cheaper to read. The count of the same filter is `total` and `reachable` of `GET /api/v1/product-facets`. The only accepted value is `false`. */
+                count?: false;
             };
             header?: never;
             path?: never;

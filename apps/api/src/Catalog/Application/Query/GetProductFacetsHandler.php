@@ -51,6 +51,8 @@ final readonly class GetProductFacetsHandler
             $facets->options,
             $facets->price,
             $facets->availableCount,
+            $facets->total,
+            $facets->reachable,
             $facets->brands,
             array_map(static fn (OptionFacet $parameter): ParameterFacet => new ParameterFacet($parameter->axis, $parameter->values), $facets->parameters),
         );
