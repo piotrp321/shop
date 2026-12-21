@@ -39,15 +39,23 @@ produktami albo fasetami.
 
 Parametry jak dotąd (`docs/features/search/spec.md`) oraz filtry marki i parametrów (niżej). Odpowiedź: `items`,
 `page`, `perPage`, `total`, `pageCount`; bez faset. Elasticsearch dostaje jedno `_msearch` z dwoma wyszukiwaniami:
-strona (Z1, `track_total_hits: false`, `request_cache: false`) i liczba wyników (`size: 0`, `track_total_hits: true`,
-te same warunki, request cache). Przy frazie zero dokładnych trafień uruchamia drugie `_msearch` z zapytaniem
-literówek (Z5). Cache Varnisha i tagi bez zmian (`public, max-age=60`, `catalog`, kategoria, `product-<id>`).
+strona (Z1, `track_total_hits: false`, `request_cache: false`, grupa `store-page`) i liczba wyników (`size: 0`,
+`track_total_hits: true`, te same warunki, request cache, grupa `store-count`). Przy frazie zero dokładnych trafień
+uruchamia drugie `_msearch` z zapytaniem literówek (Z5).
+
+Parametr `count=false` (jedyna dozwolona wartość) pomija liczbę wyników: `total` i `pageCount` są wtedy `null`,
+a `_msearch` ma tylko stronę. Liczbę tego samego zbioru niesie odpowiedź faset (`total`, `reachable`), więc sklep czyta
+ją raz. Przy frazie pusta strona nie rozstrzyga, czy fraza pasuje dokładnie (strona za końcem, warunki bez wyników),
+więc wtedy (bez literówek) idzie jeszcze wyszukiwanie liczące (`store-count`): zero dokładnych trafień przechodzi na
+literówki, jak z liczbą. Strona z trafieniami dowodzi dopasowania i niczego nie dolicza. Cache Varnisha i tagi bez zmian (`public, max-age=60`, `catalog`, kategoria, `product-<id>`).
 
 ### `GET /api/v1/product-facets` (fasety)
 
 Parametry: te same filtry co strona (`category`, `q`, `option`, `brand`, `parameter`, `priceMin`, `priceMax`,
 `available`), bez `page`, `perPage` i `sort`; nieznany klucz zapytania jest pomijany jak w liście. Odpowiedź: `categories`,
-`options`, `brands`, `parameters`, `price`, `availableCount` o znaczeniu z `docs/features/search/spec.md`, „Fasety”.
+`options`, `brands`, `parameters`, `price`, `availableCount` o znaczeniu z `docs/features/search/spec.md`, „Fasety”,
+oraz `total` (łączna liczba wyników tych samych warunków co lista, przy frazie po tej samej regule literówek) i `reachable`
+(ile z nich można przejrzeć: `min(total, okno wyników)`).
 Zapytanie to grupy faset Z2/Z7 w jednym `_msearch`, wszystkie `size: 0` i w request cache; przy frazie najpierw
 dokładnie, a przy zerze trafień literówki, tą samą regułą co strona, więc obie odpowiedzi opisują ten sam zbiór.
 Cache: `public, max-age=60`, tagi `catalog` i kategorii filtra; ścieżka w VCL API obok listy, unieważnia ją istniejące

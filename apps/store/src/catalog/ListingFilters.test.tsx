@@ -30,6 +30,8 @@ const FACETS: ProductFacets = {
   ],
   price: { min: 24900, max: 49900 },
   availableCount: 6,
+  total: 7,
+  reachable: 7,
 };
 
 function setup(state: Partial<ListingState> = {}, facets: ProductFacets = FACETS, over: { basePath?: string; mode?: "list" | "search" } = {}) {

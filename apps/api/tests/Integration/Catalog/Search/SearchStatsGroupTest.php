@@ -48,7 +48,10 @@ final class SearchStatsGroupTest extends TestCase
         $panel = new ElasticsearchBackofficeProductSource(self::clientFactory()->create(5.0), $this->alias(), new ProductIndexDefinition(0));
         $criteria = new ProductSearchCriteria(1, 24, self::CATEGORY, facetCategoryIds: [self::CATEGORY]);
 
-        self::assertSame(['store-page'], $this->groupsOf(static fn () => $search->search($criteria)));
+        // The page and its counting search are two groups, so the server tells the cost of the count; a page the store
+        // reads without the count is the page group only.
+        self::assertSame(['store-count', 'store-page'], $this->groupsOf(static fn () => $search->search($criteria)));
+        self::assertSame(['store-page'], $this->groupsOf(static fn () => $search->search(new ProductSearchCriteria(1, 24, self::CATEGORY, count: false))));
         self::assertSame(['store-facets'], $this->groupsOf(static fn () => $search->facets($criteria)));
         self::assertSame(['store-suggestions'], $this->groupsOf(static fn () => $search->suggest('kurt', 8)));
         self::assertSame(['store-similar'], $this->groupsOf(static fn () => $search->similar(self::PRODUCT, 8)));
