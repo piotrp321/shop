@@ -12,6 +12,8 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'pricing_variant_price')]
+// The covering index of the price read by variant: the columns of the read are INCLUDEd (built CONCURRENTLY by the migration).
+#[ORM\Index(name: 'pricing_variant_price_read_idx', columns: ['variant_id', 'currency', 'gross_amount', 'net_amount', 'vat_amount', 'vat_rate_bp', 'tax_class', 'version', 'updated_at'])]
 class VariantPriceRecord
 {
     /** PostgreSQL's default name of the primary key constraint of the table. */
