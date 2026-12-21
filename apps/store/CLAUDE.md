@@ -105,7 +105,8 @@ Skill `store-bff`: wczytaj przed zmianą koszyka, kasy, logowania albo konta. Za
 - `GET /auth/login` ma limit `STORE_LOGIN_RATE_LIMIT` (`docs/features/hardening/spec.md`, D4 i D5).
 - Token dostępu zamówienia gościa jest tylko we fragmencie adresu (`#`), nigdy w ścieżce ani zapytaniu.
 - Przełączniki wdrożenia (`GET /api/site`) czyta tylko przeglądarka (`SiteSwitchesProvider`); nie czytaj ich na
-  serwerze, żeby HTML był taki sam w każdym wdrożeniu.
+  serwerze, żeby HTML był taki sam w każdym wdrożeniu. Odpowiedź trzyma też Varnish (5 minut, tag `pages`): zmiana
+  zmiennych wymaga purge `pages` (robi to wdrożenie).
 - Front niczego nie liczy i nie porównuje z zegarem przeglądarki; godziny formatuje jawnie w `Europe/Warsaw`.
 
 ## Sentry

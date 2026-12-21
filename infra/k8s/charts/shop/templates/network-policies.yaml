@@ -40,7 +40,7 @@ the panel, the panel, imgproxy and the files of Garage stay reachable while the 
   (dict "to" "varnish" "ports" (list 80) "from" (list "store" "store-checkout" "perf-measure"))
   (dict "to" "varnish" "ports" (list 8090) "from" $api)
   (dict "to" "store" "ports" (list 3000) "from" (list "varnish" "load" "perf-measure"))
-  (dict "to" "store-checkout" "ports" (list 3000) "from" (list "load" "perf-measure"))
+  (dict "to" "store-checkout" "ports" (list 3000) "from" (list "varnish" "load" "perf-measure"))
   (dict "to" "store" "ports" (list 9464) "from" (list "alloy"))
   (dict "to" "store-checkout" "ports" (list 9464) "from" (list "alloy"))
   (dict "to" "varnish" "ports" (list 9464) "from" (list "alloy"))

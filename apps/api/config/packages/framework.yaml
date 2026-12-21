@@ -62,6 +62,9 @@ framework:
             cache.order_queues:
                 adapter: cache.adapter.redis
                 default_lifetime: 300
+            # The version of the category tree (RedisCategoryTreeVersion): Redis over the same connection, no expiry.
+            cache.category_tree:
+                adapter: cache.adapter.redis
 
 when@test: &test
     framework:
@@ -69,6 +72,8 @@ when@test: &test
         cache:
             pools:
                 cache.order_queues:
+                    adapter: cache.adapter.array
+                cache.category_tree:
                     adapter: cache.adapter.array
 
 # Kernel of the tests that run messages through the real transports (Doctrine outbox, RabbitMQ).

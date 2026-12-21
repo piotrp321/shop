@@ -230,8 +230,12 @@ płatności demo.
   w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
 - Do `store-checkout` idą:
   - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
-  - `/_next/static` i `/api/site`, bo strony kasy są komponentami klienta bez `assetPrefix`, a `SiteSwitchesProvider`
-    czyta `/api/site` na każdej stronie. Bez tego martwy `store` zatrzymałby kasę mimo osobnego procesu.
+  - `/_next/static`, bo strony kasy są komponentami klienta bez `assetPrefix`. Bez tego martwy `store` zatrzymałby
+    kasę mimo osobnego procesu.
+  - `/api/site` czyta `SiteSwitchesProvider` na każdej stronie; idzie ścieżką `Exact` (limit body jak `/api/`) przez
+    Varnisha (trasa `store-site`), który pyta `store-checkout`: kopia 5 minut pod tagiem `pages`, po wygaśnięciu do godziny
+    stara kopia. Martwy `store` nie dotyka przełączników ani kasy; do `store-checkout` trafia jedno żądanie na 5 minut
+    na pod Varnisha.
 - Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
