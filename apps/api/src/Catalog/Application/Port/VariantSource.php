@@ -41,11 +41,14 @@ interface VariantSource
      * A product that does not exist is left out, the order of products is unspecified; the variants of a product
      * are in position order. The main image is the first of the images of the product.
      *
+     * Without $withDetails the name is '' and the main image null: the statement then does not read the wide columns of
+     * the products (the offers of the store need neither).
+     *
      * @param list<ProductId> $ids
      *
      * @return list<array{productId: string, name: string, axes: list<string>, taxClass: string, published: bool, mainImage: array{key: string, alt: string}|null, variants: list<array{id: string, values: list<string>, sku: string}>}> an empty SKU: the variant has none
      */
-    public function ofProducts(array $ids): array;
+    public function ofProducts(array $ids, bool $withDetails = true): array;
 
     /**
      * The variants of SKUs as stored (CodeText), of drafts too; a SKU of no variant is left out.

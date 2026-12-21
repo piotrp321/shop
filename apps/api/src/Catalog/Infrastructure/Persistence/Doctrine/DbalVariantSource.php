@@ -106,14 +106,17 @@ final readonly class DbalVariantSource implements VariantSource
         return $ids;
     }
 
-    public function ofProducts(array $ids): array
+    public function ofProducts(array $ids, bool $withDetails = true): array
     {
         if ([] === $ids) {
             return [];
         }
 
+        // Without the details the statement leaves out the name and the images, the wide columns of the table: it then
+        // reads only the columns of the covering indexes catalog_product_offer_idx and catalog_product_variant_offer_idx.
+        $details = $withDetails ? 'p.name, p.images->0 AS main_image' : "'' AS name, NULL AS main_image";
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published, p.images->0 AS main_image, v.id AS variant_id, v.option_values, v.sku
+            'SELECT p.id AS product_id, '.$details.', p.variant_axes, p.tax_class, p.status = :published AS published, v.id AS variant_id, v.option_values, v.sku
              FROM catalog_product p
              JOIN catalog_product_variant v ON v.product_id = p.id
              WHERE p.id = ANY(CAST(:ids AS uuid[]))
