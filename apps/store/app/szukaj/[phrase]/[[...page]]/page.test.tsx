@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadUncountedCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
+import { loadUncountedCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets } from "@/catalog/load-catalog";
 import SearchPage, { generateMetadata } from "./page";
 
 type Query = Record<string, string | string[]>;
@@ -21,16 +21,22 @@ const digestOf = async (phrase: string, page?: string[], query: Query = {}) =>
   ((await SearchPage(props(phrase, page, query)).catch((error: unknown) => error)) as { digest?: string }).digest;
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 
-const okPage = (page = 1, total = 1, items = [makeProduct(1)]) => ({
+const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
-  products: { items, page, perPage: 24, total, pageCount: Math.ceil(total / 24) },
+  products: { items, page, perPage: 24, total: null, pageCount: null },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
+
+// The listing reads its page without the count; the total of the same result set comes with the facets.
+const givePage = (page: number, total: number, items = total === 0 ? [] : [makeProduct(1)]) => {
+  vi.mocked(loadCatalog).mockResolvedValue(okPage(page, items));
+  vi.mocked(loadFacets).mockResolvedValue({ ...EMPTY_FACETS, total, reachable: total });
+};
 
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
-  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
+  vi.mocked(loadFacets).mockReset().mockResolvedValue({ ...EMPTY_FACETS, total: 1, reachable: 1 });
   vi.stubEnv("STORE_URL", "http://store.test");
 });
 
@@ -83,15 +89,15 @@ describe("the search page /szukaj/<phrase>", () => {
   });
 
   it("answers 404 for a page past the last one, in the page and in the metadata", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(5, 60));
+    givePage(5, 60);
     expect(await digestOf("kurtka", ["5"])).toBe(NOT_FOUND);
     expect(await generateMetadata(metaProps("kurtka", ["5"]))).toEqual({});
   });
 
   it("keeps an empty first page (200) and shows a later page", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(1, 0), products: { ...okPage(1, 0).products, items: [], pageCount: 0 } });
+    givePage(1, 0);
     expect(await digestOf("xyz")).toBeUndefined();
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     expect(await digestOf("kurtka", ["2"])).toBeUndefined();
     expect(loadCatalog).toHaveBeenLastCalledWith({ q: "kurtka", page: "2" });
   });
@@ -121,7 +127,7 @@ describe("the search page /szukaj/<phrase>", () => {
   });
 
   it("maps the sort and the filters of the query and the page of the path like a listing does", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     await html("kurtka", ["2"], { sort: "trafnosc", "cena-od": "100", "cena-do": "250", dostepne: "1", o: ["Kolor:czarne", "Rozmiar:42"] });
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({
       q: "kurtka",
@@ -179,21 +185,21 @@ describe("the search page /szukaj/<phrase>", () => {
   });
 
   it("says nothing was found and links to all the products", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(1, 0, []));
+    givePage(1, 0);
     const markup = await html("xyz");
     expect(markup).toContain("Nie znaleźliśmy produktów.");
     expect(markup).toContain('href="/">Zobacz wszystkie produkty</a>');
   });
 
   it("paginates in the path of the search, keeping the filters in the query", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     const markup = await html("kurtka", ["2"], { o: "Kolor:czarne" });
     expect(markup).toContain('href="/szukaj/kurtka/3?o=Kolor%3Aczarne"');
     expect(markup).toContain('href="/szukaj/kurtka?o=Kolor%3Aczarne"');
   });
 
   it("writes the phrase encoded in the addresses of the page", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(1, 60));
+    givePage(1, 60);
     const markup = await html(encodeURIComponent("a/b c"));
     expect(markup).toContain('href="/szukaj/a%2Fb%20c/2"');
   });

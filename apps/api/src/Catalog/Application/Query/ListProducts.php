@@ -19,6 +19,7 @@ final readonly class ListProducts
      * @param ProductSort|null                $sort       null: relevance with a phrase, otherwise by name
      * @param list<string>                    $brands     any of these brands
      * @param array<int|string, list<string>> $parameters wanted values per filterable parameter name
+     * @param bool                            $count      false leaves out the total and the page count of the page
      */
     public function __construct(
         public ?string $categoryId,
@@ -32,6 +33,7 @@ final readonly class ListProducts
         public ?ProductSort $sort = null,
         public array $brands = [],
         public array $parameters = [],
+        public bool $count = true,
     ) {
     }
 }

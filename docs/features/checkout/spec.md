@@ -562,9 +562,8 @@ klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostę
   i nazwisko, NIP tylko dla firmy, adres; bez zaznaczenia żądanie nie ma `billingDetails`; błędy `billingDetails.<pole>`
   są przy polach grupy, po polach kontaktu w kolejności fokusu; `docs/features/invoicing/spec.md`, F3), grupa radiowa „Sposób płatności” (dostawcy z API, wymagany wybór, bez domyślnego), przycisk
   „Zamawiam z obowiązkiem zapłaty” (P9). Gość: pole
-  e-mail i link „Zaloguj się” (`/auth/login?returnTo=/checkout`), który pokazuje się dopiero po odczycie
-  przełączników wdrożenia (`useSiteSwitches`, `/api/site`) i tylko przy `customerAccounts: true`; błąd odczytu daje stan
-  domyślny, czyli link, jak w nagłówku. Klient: e-mail z `/auth/session` jako tekst,
+  e-mail i link „Zaloguj się” (`/auth/login?returnTo=/checkout`), który pokazuje się tylko przy `customerAccounts: true`
+  (przełączniki wdrożenia, `useSiteSwitches`, są w HTML strony). Klient: e-mail z `/auth/session` jako tekst,
   imię i nazwisko wstępnie wypełnione z sesji (konto bez imienia ma w sesji e-mail jako nazwę: pole zostaje puste).
   Pusty koszyk albo `hasExcludedLines`: zamiast formularza komunikat i link do koszyka; przy pustym koszyku
   i poprawnym `store_order_confirmation` także link „Opłać zamówienie R-…” na `/checkout/confirmation` (powrót ze

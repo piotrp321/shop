@@ -56,7 +56,7 @@ def flows(public, standard):
 
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
-        # Both Deployments of the store image: both read them (`/api/site` is served by `store`, behind Varnish).
+        # Both Deployments of the store image: both render them into the HTML of their pages.
         for case, (demo, accounts, _, _) in SWITCHES.items():
             for deployment in STORE_DEPLOYMENTS:
                 env = env_of(containers(by_logical(case, "Deployment")[deployment])[0])

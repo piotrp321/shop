@@ -7,7 +7,7 @@ import { AccountLayout } from "./AccountLayout";
 vi.mock("next/navigation", () => ({ usePathname: () => "/konto/zamowienia/0199a0b0-0000-7000-8000-000000000001" }));
 vi.mock("@/components/SiteSwitches", () => ({ useSiteSwitches: vi.fn() }));
 
-const switches = (customerAccounts: boolean, loaded = true) => vi.mocked(useSiteSwitches).mockReturnValue({ demoNotice: false, customerAccounts, loaded });
+const switches = (customerAccounts: boolean) => vi.mocked(useSiteSwitches).mockReturnValue({ demoNotice: false, customerAccounts });
 const page = vi.fn(() => <p>Strona konta</p>);
 
 function Page() {
@@ -34,18 +34,6 @@ describe("the account pages", () => {
     expect(menu.getByRole("link", { name: "Dane konta i usunięcie konta" }).getAttribute("href")).toBe("/auth/account");
     expect(menu.getByRole("button", { name: "Wyloguj się" }).closest("form")?.getAttribute("action")).toBe("/auth/logout");
     expect(screen.getByText("Strona konta")).toBeTruthy();
-  });
-
-  it("wait for the switches of the deployment before the page reads the account", () => {
-    switches(true, false);
-    render(
-      <AccountLayout>
-        <Page />
-      </AccountLayout>,
-    );
-
-    expect(page).not.toHaveBeenCalled();
-    expect(screen.getByText("Wczytywanie…")).toBeTruthy();
   });
 
   it("answer with the 404 view, without the page and so without the login, where customer accounts are off (#848)", () => {

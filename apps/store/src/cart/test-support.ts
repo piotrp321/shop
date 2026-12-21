@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { SESSION_COOKIE, signValue } from "@/auth/cookies";
+import { PRESENCE_COOKIE } from "@/auth/presence";
 import type { MeResult } from "@/auth/me";
 import { memorySessionStore, testConfig } from "@/auth/test-support";
 import { CONFIRMATION_COOKIE, type OrderConfirmation } from "@/checkout/cookies";
@@ -141,10 +142,12 @@ export const sessionCookie = (id: string) => `${SESSION_COOKIE}=${signValue(id, 
 export function cartRequest(
   method: string,
   path: string,
-  options: { cookie?: string; origin?: string | null; contentType?: string | null; body?: unknown } = {},
+  options: { cookie?: string; origin?: string | null; contentType?: string | null; body?: unknown; presence?: boolean } = {},
 ) {
   const headers = new Headers();
-  if (options.cookie) headers.set("cookie", options.cookie);
+  // A browser with a cookie of the store has the presence marker too (the BFF sets them together): `presence: false` is the one
+  // that lost it, which the tests of the marker use.
+  if (options.cookie) headers.set("cookie", options.presence === false || options.cookie.includes(PRESENCE_COOKIE) ? options.cookie : `${options.cookie}; ${PRESENCE_COOKIE}=1`);
   const origin = options.origin === undefined ? testConfig.storeUrl : options.origin;
   if (origin !== null && method !== "GET") headers.set("origin", origin);
   const contentType = options.contentType === undefined ? "application/json" : options.contentType;

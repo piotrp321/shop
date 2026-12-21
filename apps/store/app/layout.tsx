@@ -7,6 +7,7 @@ import { SiteFooter } from "@/catalog/SiteFooter";
 import { WishlistLive } from "@/wishlist/WishlistLive";
 import { SiteHeader } from "@/catalog/SiteHeader";
 import { STORE_NAME } from "@/site";
+import { readSiteSwitches } from "@/site-switches";
 import { DemoNotice, SiteSwitchesProvider } from "@/components/SiteSwitches";
 import { fontVariables } from "@/styles/fonts";
 import "./globals.css";
@@ -30,12 +31,13 @@ export default async function RootLayout({ children, search }: LayoutProps<"/">)
   // catalog pages read the same tree strictly (`loadCategoryTreeForRequest`), so they fail instead and Varnish keeps no
   // page without the menu.
   const categories = await loadMenuCategories();
+  const switches = readSiteSwitches();
   return (
     <html lang="pl" className={fontVariables}>
       <body className="min-h-screen antialiased">
         <SkipLink />
-        {/* The switches of the deployment (`/api/site`) are read in the browser, so this HTML is the same everywhere. */}
-        <SiteSwitchesProvider>
+        {/* The switches of the deployment are in the HTML: the same for every visitor, so Varnish keeps the page; the purge of a deployment refreshes them. */}
+        <SiteSwitchesProvider switches={switches}>
           {/* The page grows, so the footer is at the bottom of a short page (the 404). The padding is the room for the demo bar pinned to the bottom of the window. */}
           <div className="flex min-h-screen flex-col pb-[var(--demo-notice-height,0px)]">
             <DemoNotice />

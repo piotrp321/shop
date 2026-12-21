@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page renders client components (filters, sort) that need a router; the tests only read their markup.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn(), loadSimilarForRequest: vi.fn() }));
+vi.mock("@/catalog/load-catalog", () => ({ loadCatalogForRequest: vi.fn(), loadUncountedCatalogForRequest: vi.fn(), loadFacetsForRequest: vi.fn(), loadSimilarForRequest: vi.fn() }));
 vi.mock("@/catalog/load-product", () => ({ loadProductForRequest: vi.fn() }));
 vi.mock("@/catalog/category-tree", () => ({ loadCategoryTreeForRequest: vi.fn() }));
 vi.mock("@/catalog/category-redirect", async (importOriginal) => ({
@@ -16,7 +16,7 @@ vi.mock("@/catalog/category-redirect", async (importOriginal) => ({
 import { loadCategoryRedirectForRequest as loadRedirect } from "@/catalog/category-redirect";
 import { loadCategoryTreeForRequest as loadTree } from "@/catalog/category-tree";
 import { EMPTY_FACETS, TREE, makeDetails, makeOffer, makeProduct, makeReviews, makeVariant } from "@/catalog/fixtures";
-import { loadCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets, loadSimilarForRequest as loadSimilar } from "@/catalog/load-catalog";
+import { loadUncountedCatalogForRequest as loadCatalog, loadFacetsForRequest as loadFacets, loadSimilarForRequest as loadSimilar } from "@/catalog/load-catalog";
 import { loadProductForRequest as loadProduct } from "@/catalog/load-product";
 import CatalogPage, { generateMetadata } from "./page";
 
@@ -25,9 +25,9 @@ const props = (path: string[], query: Query = {}) =>
   ({ params: Promise.resolve({ path }), searchParams: Promise.resolve(query) }) as unknown as Parameters<typeof CatalogPage>[0];
 const metaProps = (path: string[], query: Query = {}) => props(path, query) as unknown as Parameters<typeof generateMetadata>[0];
 
-const okPage = (page = 1, total = 1) => ({
+const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
-  products: { items: [makeProduct(1)], page, perPage: 24, total, pageCount: Math.ceil(total / 24) },
+  products: { items, page, perPage: 24, total: null, pageCount: null },
   offers: { [makeProduct(1).id]: makeOffer(1) },
 });
 const html = async (path: string[], query: Query = {}) => renderToStaticMarkup(await CatalogPage(props(path, query)));
@@ -35,10 +35,16 @@ const ldOf = (markup: string) => [...markup.matchAll(/<script type="application\
 const digestOf = async (path: string[], query: Query = {}) => ((await CatalogPage(props(path, query)).catch((error: unknown) => error)) as { digest?: string }).digest;
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 
+// The listing reads its page without the count; the total of the same result set comes with the facets.
+const givePage = (page: number, total: number, items = total === 0 ? [] : [makeProduct(1)]) => {
+  vi.mocked(loadCatalog).mockResolvedValue(okPage(page, items));
+  vi.mocked(loadFacets).mockResolvedValue({ ...EMPTY_FACETS, total, reachable: total });
+};
+
 beforeEach(() => {
   vi.mocked(loadTree).mockReset().mockResolvedValue(TREE);
   vi.mocked(loadCatalog).mockReset().mockResolvedValue(okPage());
-  vi.mocked(loadFacets).mockReset().mockResolvedValue(EMPTY_FACETS);
+  vi.mocked(loadFacets).mockReset().mockResolvedValue({ ...EMPTY_FACETS, total: 1, reachable: 1 });
   vi.mocked(loadSimilar).mockReset().mockResolvedValue({ products: [], offers: {} });
   vi.mocked(loadRedirect).mockReset().mockResolvedValue(null);
   vi.mocked(loadProduct).mockReset();
@@ -157,7 +163,7 @@ describe("the product page /p<id>-<slug>", () => {
 
 describe("the pages of the list of all products /<n>", () => {
   it("asks the API for the page and shows the listing without the hero", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     const markup = await html(["2"]);
     expect(loadCatalog).toHaveBeenCalledWith({ page: "2" });
     expect(markup).toMatch(/<h1[^>]*>Wszystkie produkty<\/h1>/);
@@ -167,7 +173,7 @@ describe("the pages of the list of all products /<n>", () => {
   });
 
   it("answers 404 for a page past the last one", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(1, 24));
+    givePage(1, 24);
     expect(await digestOf(["2"])).toBe(NOT_FOUND);
     expect(await generateMetadata(metaProps(["2"]))).toEqual({});
   });
@@ -185,7 +191,7 @@ describe("the pages of the list of all products /<n>", () => {
 
 describe("the category page", () => {
   it("lists the products of the category found by the slug path, asking the API for its id and the page", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     await html(["bieganie", "buty", "2"]);
     expect(loadCatalog).toHaveBeenCalledWith({ category: "buty", page: "2" });
   });
@@ -223,15 +229,15 @@ describe("the category page", () => {
   });
 
   it("answers 404 for a page past the last one, in the page and in the metadata", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(5, 60));
+    givePage(5, 60);
     expect(await digestOf(["bieganie", "buty", "5"])).toBe(NOT_FOUND);
     expect(await generateMetadata(metaProps(["bieganie", "buty", "5"]))).toEqual({});
   });
 
   it("keeps an empty first page (200) and the last existing page", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(1, 0), products: { ...okPage(1, 0).products, items: [], pageCount: 0 } });
+    givePage(1, 0);
     expect(await digestOf(["bieganie", "buty"])).toBeUndefined();
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(3, 72));
+    givePage(3, 72);
     expect(await digestOf(["bieganie", "buty", "3"])).toBeUndefined();
   });
 
@@ -268,7 +274,7 @@ describe("the category page", () => {
   });
 
   it("paginates under the category address, the first page without a number", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     const markup = await html(["bieganie", "buty", "2"]);
     expect(markup).toContain('href="/bieganie/buty/3"');
     expect(markup).toContain('href="/bieganie/buty"');
@@ -307,7 +313,7 @@ describe("the category page", () => {
   });
 
   it("builds the canonical address of a later page from the path", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     expect(await generateMetadata(metaProps(["bieganie", "buty", "2"]))).toMatchObject({ alternates: { canonical: "http://store.test/bieganie/buty/2" } });
   });
 });
@@ -362,7 +368,7 @@ describe("filters and sorting on the category page", () => {
   const FILTERED: Query = { sort: "cena-malejaco", "cena-od": "100", dostepne: "1", o: ["Kolor:czarne"] };
 
   it("asks the API for the category, the sort, the filters and the page of the path", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(3, 100));
+    givePage(3, 100);
     await html(["bieganie", "buty", "3"], FILTERED);
     expect(loadCatalog).toHaveBeenCalledExactlyOnceWith({
       category: "buty",
@@ -388,7 +394,7 @@ describe("filters and sorting on the category page", () => {
   });
 
   it("keeps the filters in the pagination under the category address, the page in the path", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(3, 100));
+    givePage(3, 100);
     const markup = await html(["bieganie", "buty", "3"], FILTERED);
     expect(markup).toContain("/bieganie/buty/4?sort=cena-malejaco&amp;cena-od=100&amp;dostepne=1&amp;o=Kolor%3Aczarne");
   });
@@ -398,7 +404,7 @@ describe("filters and sorting on the category page", () => {
   });
 
   it("is noindex with the plain page as canonical for a filtered one", async () => {
-    vi.mocked(loadCatalog).mockResolvedValue(okPage(2, 60));
+    givePage(2, 60);
     expect(await generateMetadata(metaProps(["bieganie", "buty", "2"], FILTERED))).toMatchObject({
       robots: { index: false, follow: true },
       alternates: { canonical: "http://store.test/bieganie/buty" },

@@ -2,7 +2,7 @@ import { SharedArray } from 'k6/data';
 import { number, positiveInteger, storeHost, storeUrl, text } from './config.js';
 import { readFacets } from './facets.js';
 import { apiGet, apiGetOrNull } from './http.js';
-import { below, LOAD_SEED, seeded, shuffled } from './random.js';
+import { below, LOAD_SEED, RUN_SEED, seeded, shuffled } from './random.js';
 import { productIdOf, productSlugOf, sitemapChunkKeys, sitemapChunkProducts } from './sitemap.js';
 
 const OFFERS_AT_ONCE = 48; // the most product ids of one product-offers call
@@ -282,7 +282,7 @@ export function discover() {
     providers,
     counts: { categories: categories.length, chunks: keys.length, products: products.length, pageProducts: pool.size, variants: variantCount, purchasable: variants.length },
   };
-  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, a pool of ${pool.size} pages (${pool.source}; ${pool.complete ? 'the whole catalog' : `of a catalog of about ${pool.catalog}`}), ${pool.phrases} search phrases, ${data.counts.purchasable} purchasable variants, the facets of ${phraseFacetCount(data)} phrases and ${facetsOf.size} categories, LOAD_SEED ${LOAD_SEED}`);
+  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, a pool of ${pool.size} pages (${pool.source}; ${pool.complete ? 'the whole catalog' : `of a catalog of about ${pool.catalog}`}), ${pool.phrases} search phrases, ${data.counts.purchasable} purchasable variants, the facets of ${phraseFacetCount(data)} phrases and ${facetsOf.size} categories, LOAD_SEED ${LOAD_SEED}, RUN_SEED ${RUN_SEED}`);
   for (const [what, size] of [['categories', data.categories.length], ['products', pool.size], ['search phrases', pool.phrases], ['purchasable variants', data.variants.length], ['payment providers', data.providers.length]]) {
     if (size === 0) {
       throw new Error(`setup: the API returned no ${what}; is the demo data loaded?`);
