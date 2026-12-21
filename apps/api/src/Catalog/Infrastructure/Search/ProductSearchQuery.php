@@ -301,9 +301,8 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Adds what a group counts to the group of the same conditions. The brands and the parameters never join a group of
-     * tokens: the search of the tokens stays the same body as without them, so it shares its entry of the request cache
-     * with the same search of other listings (the axis alone of a listing with one option is the listing without it).
+     * Adds what a group counts to the group of the same conditions: the tokens, the brands and the parameters of the same
+     * conditions are one search, so the matches are visited once, not once per search.
      *
      * @param array<string, FacetGroup> $groups
      */
@@ -316,7 +315,7 @@ final readonly class ProductSearchQuery
             sort($values, \SORT_STRING);
 
             return [$option[0], $values];
-        }, $sorted), $group->buyable, $group->priced, $group->withoutBrand, $group->withoutParameter, $group->brands || $group->parameters], \JSON_THROW_ON_ERROR);
+        }, $sorted), $group->buyable, $group->priced, $group->withoutBrand, $group->withoutParameter], \JSON_THROW_ON_ERROR);
 
         $groups[$key] = isset($groups[$key]) ? $groups[$key]->with($group) : $group;
     }
