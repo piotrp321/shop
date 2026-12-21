@@ -93,6 +93,15 @@ final class GuestCartEndpointTest extends WebTestCase
         self::assertSame($before, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart'));
     }
 
+    public function testACartWithoutAFirstLineIsCreatedWhateverTheContentTypeOfTheEmptyBody(): void
+    {
+        foreach (['application/json', 'application/x-www-form-urlencoded', 'text/plain'] as $contentType) {
+            $view = $this->request('POST', '/api/v1/guest-carts', '', contentType: $contentType);
+            self::assertResponseStatusCodeSame(201, $contentType);
+            self::assertSame([], $view['lines']);
+        }
+    }
+
     public function testAFirstLineThatIsNotJsonIsRefusedAndMakesNoCart(): void
     {
         $before = $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart');

@@ -11,9 +11,7 @@ use App\Cart\Application\View\CartViewBuilder;
 use App\Cart\Domain\Cart;
 use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartRepository;
-use App\Cart\Domain\ProductNotFound;
 use App\Cart\Domain\Quantity;
-use App\Cart\Domain\VariantId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -42,15 +40,7 @@ final readonly class CreateGuestCartHandler
         }
 
         $quantity = Quantity::of($command->quantity);
-        try {
-            $variantId = VariantId::fromString($command->variantId);
-        } catch (\InvalidArgumentException) {
-            throw new ProductNotFound();
-        }
-        $data = $this->products->load([$variantId]);
-        if (null === $data->summary($variantId)) {
-            throw new ProductNotFound();
-        }
+        [$variantId, $data] = $this->products->loadForAddition($command->variantId, []);
         $cart->add($variantId, $quantity, $data->offerFor($variantId), $now);
         $this->carts->add($cart);
 

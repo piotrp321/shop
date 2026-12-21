@@ -2,11 +2,13 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionData, testConfig } from "@/auth/test-support";
 import { getCartDeps } from "@/cart/deps";
+import { CART_COOKIE } from "@/cart/cookies";
 import {
   cartRequest,
   cartTestDeps,
   confirmationCookie,
   GUEST_CART_ID,
+  isCleared,
   mergeAnswer,
   NEW_GUEST_CART_ID,
   ORDER_ID,
@@ -129,6 +131,18 @@ describe("a 429 of the API of the cart", () => {
 
     expect(setup.calls.map((call) => call.path)).toEqual(["/api/v1/guest-carts"]);
     expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("is a 429 on the creation that follows a cart of the cookie that is gone, and the cookie is not kept", async () => {
+    setup.answer("POST", `${GUEST_CART}/items`, () => Response.json({ type: "about:blank", title: "Not Found", status: 404 }, { status: 404, headers: { "Content-Type": "application/problem+json" } }));
+    setup.answer("GET", `${GUEST_CART}/summary`, () => Response.json({ type: "about:blank", title: "Not Found", status: 404 }, { status: 404, headers: { "Content-Type": "application/problem+json" } }));
+    setup.answer("POST", "/api/v1/guest-carts", limited);
+    const response = await addItem(cartRequest("POST", "/api/cart/items", { ...ITEM, cookie: signedCartCookie(GUEST_CART_ID) }));
+    await expectLimited(response);
+
+    expect(setup.calls.map((call) => call.path)).toEqual([`${GUEST_CART}/items`, `${GUEST_CART}/summary`, "/api/v1/guest-carts"]);
+    const cartCookie = response.headers.getSetCookie().find((cookie) => cookie.startsWith(`${CART_COOKIE}=`));
+    expect(isCleared(cartCookie)).toBe(true);
   });
 
   it("is a 429 on a guest's change and removal", async () => {
