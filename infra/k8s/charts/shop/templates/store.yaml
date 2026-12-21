@@ -7,6 +7,13 @@ env:
     value: 0.0.0.0
   - name: PORT
     value: "3000"
+  {{- /* The idle time after which the Node.js server closes a connection that waits for the next request (`server.js` of the standalone
+  server reads it; Node's default is 5000). It must be longer than the idle time of every client that reuses connections, or a client
+  sends a request (a POST is not retried) on a connection that the server closes at that moment: 120 s is above the 90 s of Traefik
+  (`idleConnTimeout` of its backend connections) and of Go clients (k6), and the 60 s of Varnish (`backend_idle_timeout`). Node's
+  `headersTimeout` (60 s) does not apply to an idle connection, so it stays. The same value is in infra/docker-compose.yml. */}}
+  - name: KEEP_ALIVE_TIMEOUT
+    value: "120000"
   # The server calls the API inside the cluster, never through the public address.
   - name: API_INTERNAL_URL
     value: http://api
