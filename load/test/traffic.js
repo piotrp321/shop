@@ -9,7 +9,7 @@ import { categoryFacets, phraseAt, phraseFacetCount, phraseFacetsAt, poolSize, p
 import { shortFacets } from '../lib/facets.js';
 import { productSlugOf } from '../lib/sitemap.js';
 import { BOT_SHARE, categoryVisit, checkPool, productPath, REALISTIC_POOL, roundPrice, searchVisit, TRAFFIC, ZIPF_S } from '../lib/mix.js';
-import { iterationRandom, seeded, shuffled, Zipf } from '../lib/random.js';
+import { iterationRandom, iterationSeeded, RUN_SEED, seeded, shuffled, Zipf } from '../lib/random.js';
 
 export const options = {
   scenarios: { logic: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: '60s' } },
@@ -99,7 +99,7 @@ const fromFile = () => poolSize(data) === 9620 && productAt(data, 0) === '/p1-s0
 
 const N = 20000;
 // The draws of the iteration i of a scenario: what newContext gives the iteration of that number (lib/random.js).
-const iteration = (i) => seeded('iteration', 'browse', i);
+const iteration = (i) => iterationSeeded('iteration', 'browse', i);
 
 export default function () {
   verify({
@@ -107,7 +107,10 @@ export default function () {
     'other parts give other draws': () => !same(draws(seeded('a', 1), 50), draws(seeded('a', 2), 50)),
     'the draws are in [0, 1)': () => draws(seeded('b'), 10000).every((x) => x >= 0 && x < 1),
     'the generator of an iteration is that of its scenario and number': () =>
-      same(draws(iterationRandom(), 20), draws(seeded('iteration', exec.scenario.name, exec.scenario.iterationInTest), 20)),
+      same(draws(iterationRandom(), 20), draws(iterationSeeded('iteration', exec.scenario.name, exec.scenario.iterationInTest), 20)),
+    'RUN_SEED 0 leaves the draws of the iteration as the seed of the store gave them, another RUN_SEED changes them': () =>
+      same(draws(iterationSeeded('i', 1), 20), draws(seeded('i', 1), 20)) === (RUN_SEED === 0),
+    'the draws of the setup do not depend on RUN_SEED': () => same(draws(seeded('setup', 'pool'), 20), draws(seeded('setup', 'pool'), 20)),
     'a shuffle keeps every item': () => same(shuffled([1, 2, 3, 4, 5], seeded('c')).sort(), [1, 2, 3, 4, 5]),
   });
 

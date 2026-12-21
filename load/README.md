@@ -154,10 +154,14 @@ modelu, parametrów, ziarna i puli.
 
 ### Pula i powtarzalność
 
-- Każde losowanie skryptów (`lib/random.js`) idzie z generatora z ziarnem `LOAD_SEED` (1) i miejscem losowania: krokiem
-  `setup()` albo nazwą scenariusza i numerem iteracji w teście (`exec.scenario.iterationInTest`). To samo ziarno na tym
-  samym katalogu daje tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu na użytkownika
-  wirtualnego i przeplot iteracji. Inne ziarno to inna próbka tych samych rozkładów. Powtarzalne nie są: kolejność żądań
+- Każde losowanie skryptów (`lib/random.js`) idzie z generatora z ziarnem i miejscem losowania: krokiem `setup()` albo
+  nazwą scenariusza i numerem iteracji w teście (`exec.scenario.iterationInTest`). Ziarna są dwa. `LOAD_SEED` (1) to ziarno
+  stanu sklepu: pula, jej kolejność (ranking popularności rozkładu Zipfa) i każde losowanie `setup()`. `RUN_SEED` (0) wchodzi
+  wyłącznie do losowań iteracji (`iterationRandom()`, losowanie przejść RSC); przy 0 przebieg jest taki, jakby go nie było.
+  Te same oba ziarna na tym samym katalogu dają tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu
+  na użytkownika wirtualnego i przeplot iteracji. Inny `RUN_SEED` to inna próbka tych samych rozkładów na tym samym rankingu
+  popularności (rozgrzanie cache innym `RUN_SEED` nie zmienia, które strony są popularne); inny `LOAD_SEED` zmienia też ranking,
+  więc cache rozgrzany innym ziarnem stanu jest dla przebiegu zimny. Powtarzalne nie są: kolejność żądań
   w czasie, stany (warianty do kupienia po wcześniejszych zakupach) i adresy klienta.
 - Pula stron to adresy `/p<id>-<slug>` z mapy strony w losowej kolejności (miejsce w puli to ranga popularności) i frazy ze
   słów slugów z tych adresów, uporządkowane od występujących w największej liczbie nazw. `pool.js` czyta ją raz do pliku (`POOL_OUT`,

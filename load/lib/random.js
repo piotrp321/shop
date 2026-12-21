@@ -1,12 +1,17 @@
 import exec from 'k6/execution';
 import { number } from './env.js';
 
-// The deterministic draws of the scripts: every draw comes from a generator seeded with LOAD_SEED (1) and the place it serves (the
-// setup step, or the scenario and the number of the iteration in the test), never from Math.random. Two runs with the same seed
-// against the same catalog read the same pool and send the same requests in every iteration of the same number, whatever virtual
-// user runs it and however the iterations interleave; another seed is another sample of the same distributions.
+// The deterministic draws of the scripts: every draw comes from a generator seeded with the place it serves (the setup step, or
+// the scenario and the number of the iteration in the test), never from Math.random. There are two seeds:
+//   LOAD_SEED (1)  the seed of the state of the store the run sees: the pool, its order (the ranking of the popularity of the Zipf
+//                  distribution) and every other draw of the setup. The same seed and the same catalog give the same pool.
+//   RUN_SEED (0)   the seed of the draws of the iterations only. Another RUN_SEED is another sample of the same distributions on
+//                  the same ranking of the popularity; RUN_SEED 0 is the draws of the iterations as they were before it existed.
+// Two runs with both seeds the same send the same requests in every iteration of the same number, whatever virtual user runs it
+// and however the iterations interleave.
 
 export const LOAD_SEED = number('LOAD_SEED', 1);
+export const RUN_SEED = number('RUN_SEED', 0);
 
 // FNV-1a of the text: the 32-bit state of the generator.
 function hash(text) {
@@ -20,7 +25,16 @@ function hash(text) {
 
 // A generator of numbers in [0, 1) (mulberry32) for the seed and the parts that name the place of the draws.
 export function seeded(...parts) {
-  let state = hash([LOAD_SEED, ...parts].join('\u0000'));
+  return generator(hash([LOAD_SEED, ...parts].join('\u0000')));
+}
+
+// The generator of a draw that belongs to the iteration: the seed of the run joins it when it is not 0.
+export function iterationSeeded(...parts) {
+  return generator(hash((RUN_SEED === 0 ? [LOAD_SEED, ...parts] : [LOAD_SEED, 'run', RUN_SEED, ...parts]).join('\u0000')));
+}
+
+function generator(initial) {
+  let state = initial;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
@@ -32,7 +46,7 @@ export function seeded(...parts) {
 
 // The generator of the current iteration: the same scenario and the same number of the iteration give the same draws.
 export function iterationRandom() {
-  return seeded('iteration', exec.scenario.name, exec.scenario.iterationInTest);
+  return iterationSeeded('iteration', exec.scenario.name, exec.scenario.iterationInTest);
 }
 
 // A whole number in [0, n).
