@@ -5,7 +5,7 @@ endpointami katalogu z unieważnianiem po tagach (xkey) po zdarzeniach domenowyc
 awaria, unieważnianie listingów): `docs/features/frontend-cache/spec.md`.
 
 Issues: #93
-Zakres: `apps/api/src/Catalog`, `apps/api/src/Pricing`, `apps/api/src/Inventory`, `apps/api/src/Shared`, `apps/api/src/Cart/UI/Http/ProductOffersController.php`, `apps/api/src/Storefront`, `apps/api/tests`, `apps/api/config`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/api/client.ts`, `apps/store/app`, `infra/docker-compose.yml`, `infra/scripts/init-env.sh`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/product-data.spec.ts`, `e2e/support`, `infra/varnish`, `docs/vision.md`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/variants/spec.md`, `docs/features/cart/spec.md`, `docs/features/pricing/spec.md`, `docs/features/inventory/spec.md`, `docs/features/walking-skeleton/spec.md`
+Zakres: `apps/api/src/Catalog`, `apps/api/src/Pricing`, `apps/api/src/Inventory`, `apps/api/src/Shared`, `apps/api/src/Cart/UI/Http/ProductOffersController.php`, `apps/api/src/Cart/Infrastructure/Catalog`, `apps/api/src/Review/Infrastructure/Catalog`, `apps/api/tests`, `apps/api/config`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/api/client.ts`, `apps/store/app`, `infra/docker-compose.yml`, `infra/scripts/init-env.sh`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/product-data.spec.ts`, `e2e/support`, `infra/varnish`, `docs/vision.md`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/variants/spec.md`, `docs/features/cart/spec.md`, `docs/features/pricing/spec.md`, `docs/features/inventory/spec.md`, `docs/features/walking-skeleton/spec.md`
 
 Funkcja opiera się na wariantach produktu w Catalog i na ofercie produktów `GET /api/v1/product-offers` w Cart
 (`docs/features/variants/spec.md`).
@@ -119,12 +119,14 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
   `catalog` `product-<id>`, 404 numeru do 2^53 - 1 dodatkowo `product-page-<publicId>`, więc publikacja produktu
   z tym numerem usuwa zapamiętane 404. Kontrakt w `openapi.json`, klient sklepu wygenerowany.
 
-- `GET /api/v1/product-views/{publicId}` (moduł `Storefront`, `PUBLIC_ACCESS`; to samo wymaganie trasy co szczegóły): jedna
+- `GET /api/v1/product-views/{publicId}` (Catalog, `PUBLIC_ACCESS`; to samo wymaganie trasy co szczegóły): jedna
   odpowiedź dla strony produktu `{details, offer, reviews}`, czyli ciała `GET /api/v1/products/{publicId}`, elementu
   `GET /api/v1/product-offers` tego produktu (z ceną Omnibus promocji) i pierwszej strony `GET /api/v1/products/{productId}/reviews`.
-  Moduł `Storefront` (jedna warstwa Deptrac) tylko składa odczyty: pyta `query.bus` Catalog, Cart i Review i serializuje
-  klasami odpowiedzi ich warstw UI, więc ciało każdej części jest to samo co w jej własnym endpoincie (test porównuje
-  je wprost). Odpowiedź ma tagi `catalog` `product-<id>` jak szczegóły, oferta i opinie, więc zmiana ceny, stanu,
+  Kontroler Catalog bierze ofertę i opinie przez porty `ProductPageOffers` i `ProductPageReviewsSource` (Catalog_Application,
+  własne widoki `ProductPage*`), a adaptery `QueryBusProductPageOffers` (Cart_Infrastructure, `GetProductOffers`) i
+  `QueryBusProductPageReviews` (Review_Infrastructure, `GetProductReviews`) pytają `query.bus`, bo Catalog nie zależy od
+  Cart ani Review; `ProductPageJson` serializuje je do schematów `ProductOfferResponse` i `ProductReviews` (`$ref` w
+  `openapi.json`), więc ciało każdej części jest to samo co w jej własnym endpoincie (test porównuje je wprost). Odpowiedź ma tagi `catalog` `product-<id>` jak szczegóły, oferta i opinie, więc zmiana ceny, stanu,
   produktu albo ocen purge'uje ją tak samo jak je (świeżość bez zmian); 404 jak szczegóły. Nieoczekiwany brak oferty
   opublikowanego produktu to 500, którego Varnish nie zapisuje. Trzy osobne endpointy zostają: oferta służy listom,
   półce „Podobne” i BFF, opinie kolejnym stronom („Pokaż więcej”).

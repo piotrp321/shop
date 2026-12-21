@@ -126,10 +126,6 @@ Migracje na dużych tabelach, mapowanie indeksów, testy planów: skill `persist
   warstwy Application Cart, Ordering, Payment, Inventory i Review, z Domain tylko `StaffTransition`); działa jak klienci
   i pracownicy wyłącznie komendami i zapytaniami szyn, na danych z `demo = true`; nic od niego nie zależy
   (`docs/features/demo-traffic/spec.md`).
-- `Storefront`: płaski moduł z jedną warstwą Deptrac (`Native`, `Vendor`, `Shared_Domain`, `Shared_Infrastructure`,
-  Application Catalog, Cart i Review, UI Cart i Review dla klas odpowiedzi); tylko składa publiczne odczyty jednej
-  strony sklepu w jedną odpowiedź (`GET /api/v1/product-views/{publicId}`, `docs/features/product-page/spec.md`), bez
-  reguł i danych; ciało każdej części to ciało jej własnego endpointu, tagi xkey to ich suma. Nic od niego nie zależy.
 - `DemoData`: płaski moduł z jedną warstwą Deptrac (tylko `Native`, `Vendor`, `Shared_Infrastructure`, Domain Catalog,
   Pricing, Ordering); nic nie zależy od niego, nie używa agregatów ani repozytoriów (`DemoDataBoundaryTest`).
   Determinizm: liczby pseudolosowe tylko ze strumieni `Prng` z ziarna (nigdy `mt_rand` ani zegar), identyfikatory
