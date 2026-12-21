@@ -73,7 +73,8 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - `src/site.ts` (`STORE_NAME`) jest jedynym miejscem nazwy sklepu; nie wpisuj jej w komponentach ani metadanych.
 - Domyślnie Server Components; Client Component tylko tam, gdzie potrzebna jest interakcja.
 - HTML katalogu nie zależy od sesji: to, co zależy od zalogowania, ładuje Client Component w przeglądarce. Nowa rzecz
-  nagłówka zależna od sesji dochodzi do istniejącego żądania `/api/cart/summary`, nie do osobnego.
+  nagłówka zależna od sesji dochodzi do istniejącego żądania `/api/cart/summary`, nie do osobnego, i nie powstaje
+  bez znacznika obecności (`store_present`, niżej): gość bez koszyka i sesji nie wysyła żadnego żądania nagłówka.
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
   na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish). Klient odczytów
   katalogu to `createCatalogClient` (limit czasu i `Accept-Encoding: identity`): Varnish trzyma jedną kopię gzip
@@ -106,9 +107,16 @@ Skill `store-bff`: wczytaj przed zmianą koszyka, kasy, logowania albo konta. Za
 - Fokus po odrzuceniu zamówienia: na komunikat (`role="alert"`, `tabIndex={-1}`), po 422 na pierwsze błędne pole.
 - `GET /auth/login` ma limit `STORE_LOGIN_RATE_LIMIT` (`docs/features/hardening/spec.md`, D4 i D5).
 - Token dostępu zamówienia gościa jest tylko we fragmencie adresu (`#`), nigdy w ścieżce ani zapytaniu.
-- Przełączniki wdrożenia (`GET /api/site`) czyta tylko przeglądarka (`SiteSwitchesProvider`); nie czytaj ich na
-  serwerze, żeby HTML był taki sam w każdym wdrożeniu. Odpowiedź trzyma też Varnish (5 minut, tag `pages`): zmiana
-  zmiennych wymaga purge `pages` (robi to wdrożenie).
+- Przełączniki wdrożenia (`readSiteSwitches`, `src/site-switches.ts`) czyta layout przy żądaniu i wpisuje do HTML
+  (`SiteSwitchesProvider`); przeglądarka nie robi osobnego żądania. HTML jest taki sam dla każdego klienta, a zmianę
+  zmiennych wprowadza purge `pages` po wdrożeniu (Job `purge-caches`). Nie czytaj w layoucie niczego, co zależy od
+  klienta.
+- Znacznik obecności `store_present` (`src/auth/presence.ts`, `src/lib/presence-marker.ts`): ciasteczko bez treści
+  (`1`), czytelne dla skryptu, ustawiane i czyszczone razem z ciasteczkami koszyka i sesji w BFF. Bez niego
+  `HeaderSession` nie woła `/api/cart/summary` (licznik 0, brak sesji, jak odpowiedź dla gościa). Niczego nie autoryzuje:
+  brakujący znacznik przy istniejącym koszyku albo sesji jest błędem (ukryty koszyk), więc BFF ustawia go przy każdej
+  odpowiedzi, która widzi koszyk albo sesję, a usuwa go tylko odczyt `summary` albo komenda koszyka, która nie widzi
+  żadnego z nich. Zalegający znacznik kosztuje jedno żądanie więcej, nie błąd.
 - Front niczego nie liczy i nie porównuje z zegarem przeglądarki; godziny formatuje jawnie w `Europe/Warsaw`.
 
 ## Sentry

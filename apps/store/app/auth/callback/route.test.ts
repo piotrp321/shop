@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { PRESENCE_COOKIE } from "@/auth/presence";
 import { LOGIN_COOKIE, readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
 import { getAuthDeps } from "@/auth/deps";
 import type { OidcClient } from "@/auth/oidc";
@@ -76,6 +77,21 @@ describe("GET /auth/callback", () => {
     // Neither tokens nor session data leave the server.
     expect(setCookies(response).join("\n")).not.toMatch(/new-access|new-refresh|new-id|user-7/);
     expect(response.headers.get("location")).not.toMatch(/new-access|new-refresh|new-id/);
+  });
+
+  it("sets the presence marker of the header next to the session cookie, readable by the page script", async () => {
+    const response = await callback("?code=abc&state=state-1", await startTransaction());
+
+    const cookie = cookieNamed(response, PRESENCE_COOKIE)!;
+    expect(cookie).toMatch(/^[^=]+=1;/);
+    expect(cookie).not.toMatch(/HttpOnly/i);
+    expect(cookie).toContain("Max-Age=2592000");
+  });
+
+  it("sets no marker when the login fails", async () => {
+    const response = await callback("?code=abc&state=other", await startTransaction());
+
+    expect(cookieNamed(response, PRESENCE_COOKIE)).toBeUndefined();
   });
 
   it("keeps the name and the e-mail of the id_token in the session without asking the API", async () => {
