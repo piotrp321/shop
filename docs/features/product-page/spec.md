@@ -126,8 +126,8 @@ panel → API: zmiana ceny / stanu / promocji / edycja produktu → outbox → R
   własne widoki `ProductPage*`), a adaptery `QueryBusProductPageOffers` (Cart_Infrastructure, `GetProductOffers`) i
   `QueryBusProductPageReviews` (Review_Infrastructure, `GetProductReviews`) pytają `query.bus`, bo Catalog nie zależy od
   Cart ani Review; `ProductPageJson` serializuje je do schematów `ProductOfferResponse` i `ProductReviews` (`$ref` w
-  `openapi.json`), więc ciało każdej części jest to samo co w jej własnym endpoincie (test porównuje je wprost). Odpowiedź ma tagi `catalog` `product-<id>` jak szczegóły, oferta i opinie, więc zmiana ceny, stanu,
-  produktu albo ocen purge'uje ją tak samo jak je (świeżość bez zmian); 404 jak szczegóły. Nieoczekiwany brak oferty
+  `openapi.json`), więc ciało każdej części jest to samo co w jej własnym endpoincie (test porównuje je wprost, także z promocją i opinią).
+  Odpowiedź ma tagi `catalog` `product-<id>` jak szczegóły, oferta i opinie, więc zmiana ceny, stanu, produktu albo ocen purge'uje ją tak samo jak je (świeżość bez zmian); 404 jak szczegóły. Nieoczekiwany brak oferty
   opublikowanego produktu to 500, którego Varnish nie zapisuje. Trzy osobne endpointy zostają: oferta służy listom,
   półce „Podobne” i BFF, opinie kolejnym stronom („Pokaż więcej”).
 

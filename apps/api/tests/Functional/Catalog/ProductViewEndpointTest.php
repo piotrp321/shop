@@ -9,6 +9,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\PriceHistoryRecordFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Factory\VariantPriceRecordFactory;
 use App\Tests\Integration\Inventory\StockFixture;
@@ -93,6 +94,38 @@ final class ProductViewEndpointTest extends WebTestCase
         self::assertTrue($viewHeaders->hasCacheControlDirective('public'));
         self::assertSame('60', $viewHeaders->getCacheControlDirective('max-age'));
         self::assertSame('3600', $viewHeaders->getCacheControlDirective('s-maxage'));
+    }
+
+    public function testAPromotionAndAPublishedReviewAreCarriedLikeTheirOwnEndpointsCarryThem(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $variantIds = $connection->fetchFirstColumn('SELECT id FROM catalog_product_variant WHERE product_id = ?', [$this->productId]);
+        $first = $variantIds[0];
+        $now = new \DateTimeImmutable('@'.time());
+        PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $first, 'changedAt' => $now->modify('-40 days'), 'grossAmount' => 30_000]);
+        $promotionId = (string) Uuid::v7();
+        $connection->executeStatement(
+            'INSERT INTO pricing_promotion (id, name, type, benefit_kind, benefit_value, combines_with_catalog, combines_with_cart, combines_with_code, combines_with_free_delivery, starts_at, ends_at, created_at, updated_at, version) VALUES (?, ?, \'catalog\', \'percent\', 20, false, true, true, true, ?, ?, NOW(), NOW(), 1)',
+            [$promotionId, 'Promocja', $now->modify('-1 day')->format(\DATE_ATOM), $now->modify('+5 days')->format(\DATE_ATOM)],
+        );
+        $connection->executeStatement('INSERT INTO pricing_promotion_variant (promotion_id, variant_id) VALUES (?, ?)', [$promotionId, $first]);
+        $connection->executeStatement(
+            "INSERT INTO review_product_review (id, product_id, customer_id, author_name, rating, body, status, submitted_at, moderated_at, moderated_by, version) VALUES (?, ?, 'customer-1', 'Anna N.', 5, 'Dobre.', 'approved', now(), now(), 'kc-staff-1', 2)",
+            [(string) Uuid::v7(), $this->productId],
+        );
+        $connection->executeStatement('INSERT INTO review_product_rating (product_id, stars_5) VALUES (?, 1)', [$this->productId]);
+
+        $view = $this->get('/api/v1/product-views/'.$this->publicId);
+        $offers = $this->get('/api/v1/product-offers?productId='.$this->productId);
+        $reviews = $this->get('/api/v1/products/'.$this->productId.'/reviews');
+
+        self::assertIsArray($offers['items']);
+        self::assertSame($offers['items'][0], $view['offer']);
+        self::assertSame($reviews, $view['reviews']);
+        self::assertIsArray($view['offer']);
+        self::assertIsArray($view['offer']['fromPromotion']);
+        self::assertIsArray($reviews['items']);
+        self::assertCount(1, $reviews['items']);
     }
 
     public function testAnUnknownNumberAndADraftAreNotFoundWithTheTagOfThePage(): void
