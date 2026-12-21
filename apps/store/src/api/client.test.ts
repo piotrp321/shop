@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import {
   addCartItem,
   BROWSER_TIMEOUT_MS,
+  CATALOG_READ_TIMEOUT_MS,
   changeCartItemQuantity,
   createApiClient,
   createCatalogClient,
@@ -757,11 +758,13 @@ describe("createApiClient with a limit of time", () => {
 describe("createCatalogClient", () => {
   it("asks for an uncompressed answer and keeps the limit of time of the catalog reads", async () => {
     const fetch = stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     await createCatalogClient("http://varnish.test").GET("/api/v1/categories");
     const request = (fetch.mock.calls as unknown as [Request][])[0][0];
     expect(request.headers.get("Accept-Encoding")).toBe("identity");
     expect(request.headers.has("Authorization")).toBe(false);
-    expect(request.signal.aborted).toBe(false);
+    expect(timeout).toHaveBeenCalledWith(CATALOG_READ_TIMEOUT_MS);
+    timeout.mockRestore();
   });
 });
 

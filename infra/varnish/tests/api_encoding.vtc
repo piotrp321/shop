@@ -8,6 +8,11 @@ server s1 -listen 127.0.0.1:80 {
 	expect req.url == "/api/v1/categories"
 	expect req.http.accept-encoding == "gzip"
 	txresp -hdr "Cache-Control: max-age=60, public" -hdr "Vary: Accept-Encoding" -hdr "Content-Type: application/json" -gzipbody "[{\"name\":\"Buty\"}]"
+	# A read Varnish passes (content is never cached) reaches the API as the store asked: uncompressed, and comes back so.
+	rxreq
+	expect req.url == "/api/v1/content/home"
+	expect req.http.accept-encoding == "identity"
+	txresp -hdr "Vary: Accept-Encoding" -hdr "Content-Type: application/json" -body "{\"home\":true}"
 } -start
 
 setenv VARNISH_PURGE_SECRET "s3cret"
@@ -42,4 +47,10 @@ client c1 {
 	expect resp.http.Content-Encoding == "gzip"
 	gunzip
 	expect resp.body == "[{\"name\":\"Buty\"}]"
+
+	txreq -url "/api/v1/content/home" -hdr "Accept-Encoding: identity"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.Content-Encoding == <undef>
+	expect resp.body == "{\"home\":true}"
 } -run

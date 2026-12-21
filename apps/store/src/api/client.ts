@@ -18,10 +18,14 @@ export function createApiClient(options: {
   fetch?: ClientOptions["fetch"];
   timeoutMs?: number;
 }): ApiClient {
+  const headers: Record<string, string> = { ...options.headers };
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
-    headers: options.accessToken || options.headers ? { ...options.headers, ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}) } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
   });
   const timeoutMs = options.timeoutMs;
   if (timeoutMs !== undefined) {
