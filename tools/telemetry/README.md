@@ -17,7 +17,8 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
 `http://127.0.0.1:<port>` (port 1–65535, bez ścieżki, użytkownika, zapytania i fragmentu): dane zostają na Macu.
 
 - `snippet`: wypisuje blok JSON z kluczem `env` do wklejenia do `~/.claude/settings.json`. Dzięki niemu sesje
-  interaktywne wysyłają telemetrię do stosu z `shop.source=interactive`. Blok ma zmienne eksportu i `OTEL_LOG_*=0`
+  interaktywne wysyłają telemetrię do stosu z `ash.source=interactive` (atrybut źródła wspólny dla wszystkich projektów
+  ASH w stosie; projekt i wersję ASH sesji daje jej plik sesji, niżej). Blok ma zmienne eksportu i `OTEL_LOG_*=0`
   (bez treści promptów, odpowiedzi, poleceń i wyników narzędzi), bez interwałów eksportu. Niczego nie zapisuje.
 - `check`: wysyła przez OTLP/HTTP (JSON) gauge `shop_telemetry_check` z losową wartością i co 2 s pyta Prometheusa przez
   proxy źródła danych Grafany (`GET <grafana>/api/datasources/proxy/uid/prometheus/api/v1/query`, anonimowy Viewer),
@@ -38,7 +39,11 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
   Zapisuje `sessions/<id>.json` w katalogu stanu `shop-metrics` (epik oraz policzone z transkryptu i transkryptów
   subagentów: projekt, tokeny na model i źródło, czas pierwszej i ostatniej wiadomości, liczba kompakcji, czas pracy
   jako suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut, czyli najdłuższe polecenie na pierwszym
-  planie; wiadomość strumieniowana liczy się raz), a następnie robi to samo dla sesji z ostatnich 45 dni, które nie mają
+  planie; wiadomość strumieniowana liczy się raz). Sesja, która wystartowała w tym repo (główny checkout albo worktree,
+  porównanie po `realpath`), dostaje też blok `"ash": {"project": "shop", "version": "ash-v2.5"}`: wersja to ostatni
+  tag `ash-v<x.y>` repo utworzony przed pierwszą wiadomością (`null` przed pierwszym tagiem), projekt to stała
+  `ASH_PROJECT` w `telemetry.py`; sesja innego projektu dostaje `"ash": null`. Plik zapisany przed wprowadzeniem bloku
+  jest zapisywany ponownie. Następnie robi to samo dla sesji z ostatnich 45 dni, które nie mają
   pliku, mają plik starszy od transkryptu albo bez którejś z tych wartości, w każdym projekcie. Wypisuje jedną linię, np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`,
   i kończy kodem `0`; kod `1` (jedna linia na stderr) tylko wtedy, gdy nie da się ustalić sesji albo jej transkryptu.
   Zgodności tokenów z telemetrią komenda nie sprawdza: pokazują ją panele „Zgodność tokenów” i „Sesje bez telemetrii”
@@ -73,7 +78,9 @@ Zmiana któregokolwiek z nich w stosie wymaga zmiany w `telemetry.py` (`DEFAULT_
 
 ## Dane w stosie
 
-- Każdy punkt z sesji CLI ma atrybut `shop.source=interactive`. Treści w stosie nie ma.
+- Każdy punkt z sesji CLI ma atrybut `ash.source=interactive`. Treści w stosie nie ma.
+- Projekty ASH i ich wersje stos rozróżnia po bloku `ash` plików sesji, nie po atrybucie punktów: blok ze `snippet`
+  jest globalny (`~/.claude/settings.json`), więc nie może nazwać projektu.
 - Źródłem kosztu (USD) i tokenów są narastające liczniki Prometheusa (`claude_code_cost_usage_USD_total`,
   `claude_code_token_usage_tokens_total`, sumowane `increase(... anchored)`). Zdarzenia w Lokim służą tylko do
   szczegółów pojedynczych żądań: zdarzenie wysłane w czasie uśpienia Maca przepada, więc ich sumy są zaniżone.

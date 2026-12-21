@@ -7,7 +7,7 @@ library only.
   telemetry.py session [--session ID]
 
 snippet: prints the JSON block with the key `env` for ~/.claude/settings.json of interactive sessions (the export
-variables and OTEL_LOG_*=0, shop.source=interactive, no export intervals); writes nothing.
+variables and OTEL_LOG_*=0, ash.source=interactive, no export intervals); writes nothing.
 The endpoint is only http://127.0.0.1:<port> (default: DEFAULT_TELEMETRY_ENDPOINT).
 
 check: sends the gauge shop_telemetry_check with a random value to the OTLP endpoint (OTLP/HTTP, JSON) and asks
@@ -28,9 +28,10 @@ under the epic of that session, when that one has a branch `epic/<name>`; nothin
 sessions/<id>.json in the shop-metrics state directory (epic, and from the transcript and its subagent transcripts:
 the project, the name of the directory the session started in without the worktree part; the tokens by model and
 source; the first and last message time; the active time, the sum of the gaps between consecutive entries not longer
-than 10 minutes; the number of compactions; the exporter of the stack shows them as ash_session_epic and
-ash_session_transcript_*, so the dashboard "ASH: sesje" has the session under its project and epic even when the
-telemetry lacks it), writes the same file for the sessions of the last 45 days that have none, whose file is older
+than 10 minutes; the number of compactions; and for a session that started in this repository the block ash: the ASH
+project `shop` and version, the last ash-v<x.y> tag of the repository created before the first message, or null; the
+exporter of the stack shows them as ash_session_epic and ash_session_transcript_*, so the dashboard "ASH: sesje" has the
+session under its ASH project, version and epic even when the telemetry lacks it), writes the same file for the sessions of the last 45 days that have none, whose file is older
 than the transcript or lacks a value written now, and prints one line. It does not read Grafana: the dashboard
 shows the consistency of the tokens with the transcript itself. The active-time counter of the client is not read: it
 adds the time the computer slept.
@@ -51,6 +52,7 @@ import time
 import datetime
 import functools
 import glob
+import subprocess
 
 DEFAULT_TELEMETRY_ENDPOINT = 'http://127.0.0.1:4318'   # OTLP/HTTP collector of the stack
 DEFAULT_GRAFANA = 'http://127.0.0.1:3030'
@@ -59,6 +61,8 @@ POLL_INTERVAL = 2.0            # seconds between the queries of `check`
 REQUEST_TIMEOUT = 5.0          # seconds of one HTTP request
 PROMETHEUS_UID = 'prometheus'  # uid of the Prometheus data source in the Grafana of the stack
 CHECK_METRIC = 'shop_telemetry_check'
+ASH_PROJECT = 'shop'           # the ASH project of this repository in the stack (the `ash` block of a session file)
+ASH_TAG = re.compile(r'ash-v[0-9]{1,4}(\.[0-9]{1,4}){0,3}')   # an ASH version tag, matched whole (not ash-v1-final)
 
 
 class SettingsError(Exception):
@@ -91,7 +95,7 @@ def snippet(endpoint):
     env = dict(EXPORT_ENV)
     env['OTEL_EXPORTER_OTLP_ENDPOINT'] = endpoint
     env.update(NO_CONTENT_ENV)
-    env['OTEL_RESOURCE_ATTRIBUTES'] = 'shop.source=interactive'
+    env['OTEL_RESOURCE_ATTRIBUTES'] = 'ash.source=interactive'
     return {'env': env}
 
 
@@ -194,6 +198,54 @@ def projects_dir():
     return os.path.expanduser('~/.claude/projects')
 
 
+def _git(directory, *args):
+    try:
+        done = subprocess.run(['git', '-C', directory] + list(args), capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+@functools.lru_cache(maxsize=None)
+def repo_root():
+    """The main checkout of this repository (also when the script runs in a worktree), or None without git."""
+    common = _git(os.path.dirname(os.path.abspath(__file__)), 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    return os.path.realpath(os.path.dirname(common.strip().rstrip('/'))) if common and common.strip() else None
+
+
+@functools.lru_cache(maxsize=None)
+def ash_tags(root):
+    """[(creation time, tag)] of the ASH version tags of the repository, oldest first."""
+    out = _git(root, 'for-each-ref', '--format=%(creatordate:unix) %(refname:short)', 'refs/tags/ash-v*') or ''
+    tags = []
+    for line in out.splitlines():
+        when, _, tag = line.partition(' ')
+        if when.isdigit() and ASH_TAG.fullmatch(tag):
+            tags.append((int(when), tag))
+    return sorted(tags)
+
+
+def ash_block(start_dir, first):
+    """The `ash` block of a session file: {project, version} for a session that started in this repository (its main
+    checkout or a worktree; a symlink that leads out of it does not count), the version being the last ASH tag created
+    before the first message (None before the first tag); None for a session of another project."""
+    root = repo_root()
+    if not root or not isinstance(start_dir, str):
+        return None
+    here = os.path.realpath(start_dir)
+    if here != root and not here.startswith(root + os.sep):
+        return None
+    try:
+        started = _parse_time(first)
+    except (TypeError, ValueError):
+        started = None
+    version = None
+    for when, tag in ash_tags(root):
+        if started is not None and when <= started:
+            version = tag
+    return {'project': ASH_PROJECT, 'version': version}
+
+
 def branch_rank(branch):
     """How well a branch names the work of a session: 3 `epic/<name>`, 2 another work branch, 1 the branch of the
     session itself (`claude/*`), 0 a trunk, a promotion candidate, a detached HEAD and anything that is no branch name."""
@@ -250,10 +302,10 @@ def summarize(path):
     """What the transcript (and its subagent transcripts) say about the session: first and last message time, the
     active time (the sum of the gaps between consecutive entries of all these files not longer than IDLE_GAP), the
     tokens by model and source (main, subagent) and, from the main transcript, the branch that names the work best
-    (branch_rank; the last one of the best rank), the project (the directory of the first entry without the worktree
-    part), the number of compactions and the session that launched this one (launched_by). A message is counted once
+    (branch_rank; the last one of the best rank), the start directory (start_dir: the directory of the first entry
+    without the worktree part, for ash_block only) and the project (its name), the number of compactions and the session that launched this one (launched_by). A message is counted once
     (a streamed message is written several times with the same id)."""
-    seen, first, last, times, branch, project, compactions, parent = {}, None, None, [], None, None, 0, None
+    seen, first, last, times, branch, start, compactions, parent = {}, None, None, [], None, None, 0, None
     files = [(path, 'main')] + [(f, 'subagent') for f in sorted(glob.glob(path[:-len('.jsonl')] + '/subagents/*.jsonl'))]
     for file, source in files:
         with open(file, encoding='utf-8', errors='replace') as handle:
@@ -276,8 +328,8 @@ def summarize(path):
                 if source == 'main':
                     if 0 < branch_rank(entry.get('gitBranch')) >= branch_rank(branch):
                         branch = entry['gitBranch']
-                    if project is None and isinstance(entry.get('cwd'), str):
-                        project = os.path.basename(entry['cwd'].split('/.claude/worktrees/', 1)[0].rstrip('/')) or None
+                    if start is None and isinstance(entry.get('cwd'), str):
+                        start = entry['cwd'].split('/.claude/worktrees/', 1)[0].rstrip('/') or None
                     compactions += entry.get('type') == 'system' and entry.get('subtype') == 'compact_boundary'
                     if entry.get('type') == 'derived-from':
                         parent = launched_by(entry) or parent
@@ -292,15 +344,20 @@ def summarize(path):
             cell[key] += value if isinstance(value, int) and value > 0 else 0
     times.sort()
     active = sum(later - earlier for earlier, later in zip(times, times[1:]) if later - earlier <= IDLE_GAP)
-    return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch, 'project': project,
-            'compactions': compactions, 'parent': parent, 'messages': len(seen), 'tokens': tokens}
+    return {'first': first, 'last': last, 'active_seconds': int(active), 'branch': branch,
+            'project': (os.path.basename(start) or None) if start else None, 'compactions': compactions,
+            'parent': parent, 'messages': len(seen), 'tokens': tokens, 'start_dir': start}
 
 
 def write_session(session_id, epic, summary):
-    """sessions/<session_id>.json in the state directory: epic (may be None) and the transcript summary."""
+    """sessions/<session_id>.json in the state directory: epic (may be None), the ASH project and version (ash_block;
+    None for another project) and the transcript summary. The starting directory itself is not written."""
     directory = os.path.join(state_dir(), 'sessions')
     os.makedirs(directory, exist_ok=True)
-    document = {'session_id': session_id, 'epic': epic, 'transcript': summary}
+    summary = dict(summary)
+    start_dir = summary.pop('start_dir', None)
+    document = {'session_id': session_id, 'epic': epic, 'ash': ash_block(start_dir, summary.get('first')),
+                'transcript': summary}
     target = os.path.join(directory, session_id + '.json')
     handle, temporary = tempfile.mkstemp(dir=directory, prefix='.' + session_id, suffix='.tmp')   # unique: parallel sessions
     with os.fdopen(handle, 'w', encoding='utf-8') as stream:
@@ -314,7 +371,7 @@ def write_session(session_id, epic, summary):
 
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
-    file lacks the newest value of the summary; for a session without a work branch of its own also when the
+    file lacks the newest value of the summary or the ash block; for a session without a work branch of its own also when the
     transcript of the session that launched it changed since (its epic may be the one of that session). The epic is
     always derived from the transcripts (session_epic); an epic written earlier is not kept. Number of files written.
     Time = last message, not the modification time of the file (an update of the app may touch old transcripts)."""
@@ -326,7 +383,8 @@ def backfill(days=BACKFILL_DAYS):
         target = os.path.join(state_dir(), 'sessions', session_id + '.json')
         try:
             with open(target, encoding='utf-8') as handle:
-                written = json.load(handle)['transcript']
+                document = json.load(handle)
+            written, _ = document['transcript'], document['ash']   # a file written before the ash block is refreshed
             follows = written['parent'] and branch_rank(written['branch']) < 2   # its epic may be the launcher's
             launcher = transcript_path(written['parent']) if follows else None
             if os.path.getmtime(target) >= max(os.path.getmtime(source) for source in (path, launcher) if source):
