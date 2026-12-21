@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 
 /**
  * The current slug path of a category address it no longer has (`GET /api/v1/categories/redirect`) through Varnish
@@ -12,7 +12,7 @@ export async function loadCategoryRedirect(path: string): Promise<string | null>
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  const { data, response } = await createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS }).GET("/api/v1/categories/redirect", { params: { query: { path } } });
+  const { data, response } = await createCatalogClient(baseUrl).GET("/api/v1/categories/redirect", { params: { query: { path } } });
   if (data === undefined) {
     if (response.status === 404 || response.status === 400) {
       return null;

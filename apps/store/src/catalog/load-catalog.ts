@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { isProductFacets, isProductOffer, isProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
 import type { ApiListQuery } from "./listing-query";
@@ -45,7 +45,7 @@ function catalogClient() {
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  return createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS });
+  return createCatalogClient(baseUrl);
 }
 
 /**

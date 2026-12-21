@@ -85,7 +85,7 @@ resources:
   # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
   # let the node starve it out of its Service. Two replicas of 200m each: two event loops and twice the weight, the most the deployment
   # wave of the budget leaves (with Elasticsearch at 1300m).
-  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.

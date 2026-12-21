@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import type { components } from "@/api/schema";
 
 export type HomeContent = components["schemas"]["HomeResponse"];
@@ -20,7 +20,7 @@ function contentClient() {
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  return createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS });
+  return createCatalogClient(baseUrl);
 }
 
 const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
