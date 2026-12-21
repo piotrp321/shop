@@ -356,8 +356,8 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * The aggregations of a group in the first multi search. The group without conditions is always the same request
-     * (whatever it counts in this listing), so the listings share its entry of the request cache.
+     * The aggregations of a group in the first multi search: what the group counts in this listing (the tokens, the
+     * brands and the parameters of its conditions).
      *
      * @return array<string, mixed>
      */

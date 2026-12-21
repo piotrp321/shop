@@ -64,29 +64,11 @@ final class ListingRequestTest extends TestCase
         [$lowest, $highest] = \array_slice($searches, -2);
         self::assertGreaterThan(2, \count($searches));
         self::assertSame(0, $facets['size']);
-        // Categories, axes, values and availability from one terms aggregation over the tokens; the brands and the
-        // parameters in a search of their own, so this one stays the same body as without them.
-        self::assertSame(['tokens'], array_keys(self::map($facets['aggs'])));
+        // Categories, axes, values and availability, the brands and the parameters of the same conditions: one search.
+        self::assertSame(['tokens', 'brands', 'attrs'], array_keys(self::map($facets['aggs'])));
         // The price range without options: the lowest "from" price and the highest price of a buyable product.
         self::assertSame([1, [['from_gross' => 'asc']]], [$lowest['size'], $lowest['sort']]);
         self::assertSame([1, [['max_gross' => 'desc']]], [$highest['size'], $highest['sort']]);
-    }
-
-    public function testTheFacetsOfASelectedAxisAloneAreTheSearchOfTheListingWithoutOptions(): void
-    {
-        $withoutOptions = $this->recording();
-        $this->search($withoutOptions)->facets(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
-        $withAnAxis = $this->recording();
-
-        $this->search($withAnAxis)->facets(new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
-
-        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $withAnAxis->paths());
-        [$searches] = $withAnAxis->multiSearches();
-        foreach ($searches as $facets) {
-            self::assertSame(0, $facets['size']);
-        }
-        // The same request, so the same entry of the request cache.
-        self::assertContains($withoutOptions->multiSearches()[0][0], $searches);
     }
 
     /**
