@@ -8,7 +8,7 @@ type Variables = Record<string, string | undefined>;
 
 export type SentryConfig = { dsn: string; environment: string | null; release: string | null; tracesSampleRate: number };
 
-/** What the browser gets in `/api/site`: never the sample rate (the browser does not trace). */
+/** What the browser gets in the HTML of the page (the site switches): never the sample rate (the browser does not trace). */
 export type BrowserSentryConfig = Pick<SentryConfig, "dsn" | "environment" | "release">;
 
 const text = (value: string | undefined): string | null => value?.trim() || null;

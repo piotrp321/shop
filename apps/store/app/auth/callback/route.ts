@@ -1,4 +1,5 @@
 import { cookieOptions, LOGIN_COOKIE, readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
+import { setPresence } from "@/auth/presence";
 import { sessionFromTokens } from "@/auth/refresh";
 import { clearLoginCookie, logFailure, redirectTo, withAuthDeps } from "@/auth/responses";
 import { sanitizeReturnTo } from "@/auth/return-to";
@@ -35,6 +36,7 @@ export const GET = withAuthDeps(async (request, { config, oidc, sessions, transa
 
     const response = redirectTo(new URL(sanitizeReturnTo(transaction.returnTo, config.storeUrl), config.storeUrl));
     response.cookies.set(SESSION_COOKIE, signValue(sessionId, config.sessionSecret), cookieOptions(config.storeUrl));
+    setPresence(response, config.storeUrl);
     applyGuestCartMerge(response, merge, config);
     return clearLoginCookie(response, config.storeUrl);
   } catch (error) {

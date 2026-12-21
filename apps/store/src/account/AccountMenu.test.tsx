@@ -1,23 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AccountSessionResult, loadSiteSwitches } from "@/api/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AccountSessionResult } from "@/api/client";
 import { SiteSwitchesProvider } from "@/components/SiteSwitches";
 import { AccountMenu } from "./AccountMenu";
 import { HeaderAccount } from "./header-account";
 
-vi.mock("@/api/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/api/client")>()),
-  loadSiteSwitches: vi.fn(),
-}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams("category=abc&page=2"),
 }));
-
-beforeEach(() => {
-  vi.mocked(loadSiteSwitches).mockReset();
-});
 
 /** The menu in the header, whose `HeaderSession` gives it the account read with the summary of the cart (`null`: loading). */
 const menu = (account: AccountSessionResult | null) => (
@@ -67,36 +59,24 @@ describe("AccountMenu", () => {
 });
 
 describe("AccountMenu with the site switches", () => {
-  const renderOnSite = (account: AccountSessionResult | null) => render(<SiteSwitchesProvider>{menu(account)}</SiteSwitchesProvider>);
+  const renderOnSite = (account: AccountSessionResult | null, customerAccounts: boolean) =>
+    render(<SiteSwitchesProvider switches={{ demoNotice: false, customerAccounts, sentry: null }}>{menu(account)}</SiteSwitchesProvider>);
 
   it("hides the login link when the customer accounts are off", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: false });
-    renderOnSite({ status: "ok", session: null });
-
-    await vi.waitFor(() => expect(loadSiteSwitches).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
-  });
-
-  it("does not show the login link before the switches are read, so it never flashes on a store without accounts", async () => {
-    vi.mocked(loadSiteSwitches).mockReturnValue(new Promise(() => {}));
-    renderOnSite({ status: "ok", session: null });
+    renderOnSite({ status: "ok", session: null }, false);
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
   });
 
-  it("shows the login link when the switches cannot be read (the default state)", async () => {
-    // loadSiteSwitches itself gives the defaults for a failed read.
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
-    renderOnSite({ status: "ok", session: null });
+  it("shows the login link when the customer accounts are on", async () => {
+    renderOnSite({ status: "ok", session: null }, true);
 
     expect(await screen.findByRole("link", { name: "Zaloguj się" })).toBeTruthy();
   });
 
   it("still shows a signed-in customer and the logout form when the customer accounts are off", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: false });
-    renderOnSite({ status: "ok", session: { name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" } });
+    renderOnSite({ status: "ok", session: { name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" } }, false);
 
     expect(await screen.findByText("Zalogowany jako Jan")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Wyloguj się" })).toBeTruthy();

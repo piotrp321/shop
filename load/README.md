@@ -57,17 +57,18 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/<ścieżka>` 20%, strona produktu
   `/p<id>-<slug>` 35%, wyszukiwarka `/szukaj/<fraza>` 25% (część listingów z filtrami albo sortowaniem, przepływy `category_filtered`
   i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”; numer strony listingu jest częścią adresu, `/<ścieżka>/<n>` i `/szukaj/<fraza>/<n>`, a filtry i sortowanie zostają w query), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
-  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/<ścieżka>`,
-  `/p<id>-<slug>`, `/szukaj/<fraza>`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
-  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`HeaderSession`). Iteracja to
-  nowa przeglądarka z jedną stroną, więc wysyła też `/api/site`, który przeglądarka trzyma 5 minut dla kolejnych stron.
-  Mają tag `kind=page` i `flow=page_site|page_cart_summary`, więc `kind=read` i przepływy stron zostają
-  takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
-  tu nie ma. Oba żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
+  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Przełączniki wdrożenia są w HTML, więc strona katalogu nie
+  wysyła już `/api/site`. Jedyne żądanie, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu, to
+  `/api/cart/summary` z sesją konta (`HeaderSession`), i tylko przeglądarka z ciasteczkiem `store_present`, które BFF
+  ustawia razem z koszykiem albo sesją. Iteracja to nowa przeglądarka z pustym słoikiem, więc po stronie katalogu nie
+  wysyła niczego; po przepływie `cart` (dodanie ustawia koszyk i znacznik) strona `/cart` ma już to żądanie
+  (`pageLoad` sprawdza znacznik w słoiku iteracji). Ma tag `kind=page` i `flow=page_cart_summary`, więc `kind=read`
+  i przepływy stron zostają takie, jak były, a to żądanie da się oddzielić w wynikach. Menu `/api/menu` sklep czyta
+  dopiero po otwarciu działu, więc go tu nie ma. Ma te same tagi `step` i `scenario` co strona, więc wchodzi do
   kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
-  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
-  to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
-  się z przebiegami sprzed tej zmiany.
+  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądanie przeglądarki,
+  a 503 to realny błąd. Liczba żądań na odsłonę (`/api/site` i summary na każdej stronie, potem tylko summary z koszykiem
+  albo sesją) zmieniła się, więc punktu nasycenia i `steady-rate` nie porównuje się z przebiegami sprzed tej zmiany.
 - Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
   (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
   zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane

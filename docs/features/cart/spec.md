@@ -490,6 +490,16 @@ zwracana.
   odnawiane przy każdym udanym zapisie. Podpis nie szyfruje wartości: identyfikator jest czytelny dla każdego, kto ma
   ciasteczko (np. w narzędziach przeglądarki). Podpis odrzuca wartości, których nie wydał sklep, zanim trafią do API,
   a `HttpOnly` chroni przed odczytem z JavaScriptu. Ważność koszyka rozstrzyga API (`expires_at`).
+- Ciasteczko `store_present` (znacznik obecności): wartość `1`, bez `HttpOnly` (czyta je skrypt nagłówka), `SameSite=Lax`,
+  `Path=/`, `Secure` jak wyżej, `Max-Age` 30 dni. Niczego nie autoryzuje i nie niesie danych: mówi tylko, że przeglądarka
+  może mieć koszyk albo sesję, więc nagłówek ma zapytać o `/api/cart/summary`. Ustawia je `/auth/callback` po zalogowaniu
+  i BFF koszyka przy każdej odpowiedzi (poza 503), która widzi sesję albo koszyk; odnawia je każdy `summary`. Usuwa je
+  `summary` albo komenda koszyka, która nie widzi ani sesji, ani ciasteczka koszyka (po wylogowaniu, złożeniu zamówienia
+  i końcu sesji znacznik zostaje do następnego `summary`, który go zdejmuje: kosztuje to jedno żądanie więcej). Brak
+  znacznika przy istniejącym koszyku albo sesji (ciasteczka sprzed wdrożenia znacznika, ręcznie usunięte ciasteczko)
+  naprawia pierwsze żądanie koszyka (BFF ustawia znacznik, nagłówek pokaże właściwy stan przy następnym załadowaniu
+  strony); do tego czasu nagłówek pokazuje stan gościa. To znane ograniczenie, bo nagłówek bez znacznika nie wysyła
+  żądania i przeglądarka nie może sprawdzić ciasteczek `HttpOnly`.
 - Ciasteczko `store_cart_notice`: znacznik `merge_truncated`, podpisane, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure`
   jak wyżej, `Max-Age` 5 minut.
 - Route handlery w `app/api/cart/` (odpowiedzi `Cache-Control: private, no-store`), owinięte w `withCartDeps`
@@ -577,7 +587,9 @@ zwracana.
   `aria-disabled` (nie `disabled`, więc fokus zostaje na nim, na karcie produktu też), także gdy wybór zmieni się w jego
   trakcie; komunikat „Dodano do koszyka” dotyczy tylko wariantu, dla którego powstał. HTML
   katalogu nie zależy od sesji.
-- `HeaderSession` w nagłówku czyta `/api/cart/summary`; `CartLink` to link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
+- `HeaderSession` w nagłówku czyta `/api/cart/summary` tylko, gdy jest ciasteczko `store_present`; bez niego (gość bez
+  koszyka i sesji) nie wysyła żądania i pokazuje licznik 0 oraz brak sesji, tak jak odpowiedź `summary` dla gościa;
+  `CartLink` to link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
   błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `HeaderSession` podaje komponentowi konta
   w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
@@ -831,6 +843,11 @@ Zakazane (brak reguły, Deptrac zgłasza błąd): `Catalog_*`, `Pricing_*`, `Inv
 
 ### Vitest (`apps/store`)
 
+- Znacznik `store_present` (`app/api/cart/presence.test.ts`, `app/auth/callback/route.test.ts`): ustawienie przy pierwszym dodaniu, przy
+  zalogowaniu i przy sesji bez znacznika, odnowienie przez `summary`, usunięcie przez `summary` bez koszyka i sesji,
+  przy zniszczonym albo sfałszowanym `store_cart`, po scaleniu przy zalogowaniu (zostaje: sesja), po 503 bez zmiany,
+  po wylogowaniu i 401 (zostaje do następnego `summary`), drugie okno z ciasteczkiem; `HeaderSession` bez znacznika
+  nie wysyła żądań.
 - BFF (`app/api/cart/**/route.test.ts`, `routes-unavailable.test.ts`, `src/cart/cookies.test.ts`): brak ciasteczka, gość, sesja, scalenie przed operacją (sukces usuwa `store_cart`, błąd go zostawia,
   `truncated` ustawia `store_cart_notice`), niepoprawny podpis, 404 gościa z jednym ponowieniem, 401 i 503 sesji,
   403 przy złym `Origin` i `Content-Type`, `no-store`, jednorazowy `notice`.

@@ -3,7 +3,7 @@ import exec from 'k6/execution';
 import { MIX, RSC_NAVIGATION_SHARE } from './config.js';
 import { pick, pickWeighted } from './data.js';
 import { categoryVisit, productPath, searchVisit } from './mix.js';
-import { storeGet, storeGetAll, storeGetRsc, storePost } from './http.js';
+import { storeBaseFor, storeGet, storeGetRsc, storePost } from './http.js';
 import { seeded } from './random.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
@@ -16,22 +16,31 @@ function ok(res, flow, kind, expected) {
 }
 
 // What the browser asks for on its own after the HTML of any page of the store, without a click (the layout of apps/store:
-// app/layout.tsx): the switches of the deployment (SiteSwitchesProvider, src/components/SiteSwitches.tsx) and the counter of the
-// cart with the session of the account (HeaderSession, src/cart/HeaderSession.tsx). An iteration is a new browser with one page, so it
-// asks for the switches too, which a browser keeps for five minutes of its later pages. They are
-// routes of the store, not of the API, and they bypass the caches of the pages. Tagged kind `page` and the flows `page_*`, so
-// the numbers of the pages (kind `read`) stay what they were and these can be told apart. The menu (/api/menu) is read only when
-// a menu is opened (DepartmentsMenu, MobileMenu), the static files and the images belong to other layers of cache: none of them is asked for.
-const PAGE_LOAD = [
-  ['page_site', '/api/site'], // served from the cache of Varnish (a hit for all but the first)
-  ['page_cart_summary', '/api/cart/summary'],
-];
+// app/layout.tsx): the counter of the cart with the session of the account (HeaderSession, src/cart/HeaderSession.tsx), and
+// only when the browser holds the presence marker the BFF sets together with a cart or a session (src/auth/presence.ts). A
+// browser without it (a guest who has not added anything) asks for nothing: the switches of the deployment are in the HTML.
+// So a view of an iteration, which is a new browser with an empty jar, makes this request only after a cart of its own has
+// been made (the flow `cart`). It is a route of the store, not of the API, and it bypasses the caches of the pages. Tagged
+// kind `page` and the flow `page_cart_summary`, so the numbers of the pages (kind `read`) stay what they were and it can be
+// told apart. The menu (/api/menu) is read only when a menu is opened (DepartmentsMenu, MobileMenu), the static files and the
+// images belong to other layers of cache: none of them is asked for.
+const PAGE_LOAD = [['page_cart_summary', '/api/cart/summary']];
+const PRESENCE_COOKIES = ['store_present', '__Host-store_present'];
 
 export const PAGE_FLOWS = PAGE_LOAD.map(([flow]) => flow);
 
+// Whether the browser of this iteration holds the presence marker (the jar of the iteration is its cookie store).
+function hasPresenceMarker(ctx) {
+  const cookies = ctx.jar.cookiesForURL(storeBaseFor('/api/cart/summary') + '/');
+  return PRESENCE_COOKIES.some((name) => cookies[name] !== undefined && cookies[name].length > 0);
+}
+
 export function pageLoad(ctx) {
-  // At once, as the browser sends them: one http.batch, every answer checked under its own flow.
-  storeGetAll(ctx, PAGE_LOAD, 'page').forEach((res, i) => ok(res, PAGE_LOAD[i][0], 'page'));
+  if (!hasPresenceMarker(ctx)) {
+    return;
+  }
+  // The answer is checked under its own flow.
+  PAGE_LOAD.forEach(([flow, path]) => ok(storeGet(ctx, path, flow, 'page'), flow, 'page'));
 }
 
 // A page of the catalog and what the browser asks for after it, or, for RSC_NAVIGATION_SHARE of the views, a navigation of the
@@ -76,6 +85,8 @@ export function cart(ctx, data) {
   addToCart(ctx, data, 'cart_add', 'cart');
   ok(storeGet(ctx, '/api/cart', 'cart_read', 'cart'), 'cart_read', 'cart');
   ok(storeGet(ctx, '/cart', 'cart_page', 'cart'), 'cart_page', 'cart');
+  // The page of the cart is a page of the store with the header: this browser holds a cart now, so the header asks for its counter.
+  pageLoad(ctx);
 }
 
 let counter = 0;

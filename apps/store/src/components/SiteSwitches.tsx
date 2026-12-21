@@ -1,36 +1,25 @@
 "use client";
 
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { DEFAULT_SITE_SWITCHES, loadSiteSwitches, type SiteSwitches } from "@/api/client";
 import { startBrowserSentry } from "@/observability/lazy";
+import type { SiteSwitches } from "@/site-switches";
 
-/** `loaded` is false until the read of `/api/site` ends (successfully or not); until then the switches are the defaults. */
-type SiteSwitchesState = Omit<SiteSwitches, "sentry"> & { loaded: boolean };
-
-// Without a provider (a component rendered alone) the state is the default one, already loaded.
-const DEFAULT_STATE = { demoNotice: DEFAULT_SITE_SWITCHES.demoNotice, customerAccounts: DEFAULT_SITE_SWITCHES.customerAccounts };
-const SiteSwitchesContext = createContext<SiteSwitchesState>({ ...DEFAULT_STATE, loaded: true });
+// Without a provider (a component rendered alone) the switches are those of a store without the variables.
+const SiteSwitchesContext = createContext<Omit<SiteSwitches, "sentry">>({ demoNotice: false, customerAccounts: true });
 
 /**
- * Reads the switches of the deployment once per page, in the browser (never on the server), so the HTML that Varnish
- * shares is the same in every deployment. A failed read leaves the defaults. With a configuration of Sentry it starts the
- * SDK of the browser, which is loaded only then (`@/observability/lazy`).
+ * Hands the switches of the deployment, which the root layout wrote into the HTML (`readSiteSwitches`), to the components
+ * of the page; the browser reads nothing. With a configuration of Sentry it starts the SDK of the browser, which is
+ * loaded only then (`@/observability/lazy`).
  */
-export function SiteSwitchesProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<SiteSwitchesState>({ ...DEFAULT_STATE, loaded: false });
+export function SiteSwitchesProvider({ switches, children }: { switches: SiteSwitches; children: ReactNode }) {
+  const { sentry, ...rest } = switches;
 
   useEffect(() => {
-    let active = true;
-    void loadSiteSwitches().then(({ sentry, ...switches }) => {
-      if (sentry) void startBrowserSentry(sentry);
-      if (active) setState({ ...switches, loaded: true });
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (sentry) void startBrowserSentry(sentry);
+  }, [sentry]);
 
-  return <SiteSwitchesContext value={state}>{children}</SiteSwitchesContext>;
+  return <SiteSwitchesContext value={rest}>{children}</SiteSwitchesContext>;
 }
 
 export const useSiteSwitches = () => useContext(SiteSwitchesContext);

@@ -2,13 +2,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSiteSwitches } from "@/api/client";
 import RootLayout from "./layout";
 
-vi.mock("@/api/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/api/client")>()),
-  loadSiteSwitches: vi.fn(),
-}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
@@ -26,7 +21,7 @@ class SilentResizeObserver {
   disconnect = vi.fn();
 }
 
-// The summary of the cart, with the session of the account: the one request of the header.
+// What the browser sends on its own after the HTML: nothing but the summary of the cart, and only with the presence marker.
 const browserFetch = vi.fn<(url: string) => Promise<Response>>();
 
 beforeEach(() => {
@@ -43,41 +38,50 @@ afterEach(() => {
 });
 
 describe("the root layout and the site switches", () => {
-  it("shows the demo bar pinned to the bottom of the window and one read of the switches serves the bar and the account box", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: false });
+  it("writes the demo bar and the switches of the account box into the HTML, and the browser asks for none of them", async () => {
+    vi.stubEnv("STORE_DEMO_NOTICE", "true");
+    vi.stubEnv("STORE_CUSTOMER_ACCOUNTS", "false");
     render(await layout(), { container: document });
 
-    const bar = await screen.findByText(NOTICE);
+    const bar = screen.getByText(NOTICE);
     expect(bar.getAttribute("role")).toBe("note");
     expect(bar.className).toContain("fixed");
     expect(bar.className).toContain("bottom-0");
     // Under the dialogs of the store (`z-50`).
     expect(bar.className).toContain("z-40");
-    await vi.waitFor(() => expect(browserFetch).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
-    expect(loadSiteSwitches).toHaveBeenCalledTimes(1);
+    expect(browserFetch).not.toHaveBeenCalled();
   });
 
-  it("shows the login link and no bar for the default switches", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
+  it("shows the login link and no bar for the default switches, with no request of the page at all for a guest without a cart", async () => {
     render(await layout(), { container: document });
 
     expect(await screen.findByRole("link", { name: "Zaloguj się" })).toBeTruthy();
     expect(screen.queryByText(NOTICE)).toBeNull();
-    // The account box and the counter of the cart share one request of the page.
-    expect(browserFetch.mock.calls.map(([url]) => url)).toEqual(["/api/cart/summary"]);
+    // No presence marker: neither the summary of the cart nor the session is asked for, and the counter shows an empty cart.
+    expect(browserFetch).not.toHaveBeenCalled();
+    expect(screen.getByTestId("cart-count").textContent).toBe("0");
   });
 
-  it("does not read the switches on the server: the HTML is the same whatever the variables are", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: false });
-    const without = renderToStaticMarkup(await layout());
-    vi.stubEnv("STORE_DEMO_NOTICE", "true");
-    vi.stubEnv("STORE_CUSTOMER_ACCOUNTS", "false");
-    const withVariables = renderToStaticMarkup(await layout());
+  it("asks for the summary of the cart, and only for it, when the presence marker is there", async () => {
+    document.cookie = "store_present=1; path=/";
+    try {
+      render(await layout(), { container: document });
 
-    expect(withVariables).toBe(without);
-    expect(without).not.toContain(NOTICE);
-    expect(loadSiteSwitches).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(browserFetch).toHaveBeenCalledTimes(1));
+      expect(browserFetch.mock.calls.map(([url]) => url)).toEqual(["/api/cart/summary"]);
+    } finally {
+      document.cookie = "store_present=; path=/; max-age=0";
+    }
+  });
+
+  it("is the same HTML for every visitor of a deployment and differs between deployments only by the switches", async () => {
+    const first = renderToStaticMarkup(await layout());
+    expect(renderToStaticMarkup(await layout())).toBe(first);
+    expect(first).not.toContain(NOTICE);
+
+    vi.stubEnv("STORE_DEMO_NOTICE", "true");
+    expect(renderToStaticMarkup(await layout())).toContain(NOTICE);
   });
 });
