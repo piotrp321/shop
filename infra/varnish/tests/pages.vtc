@@ -82,6 +82,18 @@ server s1 -listen 127.0.0.1:3000 {
 	expect req.url == "/regulamin?utm_source=x"
 	txresp -hdr "Content-Type: text/html" -body "terms"
 
+	# The shell of the cart is a cached kind: the same HTML for everyone, so nothing of the client reaches its render. A
+	# parameter it does not read is not cached.
+	rxreq
+	expect req.url == "/cart"
+	expect req.http.Cookie == <undef>
+	expect req.http.Authorization == <undef>
+	txresp -hdr "Content-Type: text/html; charset=utf-8" -hdr "Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate" -body "cart shell"
+	rxreq
+	expect req.url == "/cart?foo=1"
+	expect req.http.Cookie == "s=1"
+	txresp -hdr "Content-Type: text/html" -body "cart with a parameter"
+
 	# Never stored: an error, a response with a cookie, a response other than HTML.
 	loop 2 {
 		rxreq
@@ -225,6 +237,20 @@ client c1 {
 	rxresp
 	expect resp.body == "terms"
 
+	txreq -url "/cart" -hdr "Cookie: store_cart=a.b; store_present=1" -hdr "Authorization: Bearer t"
+	rxresp
+	expect resp.body == "cart shell"
+	expect resp.http.X-Cache == "MISS"
+	expect resp.http.Cache-Control == "no-cache"
+	expect resp.http.xkey == <undef>
+	txreq -url "/cart?utm_source=x" -hdr "Cookie: store_cart=c.d"
+	rxresp
+	expect resp.body == "cart shell"
+	expect resp.http.X-Cache == "HIT"
+	txreq -url "/cart?foo=1" -hdr "Cookie: s=1"
+	rxresp
+	expect resp.body == "cart with a parameter"
+
 	loop 2 {
 		txreq -url "/p9"
 		rxresp
@@ -268,11 +294,11 @@ client c3 {
 	expect resp.http.X-Cache == "HIT"
 } -run
 
-# The deployment: every page left (listing, product, two searches), and nothing of the API.
+# The deployment: every page left (listing, product, two searches, the cart), and nothing of the API.
 client c4 -connect ${v1_purge_sock} {
 	txreq -req PURGE -url "/" -hdr "xkey-purge: pages" -hdr "X-Purge-Token: s3cret"
 	rxresp
-	expect resp.reason == "Purged 4"
+	expect resp.reason == "Purged 5"
 } -run
 
 client c5 {
@@ -281,5 +307,5 @@ client c5 {
 	expect resp.body == "h2"
 } -run
 
-varnish v1 -expect cache_hit == 7
-varnish v1 -expect backend_req == 31
+varnish v1 -expect cache_hit == 8
+varnish v1 -expect backend_req == 33

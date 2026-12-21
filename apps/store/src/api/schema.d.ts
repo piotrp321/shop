@@ -118,8 +118,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a guest cart
-         * @description A new, empty cart with a random id, which is also the key to it. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it. No body is read.
+         * Create a guest cart, empty or with its first line
+         * @description A new cart with a random id, which is also the key to it. Without a body the cart is empty. With the body of `addGuestCartItem` the cart holds that line, made in the same step and judged like an addition (the variant must have a current price and enough available units; the quantity is 1–99); a refused line makes no cart. Only the rate limit of the creation counts. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it.
          */
         post: operations["createGuestCart"];
         delete?: never;
@@ -3204,9 +3204,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddCartItemRequest"];
+            };
+        };
         responses: {
-            /** @description The empty cart; `Location` is its address. */
+            /** @description The cart (empty, or with the line of the body); `Location` is its address. */
             201: {
                 headers: {
                     /** @description Address of the cart. */
@@ -3217,8 +3221,53 @@ export interface operations {
                     "application/json": components["schemas"]["CartView"];
                 };
             };
+            /** @description The body is given and is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such variant in Catalog (problem details). No cart is made. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description More than 99 units of the variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`). No cart is made. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and a key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`). No cart is made. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

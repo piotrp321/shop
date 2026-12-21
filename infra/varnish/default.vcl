@@ -144,7 +144,8 @@ sub page_recv {
     }
     # The paths of the store (docs/features/storefront-urls/spec.md): a product `/p<public id>-<slug>`, the list of all
     # products `/` and its pages `/<n>`, a category `/<slug>/…` (at most 4 slugs) and its pages, a search
-    # `/szukaj/<phrase>` and its pages. A category path never starts with a route of the store (`CategorySlug::RESERVED_AT_ROOT`
+    # `/szukaj/<phrase>` and its pages, and the shell of the cart `/cart` (the same HTML for everyone: the lines of the
+    # cart are read by the browser from the BFF). A category path never starts with a route of the store (`CategorySlug::RESERVED_AT_ROOT`
     # in the API, the same list here): those pages depend on the session and must keep the cookies. A phrase is cached
     # only in the spelling of encodeURIComponent with upper-case escapes, the one the store links to: any other spelling
     # of the same phrase (lower-case escapes, an escape of a letter, a digit or `-_.!~*'()`) is passed, so it cannot make a
@@ -157,6 +158,8 @@ sub page_recv {
             req.url !~ "^/szukaj/[^/?]*%(2[17-9ADE]|3[0-9]|4[1-9A-F]|5[0-9AF]|6[1-9A-F]|7[0-9AE])") {
         # An escape of a character encodeURIComponent leaves as it is (`%62` for `b`) is another spelling: passed.
         set req.http.X-Shop-Page = "search";
+    } elsif (req.url ~ "^/cart(\?|$)") {
+        set req.http.X-Shop-Page = "cart";
     } elsif (req.url ~ "^(/[a-z0-9]+(-[a-z0-9]+)*){1,4}(/[1-9][0-9]{0,8})?(\?|$)" &&
             req.url !~ "^/(api|auth|cart|checkout|dostawa-i-platnosci|konto|kontakt|o-demo|polityka-prywatnosci|regulamin|sitemaps|szukaj|ulubione|zamowienie|zwroty-i-reklamacje)(/|\?|$)") {
         set req.http.X-Shop-Page = "listing";
@@ -187,7 +190,7 @@ sub page_recv {
     # parameters the page ignores (F2, F14). The page and
     # the phrase are in the path, never in the query.
     set req.http.X-Shop-Query = regsub(req.url, "^[^?]*\?", "&");
-    if (req.http.X-Shop-Page == "product") {
+    if (req.http.X-Shop-Page == "product" || req.http.X-Shop-Page == "cart") {
         unset req.http.X-Shop-Page;
     } elsif (req.http.X-Shop-Query ~ "&(sort|cena-od|cena-do|dostepne|kategoria)=[^&]*&\1=") {
         unset req.http.X-Shop-Page;

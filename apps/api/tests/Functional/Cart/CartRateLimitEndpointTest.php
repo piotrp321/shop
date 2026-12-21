@@ -61,6 +61,30 @@ final class CartRateLimitEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201, 'another address has its own limit');
     }
 
+    public function testACartCreatedWithItsFirstLineCountsOnlyAgainstTheLimitOfTheCreation(): void
+    {
+        $this->from(self::ADDRESS);
+        $shoes = $this->variant(10_000, 500);
+        $body = json_encode(['variantId' => $shoes, 'quantity' => 1], \JSON_THROW_ON_ERROR);
+        $cart = null;
+        for ($attempt = 1; $attempt <= self::CREATE_LIMIT; ++$attempt) {
+            $created = $this->request('POST', '/api/v1/guest-carts', $body);
+            self::assertResponseStatusCodeSame(201);
+            \assert(\is_string($created['id']));
+            $cart ??= '/api/v1/guest-carts/'.$created['id'];
+        }
+        $carts = $this->guestCarts();
+
+        $this->assertTooManyRequests($this->request('POST', '/api/v1/guest-carts', $body));
+        self::assertSame($carts, $this->guestCarts(), 'no cart is made');
+
+        for ($write = 1; $write <= self::WRITE_LIMIT; ++$write) {
+            $this->request('POST', $cart.'/items', $body);
+            self::assertResponseStatusCodeSame(200, 'the first lines used none of the limit of the changes');
+        }
+        $this->assertTooManyRequests($this->request('POST', $cart.'/items', $body));
+    }
+
     public function testAddChangeAndRemoveOfLinesShareOneLimitPerAddressAcrossCartsAndARefusalChangesNothing(): void
     {
         $this->from(self::ADDRESS);
