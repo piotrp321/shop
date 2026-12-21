@@ -387,8 +387,8 @@ kontroli zgodności.
 ## W10 w klastrze: strony przez Varnisha
 
 Etap `shop` celu `make -C infra/k8s measure` (decyzja właściciela 2026-12-20) wysyła strony sklepu przez Service `varnish`
-z nagłówkiem `Host` publicznego adresu sklepu (`STORE_HOST`), jak ruch z ingressu. Trasy `CHECKOUT_PATHS` (kasa, koszyk,
-logowanie, paczki JS) idą do `store-checkout:3000`, a API do `http://api` (bez Varnisha), tak jak je rozdziela
+z nagłówkiem `Host` publicznego adresu sklepu (`STORE_HOST`), jak ruch z ingressu. Trasy `CHECKOUT_PATHS` (kasa, BFF koszyka,
+logowanie, paczki JS) idą do `store-checkout:3000`, a powłoka `/cart` do Varnisha jak strony katalogu, a API do `http://api` (bez Varnisha), tak jak je rozdziela
 ingress. Model ruchu to `TRAFFIC=realistic` (domyślny w `shop.js`; zmienia go tylko `MEASURE_SHOP_ENV`). W10 mierzy więc
 sklep z cache HTML Varnisha; zimną ścieżkę renderu pilnują W1 i W9. Po przebiegu `shop-varnish.txt` w `MEASURE_OUT` podaje
 trafienia i chybienia Varnisha z `varnishstat` (różnica liczników sprzed i po przebiegu).

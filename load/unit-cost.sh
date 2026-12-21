@@ -25,6 +25,8 @@
 #   UNIT_ROWS                the rows to run (default all, idle always first: without it nothing is subtracted)
 #   UNIT_HIT_ADDRESSES=10    the addresses of a -hit row
 #   UNIT_SEED=<unix time>    the seed of the list of addresses (baseline.py urls --seed); a new one gives addresses Varnish has not seen
+#   UNIT_STORE_URL           compose: the address k6 sends the pages and the BFF to (default http://store:3000, no cache; http://varnish
+#                            for the shell of the cart, a page of Varnish like the ingress sends it)
 #   UNIT_PANEL_MIX           a mix file of load/panel_mix.py (compose: drawn when not given)
 #   UNIT_BACKEND=compose|cluster; cluster also: UNIT_POD (the pod of the clients: containers py and k6, /w shared, the token
 #                            of the panel in /token), KUBECONFIG, KUBE_NAMESPACE=shop, UNIT_STORE_ORIGIN (the public address of the
@@ -113,7 +115,7 @@ case "$backend" in
       docker exec -w /out $envs "$name-k6" k6 run --quiet "/load/$1"
     }
     pull() { cp "$work/$1" "$2"; }
-    k6_store="STORE_URL=http://store:3000"
+    k6_store="STORE_URL=${UNIT_STORE_URL:-http://store:3000}"
     k6_checkout="CHECKOUT_URL=http://store:3000"
     k6_api="API_URL=http://api"
     k6_keycloak="KEYCLOAK_URL=http://keycloak:8080"

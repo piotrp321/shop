@@ -22,7 +22,8 @@ export const checkoutUrl = trimmed(text('CHECKOUT_URL', storeUrl));
 // 0 by default; the benchmark of docs/features/frontend-cache/spec.md sets it. Drawn from a stream of its own, so the pages
 // visited stay the same for any share.
 export const RSC_NAVIGATION_SHARE = Math.min(1, Math.max(0, Number(text('RSC_NAVIGATION_SHARE', '0')) || 0));
-export const CHECKOUT_PATHS = ['/cart', '/checkout', '/auth', '/_next/static', '/api/cart', '/api/checkout'];
+// `/cart` is not among them: its shell is a page of Varnish (X-Shop-Page: cart), served from `store` like the catalog.
+export const CHECKOUT_PATHS = ['/checkout', '/auth', '/_next/static', '/api/cart', '/api/checkout'];
 // The public address of the store (its STORE_URL): the BFF of the store refuses a write whose Origin is another one.
 export const storeOrigin = trimmed(text('STORE_ORIGIN', storeUrl));
 
