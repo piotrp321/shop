@@ -61,7 +61,7 @@ final class QueryBusProductCatalog implements ProductCatalog
             return [];
         }
 
-        $lists = $this->ask(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $ids), includeDrafts: $includeDrafts));
+        $lists = $this->ask(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $ids), includeDrafts: $includeDrafts, withName: false));
 
         return array_values(array_map(static function (mixed $list): ProductVariants {
             \assert($list instanceof ProductVariantList);

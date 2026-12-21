@@ -96,7 +96,7 @@ final class FakeVariantSource implements VariantSource
         return [];
     }
 
-    public function ofProducts(array $ids): array
+    public function ofProducts(array $ids, bool $withDetails = true): array
     {
         $this->calls[] = 'ofProducts';
         $wanted = array_map(static fn (ProductId $id): string => $id->toString(), $ids);
