@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 
-import Cart from "./cart/page";
+import { CartPage } from "@/cart/CartPage";
 import RootLayout from "./layout";
 
 const json = (body: unknown, status = 200) =>
@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) =>
 
 const render = async (tree: "ok" | "failing") => {
   vi.stubGlobal("fetch", vi.fn(async () => (tree === "ok" ? json(TREE) : json({ status: 503 }, 503))));
-  const layout = await RootLayout({ children: <Cart /> } as unknown as Parameters<typeof RootLayout>[0]);
+  const layout = await RootLayout({ children: <CartPage /> } as unknown as Parameters<typeof RootLayout>[0]);
   return renderToStaticMarkup(layout);
 };
 
@@ -40,7 +40,7 @@ describe("the root layout", () => {
     expect(html).toContain('href="/"');
   });
 
-  it("renders the header without the menu, logs on the server and still renders the cart page when the tree fails", async () => {
+  it("renders the header without the menu, logs on the server and still renders a page that does not read the catalog when the tree fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const html = await render("failing");
     expect(html).not.toContain("Wszystkie działy");
@@ -69,5 +69,4 @@ describe("the root layout", () => {
     expect(footer).toContain('href="/bieganie/buty"');
     expect(footer).not.toContain("/bieganie/buty/trailowe");
   });
-
 });

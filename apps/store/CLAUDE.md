@@ -26,6 +26,9 @@ blokuje ESLint.
   drzewo stron katalogu czyta `loadCategoryTreeForRequest()` (ścisły), a łagodny `loadMenuCategories()` tylko layout.
 - HTML strony katalogu nie zależy od sesji, nagłówków ani parametrów spoza listy F2 specyfikacji: klucz Varnisha to
   znormalizowany adres. Nowy parametr listingu dopisz do listy w VCL (`infra/varnish/default.vcl`) i do jej testu VTC.
+- Powłoka `/cart` jest też stroną Varnisha (`X-Shop-Page: cart`): czeka na `loadCategoryTreeForRequest()` jak strona
+  katalogu i nie czyta ciasteczek ani nagłówków; pozycje, liczniki i sesję czyta przeglądarka z BFF. Dane zależne od
+  klienta w jej renderze (także w `CartPage` po stronie serwera) psują cache dla wszystkich.
 - Adresy katalogu składają wyłącznie funkcje `src/catalog/catalog-href.ts` (rozbiór ścieżki też tam); nowa trasa
   w korzeniu `app/` to slug zarezerwowany: dopisz ją do `CategorySlug::RESERVED_AT_ROOT` w API i do wyjątków listingu
   w VCL.

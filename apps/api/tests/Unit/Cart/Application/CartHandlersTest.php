@@ -75,6 +75,49 @@ final class CartHandlersTest extends TestCase
         self::assertSame(['summaries' => [], 'current' => [], 'of' => []], $this->products->calls());
     }
 
+    public function testCreateGuestCartWithTheFirstLineStoresTheCartWithItsLineOnce(): void
+    {
+        $this->products->variant(self::A, 'Buty', 1000, 5);
+
+        $view = $this->createGuestCart(self::A, 2);
+
+        self::assertNotNull($view->id);
+        self::assertSame(2, $view->totals->itemCount);
+        self::assertCount(1, $view->lines);
+        $stored = $this->carts->find(CartId::fromString($view->id));
+        self::assertNotNull($stored);
+        self::assertCount(1, $stored->lines());
+        self::assertSame(0, $this->carts->saves);
+        self::assertSame(1, $this->carts->count());
+    }
+
+    /**
+     * @param class-string<\Throwable> $expected
+     */
+    #[DataProvider('refusedAdditions')]
+    public function testARefusedFirstLineStoresNoCart(?int $gross, int $available, string $expected): void
+    {
+        $this->products->variant(self::A, 'Buty', $gross, $available);
+
+        try {
+            $this->createGuestCart(self::A, 2);
+            self::fail('The first line should have been refused.');
+        } catch (\Throwable $e) {
+            self::assertInstanceOf($expected, $e);
+        }
+        self::assertSame(0, $this->carts->count());
+    }
+
+    public function testAFirstLineOfAVariantIdThatIsNotAUuidStoresNoCart(): void
+    {
+        try {
+            $this->createGuestCart('not-a-uuid', 1);
+            self::fail('The first line should have been refused.');
+        } catch (ProductNotFound) {
+        }
+        self::assertSame(0, $this->carts->count());
+    }
+
     public function testGuestAddsChangesAndRemovesItems(): void
     {
         $cart = $this->guest();
@@ -406,9 +449,9 @@ final class CartHandlersTest extends TestCase
         self::assertSame(['summaries' => [], 'current' => [], 'of' => []], $this->products->calls());
     }
 
-    public function createGuestCart(): CartView
+    public function createGuestCart(?string $variantId = null, ?int $quantity = null): CartView
     {
-        return new CreateGuestCartHandler($this->carts, new CartViewBuilder($this->products, new FakeCartDelivery()), $this->clock)(new CreateGuestCart());
+        return new CreateGuestCartHandler($this->carts, new CartViewBuilder($this->products, new FakeCartDelivery()), $this->loader(), $this->clock)(new CreateGuestCart($variantId, $quantity));
     }
 
     public function add(CartRef $cart, string $variantId, int $quantity): CartView

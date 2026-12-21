@@ -39,9 +39,9 @@ function result<T>({ data, error, response }: Answer<T>): ApiResult<T> {
   };
 }
 
-/** `POST /api/v1/guest-carts`: a new, empty cart. */
-export async function createGuestCart(client: ApiClient): Promise<ApiResult<CartView>> {
-  return result(await client.POST("/api/v1/guest-carts", init));
+/** `POST /api/v1/guest-carts`: a new cart, holding the first line when one is given (one step, judged like an addition). */
+export async function createGuestCart(client: ApiClient, firstLine?: { variantId: string; quantity: number }): Promise<ApiResult<CartView>> {
+  return result(await client.POST("/api/v1/guest-carts", firstLine === undefined ? init : { ...init, body: firstLine }));
 }
 
 /** `POST /api/v1/me/cart/merge`: moves the guest cart into the cart of the customer whose access token the client carries. */

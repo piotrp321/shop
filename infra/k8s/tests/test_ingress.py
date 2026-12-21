@@ -139,7 +139,7 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([("/", "Prefix", "varnish", 80)], paths_of(ingresses["store"]), case)
             self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-api"]["spec"]["rules"][0]["host"], case)
 
-    def test_the_cart_the_checkout_the_login_and_the_js_chunks_go_to_store_checkout(self):
+    def test_the_checkout_the_login_the_js_chunks_and_the_cart_bff_go_to_store_checkout(self):
         """R6 of docs/features/overload-protection/spec.md: a dead or overloaded `store` does not stop the cart and the checkout.
         The pages and the RSC answers are streamed (no buffering); the routes of the BFF keep the limit of the body of `/api/`."""
         for case in ("prod", "ci"):
@@ -148,7 +148,7 @@ class IngressTest(unittest.TestCase):
             pages, api = ingresses["store-checkout"], ingresses["store-checkout-api"]
             self.assertEqual({host}, {pages["spec"]["rules"][0]["host"], api["spec"]["rules"][0]["host"]}, case)
             self.assertEqual(
-                [(path, "Prefix", "store-checkout", 3000) for path in ("/cart", "/checkout", "/auth", "/_next/static")], paths_of(pages), case,
+                [(path, "Prefix", "store-checkout", 3000) for path in ("/checkout", "/auth", "/_next/static")], paths_of(pages), case,
             )
             self.assertNotIn(BUFFERING, middlewares_of(pages), case)
             self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout")], paths_of(api), case)
@@ -166,7 +166,7 @@ class IngressTest(unittest.TestCase):
                 self.assertNotIn(domain, hosts.values(), case)
 
     def test_the_pages_of_the_store_go_through_varnish_without_buffering(self):
-        """The cache of the store pages (docs/features/frontend-cache/spec.md): every path of the host but the cart, the checkout, the login,
+        """The cache of the store pages (docs/features/frontend-cache/spec.md): every path of the host but the checkout, the login,
         the chunks and the BFF goes to Varnish, which also serves the sitemap from Garage; the pages are streamed, never buffered."""
         for case in ("prod", "ci"):
             store = {name(i): i for i in of_kind(case, "Ingress")}["store"]

@@ -44,7 +44,7 @@ if (typeof mix.classes !== 'object' || mix.classes === null || Object.keys(mix.c
 const classNames = Object.keys(mix.classes);
 const classWeights = classNames.map((name) => [name, mix.weights[name]]);
 const worstClasses = (mix.worst || []).filter((name) => mix.classes[name]);
-const SHOP_CLASSES = ['shop_listing', 'shop_cart_create', 'shop_cart_add', 'shop_cart_get', 'shop_cart_change'];
+const SHOP_CLASSES = ['shop_listing', 'shop_cart_create', 'shop_cart_get', 'shop_cart_change'];
 
 function weighted(pairs) {
   let point = Math.random() * pairs.reduce((sum, [, weight]) => sum + weight, 0);
@@ -169,19 +169,16 @@ function shopSend(method, cls, path, body, ip) {
   return res;
 }
 
-// W5: a cart is made, a variant (one with at least 2 available units, see setup) added, the cart read and the quantity changed.
+// W5: a cart is made with its first line (one request, as the BFF of the store makes it: a variant with at least 2
+// available units, see setup), the cart read and the quantity changed.
 export function shopCart(data) {
   const ip = nextIp(23);
-  const created = shopSend('POST', 'shop_cart_create', '/api/v1/guest-carts', null, ip);
+  const variantId = pick(data.variants).variantId;
+  const created = shopSend('POST', 'shop_cart_create', '/api/v1/guest-carts', { variantId, quantity: 1 }, ip);
   if (created.status !== 201) {
     return;
   }
   const id = created.json('id');
-  const variantId = pick(data.variants).variantId;
-  const added = shopSend('POST', 'shop_cart_add', `/api/v1/guest-carts/${id}/items`, { variantId, quantity: 1 }, ip);
-  if (added.status !== 200) {
-    return;
-  }
   shopGet('shop_cart_get', `/api/v1/guest-carts/${id}`, ip);
   shopSend('PUT', 'shop_cart_change', `/api/v1/guest-carts/${id}/items/${variantId}`, { quantity: 2 }, ip);
 }
