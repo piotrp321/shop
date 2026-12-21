@@ -253,13 +253,15 @@ płatności demo.
     pamięci węzła kubelet usuwałby najpierw sklep.
   - Request `store-checkout` pokrywa zmierzony szczyt. Limit to jego dwukrotność, bo OOM tego procesu zatrzymuje
     koszyk i kasę.
-  - Limit `store` to 1,5 Gi (zob. niżej, `NODE_OPTIONS`); przeciążenie renderów i jego pamięć należą do PERF-5 (D16).
+  - Tabela wyżej to zmierzone wartości z R6; obecny limit `store` to 1,5 Gi (zob. niżej, `NODE_OPTIONS`). Przeciążenie
+    renderów i jego pamięć należą do PERF-5 (D16).
   - `store` ma `NODE_OPTIONS=--max-old-space-size=2048` (`store.maxOldSpaceMiB` w chartcie; `store-checkout` bez niego). V8
     wylicza limit starej przestrzeni z limitu pamięci kontenera (536 MB przy 1 Gi) i przy niskim limicie mniej rozszerza
     stertę, więc GC (wątki `node-V8Worker`) zabiera 20–30% CPU renderu; 2048 MB daje zachowanie jak bez limitu. Koszt:
     szczyt pamięci o ok. 110 MB pod obciążeniem (64 równoległe żądania: 540–575 → 656–685 MB). Przy przeciążeniu
-    (400 równoległych żądań na jeden pod) sterta rośnie do limitu kontenera, więc limit `store` wzrósł z 1 Gi do 1,5 Gi
-    (request bez zmiany): zapas pod przeciążeniem nie jest mniejszy niż przy 1 Gi bez flagi (wyniki: PR 1577).
+    (400 równoległych żądań na jeden pod) sterta rośnie do limitu kontenera, dlatego limit `store` to 1,5 Gi (request 512 Mi):
+    szczyt 881–1330 MiB bez zdarzeń `max` i OOM, czyli zapas co najmniej ok. 200 MiB (z limitem 1 Gi i bez flagi szczyt
+    783–935 MiB, zapas od ok. 90 MiB).
     Limity nie wchodzą do budżetu węzła (`tests/budget.py` liczy requesty), więc budżet się nie zmienia; 4 repliki po
     +512 Mi to +2 GiB limitów (nadmiar, który kontroluje Grafana: restarty, OOM kill, PSI pamięci).
     `store-checkout` (512 Mi) przy tej wartości dochodziło do limitu, dlatego jej nie dostaje.
