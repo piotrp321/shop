@@ -272,7 +272,13 @@ sub page_backend_response {
         set beresp.ttl = 24h;
     }
     # The longest a copy may be served after a failed render; while the store renders, req.grace limits it (F5, F6).
-    set beresp.grace = 1h;
+    # A search with filters or a sort (the query that is left after the normalization) is hardly ever asked for twice,
+    # so its copy would only hold the storage for that hour: it leaves with the grace of a working store.
+    if (bereq.http.X-Shop-Page == "search" && bereq.url ~ "\?") {
+        set beresp.grace = 2s;
+    } else {
+        set beresp.grace = 1h;
+    }
     # The tags of the purges (F7): every page has `pages` (the deployment) and `catalog` (the category tree of its menu).
     if (bereq.http.X-Shop-Page == "product") {
         set beresp.http.xkey = "pages catalog product-page-" + regsub(bereq.url, "^/p([0-9]+).*$", "\1");
