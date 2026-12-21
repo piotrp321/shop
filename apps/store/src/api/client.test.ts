@@ -4,6 +4,7 @@ import {
   BROWSER_TIMEOUT_MS,
   changeCartItemQuantity,
   createApiClient,
+  createCatalogClient,
   getPaymentStatus,
   loadAccountSession,
   loadCart,
@@ -749,6 +750,17 @@ describe("createApiClient with a limit of time", () => {
     const fetch = stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
     await createApiClient({ baseUrl: "http://api.test" }).GET("/api/v1/categories");
     const request = (fetch.mock.calls as unknown as [Request][])[0][0];
+    expect(request.signal.aborted).toBe(false);
+  });
+});
+
+describe("createCatalogClient", () => {
+  it("asks for an uncompressed answer and keeps the limit of time of the catalog reads", async () => {
+    const fetch = stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    await createCatalogClient("http://varnish.test").GET("/api/v1/categories");
+    const request = (fetch.mock.calls as unknown as [Request][])[0][0];
+    expect(request.headers.get("Accept-Encoding")).toBe("identity");
+    expect(request.headers.has("Authorization")).toBe(false);
     expect(request.signal.aborted).toBe(false);
   });
 });

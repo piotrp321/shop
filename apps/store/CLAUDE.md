@@ -75,7 +75,9 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - HTML katalogu nie zależy od sesji: to, co zależy od zalogowania, ładuje Client Component w przeglądarce. Nowa rzecz
   nagłówka zależna od sesji dochodzi do istniejącego żądania `/api/cart/summary`, nie do osobnego.
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
-  na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish).
+  na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish). Klient odczytów
+  katalogu to `createCatalogClient` (limit czasu i `Accept-Encoding: identity`): Varnish trzyma jedną kopię gzip
+  i rozpakowuje ją przy dostawie, więc sklep nie dekompresuje JSON-a.
 - Jedno wejście to jedno żądanie na endpoint: loadery owinięte w `React.cache` (skill `store-caching`).
 - Treść z panelu (`src/content/`, `GET /api/v1/content/…` przez `API_CATALOG_URL`; Varnish jej nie trzyma): odczyt
   ścisły jak w katalogu, strony informacyjne czytane przy każdym żądaniu. Tekst treści to czysty tekst: wyłącznie
