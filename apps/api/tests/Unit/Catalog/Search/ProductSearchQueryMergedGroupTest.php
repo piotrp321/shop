@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 final class ProductSearchQueryMergedGroupTest extends TestCase
 {
     #[Test]
-    public function the_tokens_the_brands_and_the_parameters_of_the_same_conditions_are_one_search(): void
+    public function tokens_brands_and_parameters_of_the_same_conditions_are_one_search(): void
     {
         $query = new ProductSearchQuery(new ProductSearchCriteria(1, 24, categoryId: 'c1'));
         $searches = $query->facetSearches();
@@ -20,6 +20,8 @@ final class ProductSearchQueryMergedGroupTest extends TestCase
         self::assertCount(1, $query->groups);
         // One search of the group, then the lowest and the highest price.
         self::assertCount(3, $searches);
-        self::assertSame(['tokens', 'brands', 'attrs'], array_keys($searches[0][1]['aggs']));
+        $aggs = $searches[0][1]['aggs'];
+        self::assertIsArray($aggs);
+        self::assertSame(['tokens', 'brands', 'attrs'], array_keys($aggs));
     }
 }
