@@ -14,13 +14,18 @@ export type ApiClient = Client<paths>;
 export function createApiClient(options: {
   baseUrl: string;
   accessToken?: string;
+  headers?: Record<string, string>;
   fetch?: ClientOptions["fetch"];
   timeoutMs?: number;
 }): ApiClient {
+  const headers: Record<string, string> = { ...options.headers };
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
-    headers: options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
   });
   const timeoutMs = options.timeoutMs;
   if (timeoutMs !== undefined) {
@@ -51,6 +56,16 @@ export function abortWith(client: ApiClient, deadline: AbortSignal): ApiClient {
  * the store.
  */
 export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The client of every read through Varnish (`API_CATALOG_URL`): the limit of `CATALOG_READ_TIMEOUT_MS` and no compression
+ * of the answer. The API compresses its JSON for any client that accepts it, and the store would only decompress it again
+ * on its way from Varnish inside the cluster; with `identity` Varnish keeps its single gzipped copy of the object and
+ * unpacks it for this client on delivery.
+ */
+export function createCatalogClient(baseUrl: string): ApiClient {
+  return createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS, headers: { "Accept-Encoding": "identity" } });
+}
 
 /**
  * The limit of every call of the BFF and the login through `API_INTERNAL_URL` (cart, checkout, payment, account,

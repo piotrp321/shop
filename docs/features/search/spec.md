@@ -384,7 +384,7 @@ sortowania, więc trafiają do natywnego request cache (M6) także między stron
 | bez osi i ceny (z dostępnością albo bez) | jedno `terms` po `facets` (z dostępnością: `buy_facets`): kategorie (`#`), osie (`@`), wartości i `availableCount` (`$`) naraz |
 | jedna wartość jednej osi, bez ceny | `terms` po `pair_any` (`pair_buy`) z prefiksem `x␞`: osie (`@`) i wartości innych osi wariantów z tą wartością |
 | dwie osie bez ceny | wartości osi wybranych z `pair_*`; innych osi nie ma (wariant ma najwyżej 2) |
-| oś wybrana bez ceny i bez innej osi | to samo wyszukiwanie co faseta listingu bez osi (ten sam wpis cache) |
+| oś wybrana bez ceny i bez innej osi | `terms` po `facets` bez marek i parametrów (te liczy grupa z pełnymi warunkami strony) |
 | cena, kilka wartości jednej osi przy osiach bez wyboru | `nested` na `variants` zawężone polami produktu, `terms` na `variants.axes` i `variants.options` z `reverse_nested` (produkt raz) |
 | `categories` przy warunkach osi albo ceny | `filters` po `category_ancestor_ids` (jeden `term` na kategorię fasety) w grupie z pełnym warunkiem wariantu |
 | `availableCount` przy warunkach osi albo ceny | liczba trafień wyszukiwania z warunkiem wariantu i dostępnością (`size: 0`, dokładny `total`); przy `available` albo cenie równa `total` |

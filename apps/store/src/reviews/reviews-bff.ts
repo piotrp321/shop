@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { type AccountDeps, type Outcome, withSession } from "@/account/orders-bff";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import { json } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
@@ -125,7 +125,7 @@ export async function runPublishedReviewsRead(request: NextRequest, productId: s
     return json({}, 503);
   }
   try {
-    const api = createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS });
+    const api = createCatalogClient(baseUrl);
     const { data, response } = await api.GET("/api/v1/products/{productId}/reviews", { params: { path: { productId }, query: { page: Number(page) } } });
     if (response.status === 200 && isPage(data)) {
       return json(data);
