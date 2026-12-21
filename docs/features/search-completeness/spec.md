@@ -72,12 +72,11 @@ czyszczenie katalogu (`StorefrontCatalogCache`). Klucz Varnisha to adres żądan
   i wartości zawsze są na liście. Kolejność niewybranych parametrów to liczba produktów z parametrem (suma wartości:
   produkt ma jedną wartość parametru danej nazwy), wybrane idą przed nimi. Nazwa z dwukropkiem nie trafia do faset
   (nie dałoby się jej odesłać w filtrze); panel takiej nie przyjmuje.
-- Grupy faset dochodzą do istniejącego planu grup (`FacetGroup`): grupa jest wyznaczona zbiorem warunków, ale marki
-  i parametry nigdy nie dołączają do grupy tokenów wariantów. Wyszukiwanie tokenów (kategorie, osie, wartości,
-  dostępność) ma więc tę samą treść co bez marek i parametrów i dzieli wpis request cache z tym samym wyszukiwaniem
-  innych listingów (faseta samej osi listingu z jedną opcją to listing bez niej). Marki i parametry pełnych warunków to
-  osobne wyszukiwanie `size: 0` w tym samym `_msearch` (ES wykonuje je równolegle). Grupa, która liczy tylko produkty,
-  marki albo wartości jednego parametru, nie agreguje tokenów.
+- Grupy faset dochodzą do istniejącego planu grup (`FacetGroup`): grupa jest wyznaczona zbiorem warunków, a tokeny
+  wariantów (kategorie, osie, wartości, dostępność), marki i parametry tych samych warunków to jedno wyszukiwanie
+  `size: 0`, żeby dopasowane dokumenty były przeglądane raz, nie raz na wyszukiwanie. Marki listingu z warunkiem marki
+  i wartości wybranego parametru liczą bez własnego warunku, więc są osobnymi grupami (osobnymi wyszukiwaniami w tym
+  samym `_msearch`). Grupa, która liczy tylko produkty, marki albo wartości jednego parametru, nie agreguje tokenów.
 - Przepełnienie (więcej niż 10 000 tokenów `attrs` w grupie): drugie wyszukiwanie liczy na nowo wartości
   10 pierwszych parametrów (wyrażenie `include` po nazwie) i tylko te trafiają do odpowiedzi; wybór i kolejność
   parametrów są wtedy przybliżone do 10 000 najczęstszych tokenów (ograniczenie zapisane w „Ryzykach”).
