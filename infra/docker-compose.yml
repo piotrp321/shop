@@ -554,6 +554,12 @@ services:
       start_period: 10s
 
   store:
+    # `store-checkout` is the name Varnish asks for /api/site (infra/varnish/default.vcl); without the profile `checkout` it is this
+    # service, with it the two servers share the name (they answer /api/site alike).
+    networks:
+      default:
+        aliases:
+          - store-checkout
     build:
       context: ./apps/store
     # STORE_MODE selects the server: `dev` (default) runs `next dev`; `production` runs `next build` and then

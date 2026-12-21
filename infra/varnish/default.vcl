@@ -39,6 +39,16 @@ acl purgers {
     "192.168.0.0"/16;
 }
 
+# The second server of the store, the one of the cart, the checkout and the login (docs/features/overload-protection/spec.md,
+# R6): it answers /api/site, so a dead `store` does not leave the checkout without the switches of the deployment. In compose
+# without the profile `checkout` the name is an alias of `store`.
+backend store_checkout {
+    .host = "store-checkout";
+    .port = "3000";
+    .first_byte_timeout = 15s;
+    .between_bytes_timeout = 5s;
+}
+
 sub vcl_init {
     # The PURGE token. Without it the VCL does not load, so Varnish does not start.
     if (!std.getenv("VARNISH_PURGE_SECRET") || std.getenv("VARNISH_PURGE_SECRET") == "") {
@@ -83,6 +93,20 @@ sub vcl_recv {
             return (pass);
         }
         call vcl_builtin_recv;
+        return (hash);
+    }
+
+    # The switches of the deployment for the browser (apps/store/app/api/site/route.ts): the same for every client and
+    # constant for a deployment, so one copy serves everyone. Only this exact URL; with a query string, or a method other
+    # than GET and HEAD, it goes to the store as it is (the ingress sends only the exact path here). The tag `pages` makes the purge of a deployment remove it.
+    if (req.url == "/api/site") {
+        set req.backend_hint = store_checkout;
+        unset req.http.X-Shop-Page;
+        if (req.method != "GET" && req.method != "HEAD") {
+            return (pass);
+        }
+        unset req.http.Cookie;
+        unset req.http.Authorization;
         return (hash);
     }
 
@@ -238,6 +262,9 @@ sub vcl_backend_response {
     if (bereq.http.X-Shop-Page) {
         call page_backend_response;
     }
+    if (bereq.url == "/api/site") {
+        call site_backend_response;
+    }
 
     # The identifier belongs to the request that filled the cache (docs/features/hardening/spec.md, D9); a hit must not
     # hand it to another client. The built-in rules run first: whatever they do not cache (a pass, hit-for-miss for
@@ -288,10 +315,31 @@ sub page_backend_response {
     return (deliver);
 }
 
+# The switches are kept for the 5 minutes the store lets the browser keep them (Cache-Control: public, max-age=300), and
+# an hour longer when the store does not answer (the cart and the checkout, which read them in the browser, go on). Any
+# answer but a plain 200 is passed to this client only (the answer of the store, also a 5xx); a failed refresh of an old
+# copy, an answer or a connection error, keeps the old copy.
+sub site_backend_response {
+    if (beresp.status != 200 || beresp.http.Set-Cookie) {
+        if (bereq.is_bgfetch) {
+            return (abandon);
+        }
+        set beresp.ttl = 0s;
+        set beresp.grace = 0s;
+        set beresp.uncacheable = true;
+        return (deliver);
+    }
+    set beresp.ttl = 5m;
+    set beresp.grace = 1h;
+    set beresp.http.xkey = "pages";
+    unset beresp.http.Vary;
+    set beresp.do_gzip = true;
+}
+
 sub vcl_backend_error {
     # Garage not answering during a background fetch keeps the stale copy instead of a synthetic 503; the store not
     # answering is a failed render (page_backend_response).
-    if ((bereq.is_bgfetch && bereq.backend == garage) || bereq.http.X-Shop-Page) {
+    if ((bereq.is_bgfetch && (bereq.backend == garage || bereq.url == "/api/site")) || bereq.http.X-Shop-Page) {
         return (abandon);
     }
 }

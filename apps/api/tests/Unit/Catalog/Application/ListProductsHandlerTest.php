@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Catalog\Application;
 use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Query\CategoryTreeCache;
 use App\Catalog\Application\Query\ListingCategories;
 use App\Catalog\Application\Query\ListProducts;
 use App\Catalog\Application\Query\ListProductsHandler;
@@ -22,6 +23,7 @@ use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
+use App\Tests\Support\InMemory\InMemoryCategoryTreeVersion;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -163,7 +165,7 @@ final class ListProductsHandlerTest extends TestCase
             {
                 return \sprintf('https://img.test/%s/%d/%s', $format->value, $width, $imageKey);
             }
-        }), new ListingCategories($categories)))($query);
+        }), new ListingCategories(new CategoryTreeCache($categories, new InMemoryCategoryTreeVersion()))))($query);
     }
 
     private static function document(string $name): ProductDocument

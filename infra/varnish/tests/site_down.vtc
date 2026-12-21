@@ -1,0 +1,35 @@
+varnishtest "/api/site with a dead server and an empty cache: an error that is not kept, the next request after the server is back is a 200"
+
+server s1 -listen 127.0.0.1:3000 {
+	rxreq
+	txresp -hdr "Content-Type: application/json" -hdr "Cache-Control: public, max-age=300" -body {{"demoNotice":true}}
+	rxreq
+	txresp -hdr "Content-Type: application/json" -hdr "Cache-Control: public, max-age=300" -body {{"demoNotice":true}}
+}
+
+setenv VARNISH_PURGE_SECRET "s3cret"
+varnish v1 -arg "-a http=127.0.0.1:0" -arg "-a purge=127.0.0.1:0" -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+
+# Nothing listens on :3000 yet.
+client c1 {
+	txreq -url "/api/site"
+	rxresp
+	expect resp.status == 503
+	txreq -url "/api/site"
+	rxresp
+	expect resp.status == 503
+} -run
+
+server s1 -start
+delay 1
+
+client c2 {
+	txreq -url "/api/site"
+	rxresp
+	expect resp.status == 200
+	expect resp.http.X-Cache == "MISS"
+	expect resp.body == {{"demoNotice":true}}
+	txreq -url "/api/site"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+} -run

@@ -23,7 +23,7 @@ function ok(res, flow, kind, expected) {
 // the numbers of the pages (kind `read`) stay what they were and these can be told apart. The menu (/api/menu) is read only when
 // a menu is opened (DepartmentsMenu, MobileMenu), the static files and the images belong to other layers of cache: none of them is asked for.
 const PAGE_LOAD = [
-  ['page_site', '/api/site'],
+  ['page_site', '/api/site'], // served from the cache of Varnish (a hit for all but the first)
   ['page_cart_summary', '/api/cart/summary'],
 ];
 
