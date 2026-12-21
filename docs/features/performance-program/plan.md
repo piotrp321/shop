@@ -25,8 +25,8 @@ pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar di
 | W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
 
 Skala luki w W10 (2026-12-20, strony bez Varnisha): węzeł zużywa 126–149 ms CPU na stronę łącznie we wszystkich
-usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). W15 (70% CPU) obowiązuje przy
-obciążeniu nominalnym (75 stron/s z pozostałymi ścieżkami w połowie tempa): budżet ok. 75 ms CPU na odsłonę; przy pełnym
+usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). W15 (70% CPU łącznie ze `steal`) obowiązuje przy
+obciążeniu nominalnym (profil `nominal`: 75 stron/s z pozostałymi ścieżkami w połowie tempa): budżet ok. 75 ms CPU na odsłonę; przy pełnym
 tempie W10 granicą jest W1, realnie ok. 45–53 ms na odsłonę. Przy 75 stronach/s strony czekają 2,4–3,0 s, a lekkie trasy sklepu 20 ms;
 PostgreSQL i pula `search` ES nie mają kolejki, API odmawia części zapytań ES (`no_slot`), wolne zapytania ES to
 w 97% fasety. Trafienie Varnisha kosztuje praktycznie nic.

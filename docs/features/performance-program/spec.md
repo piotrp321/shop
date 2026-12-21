@@ -66,9 +66,27 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
   obciążeniu nominalnemu. Kryterium ma własny próg czasu, bo przy skoku żądania z natury czekają na CPU.
 - **Zimne:** adres niewidziany przez żaden cache HTTP ani aplikacyjny, request cache Elasticsearcha opróżniony;
   dane rozgrzane w cache plików (stan ustalony).
-- **Próba:** percentyle z co najmniej 1000 pomiarów na ścieżkę (p99) albo z całego przebiegu; trzy przebiegi, wynikiem
-  jest środkowy; rozrzut między przebiegami podajemy w raporcie. Różnicę przed i po uznajemy za efekt tylko wtedy,
-  gdy przekracza ten rozrzut.
+- **Ziarna ruchu:** `LOAD_SEED` jest ziarnem stanu sklepu (pula adresów, jej kolejność, czyli ranking popularności
+  rozkładu Zipfa) i w całym oknie pomiarowym się nie zmienia; `RUN_SEED` (etap `shop` celu `measure`, domyślnie czas
+  startu przebiegu w sekundach, zapisany w `run-parameters.txt`) decyduje wyłącznie o losowaniach iteracji. Inny
+  `RUN_SEED` to inna próbka tych samych rozkładów na tym samym rankingu, więc cache rozgrzany jednym `RUN_SEED` jest
+  rozgrzany dla drugiego. Zmiana `LOAD_SEED` unieważnia rozgrzanie.
+- **Rozgrzewanie (W10 akceptacyjne i `capacity`):** Varnish nie jest restartowany, a wdrożenie czyści jego cache, więc
+  po wdrożeniu i przed pomiarem idzie rozgrzewanie tym samym profilem i skalą, co pomiar, z innym `RUN_SEED`: co najmniej
+  15 i najwyżej 60 minut, do chwili, gdy trafienia stron produktu z ostatnich 5 minut różnią się od poprzednich 5 minut
+  o mniej niż 2 punkty procentowe (po 60 minutach bez tego warunku przebieg nie jest akceptacyjny). Przebieg mierzony ma
+  nowy `RUN_SEED`, bo ten sam powtarza dokładnie te same adresy (zawyżone trafienia), a inny `LOAD_SEED` zmienia ranking
+  (zimny cache, zaniżony wynik); żaden z tych stanów nie jest stanem ustalonym sklepu. Raport podaje oba ziarna, trafienia
+  Varnisha per rodzaj strony z końca rozgrzewania i z przebiegu, liczbę obiektów, zajętość magazynu i `n_lru_nuked`.
+- **Próba i powtarzalność:** percentyle z co najmniej 1000 pomiarów na ścieżkę (p99) albo z całego przebiegu; wynikiem
+  akceptacyjnym jest środkowy z trzech przebiegów (każdy z nowym `RUN_SEED`, po tym samym rozgrzaniu); rozrzut między
+  przebiegami podajemy w raporcie. Porównanie przed i po to przebiegi przeplatane (A, B, A, B) w tym samym oknie i z tym
+  samym rozgrzaniem, co najmniej dwa na wariant. Różnicę przed i po uznajemy za efekt tylko wtedy, gdy przekracza ten
+  rozrzut. Przebieg, którego średni `steal` przekracza 8% czasu węzła, jest tylko porównawczy.
+- **W15:** mierzone w profilu `nominal` (połowa wymaganej przepustowości), nie przy pełnej skali W10. CPU węzła to 100%
+  minus `idle` minus `iowait` z `/proc/stat` wszystkich vCPU, czyli łącznie ze `steal` (`steal` zabiera zapas tak samo
+  jak własne obciążenie); raport podaje osobno zajętość własną i `steal`. Przy pełnej skali W10 nie ma osobnego progu CPU:
+  obowiązują czasy W1–W7 i brak niepowodzeń.
 - **W1 dla rodzaju strony:** progi W1 obowiązują osobno dla każdego rodzaju adresu mieszanki (`load/baseline.py`:
   strona główna, dział, liść, fraza, ich głębokie strony i listingi z filtrem), nie dla całej mieszanki. W1 jest
   spełnione, gdy mieści się w nich każdy rodzaj; raport podaje percentyle każdego rodzaju.

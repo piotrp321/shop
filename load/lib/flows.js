@@ -4,7 +4,7 @@ import { MIX, RSC_NAVIGATION_SHARE } from './config.js';
 import { pick, pickWeighted } from './data.js';
 import { categoryVisit, productPath, searchVisit } from './mix.js';
 import { storeGet, storeGetAll, storeGetRsc, storePost } from './http.js';
-import { seeded } from './random.js';
+import { iterationSeeded } from './random.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
 // A flow is what one visitor does: one page, or the steps of a cart. Every request carries the tags flow (what it is)
@@ -37,7 +37,7 @@ export function pageLoad(ctx) {
 // A page of the catalog and what the browser asks for after it, or, for RSC_NAVIGATION_SHARE of the views, a navigation of the
 // client router to it (kind `rsc`: one request, the header and the switches stay from the page before).
 function visit(ctx, path, flow) {
-  if (RSC_NAVIGATION_SHARE > 0 && seeded('rsc', exec.scenario.name, exec.scenario.iterationInTest)() < RSC_NAVIGATION_SHARE) {
+  if (RSC_NAVIGATION_SHARE > 0 && iterationSeeded('rsc', exec.scenario.name, exec.scenario.iterationInTest)() < RSC_NAVIGATION_SHARE) {
     ok(storeGetRsc(ctx, path, flow, 'rsc'), flow, 'rsc');
     return;
   }

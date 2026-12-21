@@ -1,7 +1,7 @@
 #!/bin/sh
 # make load-logic: the test of the draws and of the models of the traffic (load/lib/random.js, load/lib/mix.js, the pool of
 # load/lib/data.js; load/test/traffic.js) in the k6 container of load/k6.sh, without a network and without the stack: once per
-# model, once with the pool of a file (POOL_FILE), and the refusal of a file read with another seed.
+# model, once with another RUN_SEED, once with the pool of a file (POOL_FILE), and the refusal of a file read with another seed.
 # Exit code: 0 when every case passes, 99 when a case failed, another one (k6 or Docker) when the test could not run.
 set -eu
 
@@ -28,6 +28,8 @@ chmod -R a+rX "$pool"
 addresses="-e STORE_URL=http://store.invalid -e API_URL=http://api.invalid"
 # shellcheck disable=SC2086 # the options of docker are separate words
 k6_run none "" test/traffic.js $addresses -e TRAFFIC=realistic
+# shellcheck disable=SC2086
+k6_run none "" test/traffic.js $addresses -e TRAFFIC=realistic -e RUN_SEED=7
 # shellcheck disable=SC2086
 k6_run none "" test/traffic.js $addresses -e TRAFFIC=uniform
 # shellcheck disable=SC2086

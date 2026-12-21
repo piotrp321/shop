@@ -88,6 +88,10 @@
 #   LOAD_SEED=1               the seed of every draw of k6 (load/lib/random.js): the same seed and the same catalog give the same pool
 #                             of the pages and the same requests. Each Job of k6 (the stages k6 and shop) first reads the pool with
 #                             load/pool.js into /out/pool.json (POOL_FILE of the scripts; a million products of a bigger catalog)
+#   RUN_SEED (a setting of the stage shop in MEASURE_SHOP_ENV, default: the start of the run in seconds)   the seed of the draws of the
+#                             iterations only (load/lib/random.js): another RUN_SEED is another sample of the same distributions on the
+#                             same ranking of the popularity (LOAD_SEED); it is in shop_env of run-parameters.txt, so the run can be
+#                             repeated, and the warm-up before an acceptance run takes another one than the run itself
 #   MEASURE_STEP_SECONDS=60   the length of an open step
 #   MEASURE_BURST=100         the addresses of a burst (W8)
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
@@ -179,6 +183,14 @@ shop_token=0
 if has shop; then
   case "$shop_profile" in nominal | capacity | overload | spike | soak) ;; *) echo "measure: an unknown MEASURE_SHOP_PROFILE: $shop_profile" >&2; exit 2 ;; esac
   shop_env_valid "$shop_env" || exit 2
+  # The seed of the draws of the iterations (load/lib/random.js): the start of the run in seconds unless given, so that two runs do not
+  # send the same addresses; it joins the settings of the stage, so the Job and run-parameters.txt carry it and the run can be repeated.
+  case " $shop_env " in
+    *" RUN_SEED="*) ;;
+    *) shop_env="${shop_env:+$shop_env }RUN_SEED=$(date -u +%s)" ;;
+  esac
+  run_seed="${shop_env##*RUN_SEED=}"
+  run_seed="${run_seed%% *}"
   # The deadline of the Job and of the wait holds the run, its setup (up to 15 min), the wait for the API and the copy of the result.
   shop_need=$(($(shop_seconds "$shop_profile" "$shop_env") + 1800))
   [ "$timeout" -ge "$shop_need" ] || { echo "measure: the stage shop with the profile $shop_profile needs MEASURE_TIMEOUT of at least $shop_need s, got $timeout" >&2; exit 2; }
@@ -320,6 +332,7 @@ params="$MEASURE_OUT/run-parameters.txt"
   if has unit; then echo "unit_rate=$unit_rate unit_seconds=$unit_seconds unit_rows=${unit_rows:-all} unit_panel_mix=${unit_mix:-none} store_origin=$store_origin"; fi
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6 || has shop || has unit; then echo "k6_image=$k6_image"; fi
+  if has shop; then echo "load_seed=$load_seed run_seed=$run_seed"; fi
   if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has w13 && ! has shop; then echo "demo_profile=$demo_profile w13_wait=$w13_wait"; fi
   if has shop || has w13; then echo "w13_mode=$w13_mode"; fi
