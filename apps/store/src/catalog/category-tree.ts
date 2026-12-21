@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type MenuCategory, menuTree } from "./menu";
 
@@ -14,7 +14,7 @@ export async function loadCategoryTree(): Promise<CategoryNode[]> {
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  const { data, response } = await createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS }).GET("/api/v1/categories");
+  const { data, response } = await createCatalogClient(baseUrl).GET("/api/v1/categories");
   if (data === undefined) {
     throw new Error(`GET /api/v1/categories failed with status ${response.status}.`);
   }

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { type AccountDeps, type Outcome, withSession } from "@/account/orders-bff";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import { json } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
@@ -127,7 +127,7 @@ export async function runWishlistProducts(request: NextRequest): Promise<Respons
     return json({}, 503);
   }
   try {
-    const api = createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS });
+    const api = createCatalogClient(baseUrl);
     const tiles = await api.GET("/api/v1/product-tiles", { params: { query: { productId: ids } } });
     if (tiles.response.status !== 200 || !isTiles(tiles.data)) {
       console.error(`The API answered ${tiles.response.status} to the read of the tiles of the favourites.`);
