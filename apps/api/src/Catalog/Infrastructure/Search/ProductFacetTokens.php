@@ -102,13 +102,14 @@ final readonly class ProductFacetTokens
             }
             array_push($pairAny, ...$pairs);
 
-            if ($variant->purchasable) {
+            // A variant without a price cannot be bought (the offer makes it so): the facets of a price range count the
+            // variants by their tokens and by their price (`buy_prices`, `variants.gross`) and are exact only when both
+            // see the same variants.
+            if ($variant->purchasable && null !== $variant->gross) {
                 $purchasable = true;
                 array_push($buyFacets, ...$tokens);
                 array_push($pairBuy, ...$pairs);
-                if (null !== $variant->gross) {
-                    $prices[] = $variant->gross;
-                }
+                $prices[] = $variant->gross;
             }
         }
 
@@ -254,6 +255,23 @@ final readonly class ProductFacetTokens
     public static function axesPattern(): string
     {
         return self::escapeForRegexp(self::AXIS).self::ANY_BUT_OPTION_SEPARATOR;
+    }
+
+    /**
+     * The `include` that selects the option tokens (`<axis>` U+001F `<value>`) from `facets` or `buy_facets`: not the
+     * axis, category, availability or parameter tokens.
+     */
+    public static function optionsPattern(): string
+    {
+        return '[^'.self::escapeForRegexp(VariantDocument::OPTION_SEPARATOR).']+'.self::escapeForRegexp(VariantDocument::OPTION_SEPARATOR).'.*';
+    }
+
+    /**
+     * The `include` that selects the axis tokens and the option tokens at once (one pass over the field).
+     */
+    public static function axesAndOptionsPattern(): string
+    {
+        return self::axesPattern().'|'.self::optionsPattern();
     }
 
     /**

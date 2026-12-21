@@ -85,6 +85,25 @@ final readonly class ProductSearchQuery
         return null !== $this->criteria->phrase;
     }
 
+    /**
+     * The position of the group of a listing with a phrase whose products are the total of the listing (it has the
+     * conditions of the page, so the search of the facets has no aggregation {@see TOTAL}), or null.
+     */
+    public function totalGroup(): ?int
+    {
+        if (!$this->facetsInOneSearch()) {
+            return null;
+        }
+        $all = $this->allFilters();
+        foreach ($this->groups as $index => $group) {
+            if (null === $group->withoutParameter && !$group->withoutBrand && $this->groupFilters($group) === $all) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     public static function groupName(int $group): string
     {
         return 'g'.$group;
@@ -166,7 +185,8 @@ final readonly class ProductSearchQuery
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
             }
-            if ([] !== $all) {
+            // A group with the conditions of the page counts the total itself.
+            if ([] !== $all && null === $this->totalGroup()) {
                 $aggregations[self::TOTAL] = ['filter' => self::filterOf($all)];
             }
             $searches[] = [[], ['query' => $this->query([]), 'size' => 0, 'track_total_hits' => true, ...self::aggs($aggregations)]];
@@ -437,7 +457,9 @@ final readonly class ProductSearchQuery
             [$axis, [$value]] = $group->options[0];
             $aggregations['pairs'] = ['terms' => ['field' => self::pairField($group), 'include' => ProductFacetTokens::pairPartnersPattern($axis, $value), 'size' => $this->termsSize, 'order' => self::BY_COUNT]];
         }
-        if (FacetGroup::NESTED === $group->kind && $group->countsValues()) {
+        if ($group->countsFreeAxesInPriceRange()) {
+            $aggregations += $this->priceRangeAggregations($group);
+        } elseif (FacetGroup::NESTED === $group->kind && $group->countsValues()) {
             if ($group->freeAxes) {
                 $matching['axes'] = self::nestedTerms(self::VARIANTS.'.axes', $this->termsSize, exclude: $group->excluded);
             }
@@ -464,6 +486,41 @@ final readonly class ProductSearchQuery
         }
 
         return $aggregations;
+    }
+
+    /**
+     * The axes and the values of the products with a buyable variant in the price range, without an option selected.
+     *
+     * The nested variants cost a lot on a large set (every variant of every match, with a join to its product), and
+     * the tokens of `buy_facets` give the same numbers for a product whose every buyable price is in the range: its
+     * buyable variants are exactly the variants in the range. Only a product with a buyable price outside the range
+     * ("partial") can have a token of a variant outside it. So: one pass over the tokens of every product of the group
+     * (the axes and the options), the options of the partial products by their tokens (to take away) and by their
+     * variants in the range (to put back). Every variant of a product has every axis of the product, so the axes need
+     * no correction.
+     *
+     * @return array<string, mixed>
+     */
+    private function priceRangeAggregations(FacetGroup $group): array
+    {
+        $outside = [];
+        if (null !== $this->criteria->priceMin) {
+            $outside[] = ['range' => ['buy_prices' => ['lt' => $this->criteria->priceMin]]];
+        }
+        if (null !== $this->criteria->priceMax) {
+            $outside[] = ['range' => ['buy_prices' => ['gt' => $this->criteria->priceMax]]];
+        }
+
+        return [
+            'tokens' => ['terms' => ['field' => 'buy_facets', 'include' => ProductFacetTokens::axesAndOptionsPattern(), 'size' => $this->termsSize, 'order' => self::BY_COUNT]],
+            'partial' => [
+                'filter' => ['bool' => ['should' => $outside, 'minimum_should_match' => 1]],
+                'aggs' => [
+                    'tokens' => ['terms' => ['field' => 'buy_facets', 'include' => ProductFacetTokens::optionsPattern(), 'size' => $this->termsSize, 'order' => self::BY_COUNT]],
+                    self::VARIANTS => $this->nestedAggregation($group, ['options' => self::nestedTerms(self::VARIANTS.'.options', $this->termsSize)]),
+                ],
+            ],
+        ];
     }
 
     /**

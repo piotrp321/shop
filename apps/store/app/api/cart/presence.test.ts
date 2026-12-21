@@ -6,7 +6,6 @@ import { getCartDeps } from "@/cart/deps";
 import {
   cartRequest,
   cartTestDeps,
-  emptyView,
   GUEST_CART_ID,
   isCleared,
   mergeAnswer,
@@ -44,8 +43,7 @@ const isSet = (cookie: string | undefined) => cookie !== undefined && cookie.sta
 
 describe("the presence marker follows the cart and the session", () => {
   it("is set with the first cart of a guest, readable by the page script and for 30 days", async () => {
-    setup.answer("POST", "/api/v1/guest-carts", () => Response.json(emptyView(NEW_GUEST_CART_ID), { status: 201 }));
-    setup.answer("POST", `/api/v1/guest-carts/${NEW_GUEST_CART_ID}/items`, () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID)));
+    setup.answer("POST", "/api/v1/guest-carts", () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID), { status: 201 }));
     const response = await add();
 
     expect(response.status).toBe(200);

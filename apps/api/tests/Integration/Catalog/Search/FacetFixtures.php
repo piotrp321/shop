@@ -63,6 +63,48 @@ final class FacetFixtures
     }
 
     /**
+     * Products for the price windows of the facets (the options counted from the tokens, less the products with a buyable
+     * price outside the window): variants on both sides of a window, wholly inside, one that cannot be bought in the
+     * window, two axes, and axes whose names look like tokens (`@x`, `x@`, a name beginning with the one of another).
+     *
+     * @return list<ProductDocument>
+     */
+    public static function priceEdges(): array
+    {
+        $size = static fn (string $value, ?int $gross, bool $purchasable = true): VariantDocument => self::variant(['Rozmiar' => $value], $gross, $purchasable);
+
+        return [
+            self::product('both-sides', [$size('S', 1000), $size('M', 5000), $size('L', 9000)]),
+            self::product('inside', [$size('S', 5000), $size('M', 5500)]),
+            self::product('inside-too', [$size('M', 5200), $size('XL', 5300)]),
+            self::product('unbuyable-in-window', [$size('S', 5000), $size('M', 5200, false), $size('L', 9000)]),
+            self::product('unbuyable-only', [$size('S', 5000, false), $size('M', 5100, false)]),
+            self::product('buyable-without-a-price', [$size('S', 5000), $size('XL', null)]),
+            self::product('below-only', [$size('S', 1000), $size('XL', 2000)]),
+            self::product('above-only', [$size('M', 9000), $size('L', 9500)]),
+            self::product('same-price-out-of-window-twice', [$size('S', 9000), $size('M', 9000), $size('L', 5000)]),
+            self::product('two-axes', [
+                self::variant(['Kolor' => 'czerwony', 'Rozmiar' => 'S'], 1000, true),
+                self::variant(['Kolor' => 'czerwony', 'Rozmiar' => 'M'], 5000, true),
+                self::variant(['Kolor' => 'zielony', 'Rozmiar' => 'M'], 9000, true),
+                self::variant(['Kolor' => 'zielony', 'Rozmiar' => 'S'], 5400, false),
+            ]),
+            self::product('odd-axes', [
+                self::variant(['@x' => 'v1'], 5000, true),
+                self::variant(['@x' => 'v2'], 9000, true),
+            ]),
+            self::product('odd-axes-2', [
+                self::variant(['x@' => 'v1'], 5000, true),
+                self::variant(['x@' => 'v2'], 9000, true),
+            ]),
+            self::product('unicode', [
+                self::variant(['Długość' => 'łódź'], 5000, true),
+                self::variant(['Długość' => 'żółć'], 1000, true),
+            ]),
+        ];
+    }
+
+    /**
      * 80 products with 13 variants each: axes B01..B12 with 40 values (every pair on two products, 480 pairs) and the
      * axis "Alfa" (on all products, 80 values with one product each). Alfa is the first of the ten axes by name
      * among equals, and its values are rarer than every value of the B axes.
@@ -159,14 +201,16 @@ final class FacetFixtures
             $own = ['Kolor', 'Rozmiar', ...\array_slice($others, 0, $random->getInt(1, 3))];
             $variants = [];
             $tuples = [];
+            // Every variant of a product has a value of every axis of the product (ProductDocumentBuilder gives them one
+            // list of axes).
+            if ($random->getInt(1, 10) <= 6) {
+                $chosen = ['Kolor', 'Rozmiar'];
+            } else {
+                $chosen = $own;
+                $chosen = $random->shuffleArray($chosen);
+                $chosen = \array_slice($chosen, 0, $random->getInt(1, 2));
+            }
             for ($v = $random->getInt(1, 6); $v > 0; --$v) {
-                if ($random->getInt(1, 10) <= 6) {
-                    $chosen = ['Kolor', 'Rozmiar'];
-                } else {
-                    $chosen = $own;
-                    $chosen = $random->shuffleArray($chosen);
-                    $chosen = \array_slice($chosen, 0, $random->getInt(1, 2));
-                }
                 $options = [];
                 foreach ($chosen as $axis) {
                     $options[$axis] = $value($axis);

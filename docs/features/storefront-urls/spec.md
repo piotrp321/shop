@@ -50,7 +50,7 @@ indeksowanie i ich związek z cache Varnisha. Mapa strony: `docs/features/seo/sp
 - **Bezstratność**: górna granica sekwencji to `Number.MAX_SAFE_INTEGER`, więc liczba w JSON jest dokładna w PHP
   (`int` 64-bitowy), w Elasticsearchu (`long`) i w TypeScript (`number`). Sklep przekazuje numer z adresu do API jako
   tekst cyfr (`[1-9][0-9]{0,15}`); API odrzuca wartość spoza zakresu (404 jak nieznany produkt).
-- Odczyt sklepu: `GET /api/v1/products/{publicId}` (tylko opublikowany produkt; inny i nieistniejący: 404). Odpowiedzi
+- Odczyt sklepu: `GET /api/v1/product-views/{publicId}` i `GET /api/v1/products/{publicId}` (tylko opublikowany produkt; inny i nieistniejący: 404). Odpowiedzi
   sklepu (szczegóły, lista) i panelu (lista produktów, edycja) mają `publicId` i `slug`.
 
 ## Slug produktu

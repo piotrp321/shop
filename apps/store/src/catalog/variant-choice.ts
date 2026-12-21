@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema";
 
-type ProductDetails = components["schemas"]["ProductDetails"];
+/** A variant of the product details (label and values in the order of the axes; the offer has its price and level). */
+export type DetailsVariant = components["schemas"]["ProductDetails"]["variants"][number];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 /** A variant of the details with what the offer says about it. */
@@ -29,8 +30,8 @@ export type ValueState = "enabled" | "unavailable" | "waiting";
  * The variants of the details, matched by id to the offer, which alone says whether a variant can be bought, its price
  * and its level. A variant the offer does not have cannot be bought; a variant only the offer has is not shown.
  */
-export function buildChoiceVariants(details: ProductDetails, offer: ProductOffer): ChoiceVariant[] {
-  return details.variants.map((variant) => {
+export function buildChoiceVariants(variants: DetailsVariant[], offer: ProductOffer): ChoiceVariant[] {
+  return variants.map((variant) => {
     const offered = offer.variants.find((candidate) => candidate.variantId === variant.variantId);
     return {
       variantId: variant.variantId,

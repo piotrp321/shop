@@ -101,7 +101,8 @@ final class ApiContract
             return;
         }
         // A request the document forbids that the API accepts: the document is stricter than the API.
-        if (null === self::$nonCanonicalInput) {
+        // The validator wants a body whenever the operation has a requestBody, also an optional one that is left out.
+        if (null === self::$nonCanonicalInput && !self::omitsOptionalBody($request, $document, $template, $method)) {
             try {
                 $validator->validate(self::withDocumentedQuery($request, self::parameters($document, $template, $method)), $template, $method);
             } catch (\Throwable $e) {
@@ -109,6 +110,15 @@ final class ApiContract
             }
         }
         self::$covered[$document][$method.' '.$template] = true;
+    }
+
+    /** The request has no body and the document does not require one (`requestBody` without `required: true`). */
+    private static function omitsOptionalBody(Request $request, string $document, string $template, string $method): bool
+    {
+        $operation = self::map(self::map(self::map(self::document($document)['paths'] ?? null)[$template] ?? null)[strtolower($method)] ?? null);
+        $body = self::map($operation['requestBody'] ?? null);
+
+        return '' === $request->getContent() && [] !== $body && true !== ($body['required'] ?? false);
     }
 
     /**

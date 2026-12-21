@@ -211,10 +211,12 @@ final class ProductFacetTokensTest extends TestCase
             self::variant(3_000, true, ['Rozmiar' => 'L']),
             // Not purchasable, so its price is neither a price to filter by nor the highest.
             self::variant(9_000, false, ['Rozmiar' => 'XL']),
-            // Purchasable without a price: nothing to add.
+            // Purchasable without a price: it cannot be bought, so it is no buy token either (the price ranges rely on it).
             self::variant(null, true, ['Rozmiar' => 'XXL']),
         ]));
 
+        self::assertNotContains(ProductFacetTokens::optionToken('Rozmiar', 'XXL'), $tokens->buyFacets);
+        self::assertContains(ProductFacetTokens::optionToken('Rozmiar', 'XXL'), $tokens->facets);
         self::assertEqualsCanonicalizing([1_000, 3_000], $tokens->buyPrices);
         self::assertSame(3_000, $tokens->maxGross);
         self::assertTrue($tokens->purchasable);
@@ -413,6 +415,31 @@ final class ProductFacetTokensTest extends TestCase
         self::assertSame(0, preg_match($pattern, ProductFacetTokens::optionToken('@x', 'y')));
         self::assertSame(0, preg_match($pattern, ProductFacetTokens::categoryToken('c')));
         self::assertSame(0, preg_match($pattern, ProductFacetTokens::PURCHASABLE));
+    }
+
+    public function testTheOptionsPatternMatchesTheOptionTokensOnly(): void
+    {
+        $pattern = '/\A'.ProductFacetTokens::optionsPattern().'\z/su';
+
+        self::assertSame(1, preg_match($pattern, ProductFacetTokens::optionToken('Kolor', 'czarne')));
+        self::assertSame(1, preg_match($pattern, ProductFacetTokens::optionToken('@x', 'y')));
+        self::assertSame(1, preg_match($pattern, ProductFacetTokens::optionToken('Wym.*', '')));
+        self::assertSame(0, preg_match($pattern, ProductFacetTokens::axisToken('Kolor')));
+        self::assertSame(0, preg_match($pattern, ProductFacetTokens::axisToken('@x')));
+        self::assertSame(0, preg_match($pattern, ProductFacetTokens::categoryToken('c')));
+        self::assertSame(0, preg_match($pattern, ProductFacetTokens::PURCHASABLE));
+    }
+
+    public function testTheAxesAndOptionsPatternMatchesEveryAxisAndOptionTokenAndNothingElse(): void
+    {
+        $pattern = '/\A(?:'.ProductFacetTokens::axesAndOptionsPattern().')\z/su';
+
+        foreach ([ProductFacetTokens::axisToken('Kolor'), ProductFacetTokens::axisToken('@x'), ProductFacetTokens::optionToken('Kolor', 'czarne'), ProductFacetTokens::optionToken('@x', 'y')] as $token) {
+            self::assertSame(1, preg_match($pattern, $token), $token);
+        }
+        foreach ([ProductFacetTokens::categoryToken('c'), ProductFacetTokens::PURCHASABLE] as $token) {
+            self::assertSame(0, preg_match($pattern, $token), $token);
+        }
     }
 
     public function testThePairAxesPatternMatchesTheAxesPairedWithOneOptionOnly(): void

@@ -390,7 +390,7 @@ services:
     command: ["-t", "0", "-a", "purge=:8090,HTTP"]
     environment:
       # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
-      VARNISH_SIZE: 1G
+      VARNISH_SIZE: 2G
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
     healthcheck:

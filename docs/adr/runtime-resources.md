@@ -44,15 +44,15 @@ mieści się do 30 GiB i 8 vCPU):
 
 | Scenariusz | Pamięć z systemem i rezerwą (z 30 GiB) | CPU (z 8 vCPU) |
 |---|---|---|
-| `ordinary` | 21,58 | 5,97 |
-| `reindex` | 21,86 | 6,08 |
-| `generator` | 22,08 | 6,22 |
-| `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 21,89; 22,61; 25,00; 22,11; 22,11 | 6,12; 6,38; 7,73; 6,18; 6,18 |
+| `ordinary` | 23,33 | 5,97 |
+| `reindex` | 23,61 | 6,08 |
+| `generator` | 23,83 | 6,22 |
+| `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 23,64; 24,36; 28,50; 23,86; 23,86 | 6,12; 6,38; 7,73; 6,18; 6,18 |
 
-Główne requesty pamięci: Elasticsearch 5 GiB (sterta 3 GiB i pamięć poza nią), Varnish 1408 MiB (cache 1G i narzut 384 MiB), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
+Główne requesty pamięci: Elasticsearch 5 GiB (sterta 3 GiB i pamięć poza nią), Varnish 3200 MiB (cache 2G i narzut 1152 MiB), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
 3 × 128 MB i procesy), Keycloak 1,75 GiB, osiem replik `worker-indexing` 1,5 GiB (po 192 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
 Limity: Elasticsearch 12 GiB, Postgres 10 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
-dają razem ok. 35 GiB (Varnish 1,5 GiB zamiast 0,75). Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
+dają razem ok. 37 GiB (Varnish 3,75 GiB zamiast 0,75). Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
 sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
 pozostałe 0,02–0,1.
 
@@ -106,7 +106,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | Redis `maxmemory`, `maxmemory-policy` | 512 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; sesja 3,6 KB przez 30 min bezczynności, więc 60 tys. aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB sesji | raport §10.2 |
 | wątki żądań FrankenPHP (`num` workera albo `num_threads`, `docker/frankenphp/php-*.caddy`) | 32 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
-| `VARNISH_SIZE` | 1G | wartość jawna, niezależna od obrazu; narzut wątków, VCL i alokatora 233 MiB przy 200 wątkach i jednej trzeciej cache (worf.pl, 2026-12-20), więc request 1408 Mi i limit 1536 Mi trzymają cache z narzutem 384 MiB; 512M z limitem 768 Mi zabijał OOM killer | pomiar P2 PERF |
+| `VARNISH_SIZE` | 2G | wartość jawna, niezależna od obrazu; pełny magazyn 1G trzymał 90 tys. obiektów, napływ nowej treści ok. 36 MB/min przy 22,5 strony/s (zmierzone), czyli pełny 1G to ok. 28 minut napływu, a przy 150 stronach/s (ok. 240 MB/min, wyliczenie, nie pomiar) ok. 4 minuty; `n_lru_nuked` rósł (worf.pl, 2026-12-21); kontener zużył 1525 MiB, czyli 501 MiB ponad magazyn (11 KB na obiekt), więc narzut to 128 MiB i połowa magazynu (1152 MiB), request 3200 Mi, a limit 3840 Mi trzyma zużycie w 85% (W15); 512M z limitem 768 Mi zabijał OOM killer | pomiar PERF |
 | `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 150; zmierzony szczyt 6 | raport §4.2, §5.4 |
 
 Przerwane zapytanie (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5`. Przy pełnym Redisie API przepuszcza żądanie

@@ -52,9 +52,16 @@ POSTGRES_PROCESSES = 384 * MIB
 # Redis writes its RDB in a forked process whose pages are copied when they change: up to the size of the data, so the limit is twice the
 # maxmemory, and what a client buffer and the fragmentation add on top is the overhead.
 REDIS_OVERHEAD = 64 * MIB
-# Varnish keeps its cache (VARNISH_SIZE) in its own memory, and the threads, the VCL, the transient storage and the allocator come on
-# top: 233 MiB at 200 threads with a third of the cache full on the server (2026-12-20), with a margin for the rest of the cache.
-VARNISH_OVERHEAD = 384 * MIB
+# Varnish keeps its cache (VARNISH_SIZE) in its own memory, and what comes on top grows with the number of objects (the headers, the
+# hash and the allocator): 501 MiB over a full 1G of 90 thousand objects (11 KB each) on the server (2026-12-21: 1525 MiB used), so a
+# fixed part for the threads and the VCL plus half of the cache. No container uses more than 85% of its limit (W15).
+VARNISH_FIXED_OVERHEAD = 128 * MIB
+VARNISH_OVERHEAD_PER_CACHE = 0.5
+VARNISH_LIMIT_USAGE = 0.85
+
+
+def varnish_overhead(cache):
+    return VARNISH_FIXED_OVERHEAD + int(cache * VARNISH_OVERHEAD_PER_CACHE)
 
 STEADY_KINDS = ("Deployment", "StatefulSet")
 # Everything that makes a pod. A kind of this list that the budget does not count is an error: a pod it leaves out is a pod it cannot see.
@@ -386,12 +393,15 @@ def varnish(container, request, limit):
         return ["varnish: no VARNISH_SIZE, so the cache is the default of the image"]
     cache = varnish_bytes(size)
     problems = []
-    if request < cache + VARNISH_OVERHEAD:
+    full = cache + varnish_overhead(cache)
+    if request < full:
         problems.append(
-            f"varnish: the request {gib(request)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(VARNISH_OVERHEAD)}: "
+            f"varnish: the request {gib(request)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(varnish_overhead(cache))}: "
             f"a full cache is memory that cannot be reclaimed")
-    if limit < cache + VARNISH_OVERHEAD:
-        problems.append(f"varnish: the limit {gib(limit)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(VARNISH_OVERHEAD)}")
+    if limit * VARNISH_LIMIT_USAGE < full:
+        problems.append(
+            f"varnish: the limit {gib(limit)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(varnish_overhead(cache))} "
+            f"at {VARNISH_LIMIT_USAGE:.0%} usage of the limit")
     return problems
 
 

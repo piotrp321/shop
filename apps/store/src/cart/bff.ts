@@ -281,16 +281,17 @@ async function runForGuest(cookie: string | undefined, deps: CartDeps, command: 
       }
       effects.cart = "clear";
     }
-    const created = await createGuestCart(api);
-    if (!created.ok && created.status === 429) {
+    // The cart is made with its first line in one request: a refused line (409, 404, 422) makes no cart.
+    const created = await createGuestCart(api, { variantId: command.variantId, quantity: command.quantity });
+    if (!created.ok) {
       return toOutcome(created, command);
     }
-    if (!created.ok || created.data.id === null) {
+    if (created.data.id === null) {
       console.error("A guest cart could not be created.");
       return { status: 503, body: {} };
     }
     effects.cart = { id: created.data.id };
-    return toOutcome(await guestCart(api, created.data.id).add(command.variantId, command.quantity), command);
+    return toOutcome(created, command);
   }
 
   if (!cartId) {

@@ -40,10 +40,25 @@ final readonly class GuestCartController
     ) {
     }
 
+    /**
+     * Without a body an empty cart; with the body of POST …/items a cart that holds that line, made in one step. The
+     * line is judged like an addition (a refusal makes no cart), and the rate limit of the creation is the only one
+     * that counts: the first line is not a second change.
+     */
     #[Route('/api/v1/guest-carts', name: 'cart_guest_create', methods: ['POST'], defaults: [RateLimit::ROUTE_DEFAULT => RateLimit::GUEST_CART_CREATE])]
-    public function create(): JsonResponse
-    {
-        $view = $this->dispatch($this->commandBus, new CreateGuestCart());
+    public function create(
+        #[MapRequestPayload(acceptFormat: 'json', validationFailedStatusCode: Response::HTTP_UNPROCESSABLE_ENTITY)]
+        ?AddCartItemRequest $item = null,
+    ): JsonResponse {
+        $variantId = null;
+        $quantity = null;
+        if (null !== $item) {
+            // Validated by the payload mapping: a UUID string and an integer.
+            \assert(\is_string($item->variantId) && \is_int($item->quantity));
+            $variantId = $item->variantId;
+            $quantity = $item->quantity;
+        }
+        $view = $this->dispatch($this->commandBus, new CreateGuestCart($variantId, $quantity));
         \assert($view instanceof CartView && null !== $view->id);
 
         return new JsonResponse($view, Response::HTTP_CREATED, [

@@ -181,8 +181,8 @@ płatności demo.
 ### R2a. Limit czasu Redisa limiterów (D15)
 
 - Połączenie i odczyt Redisa limiterów (`rate_limiter.yaml`): limit 1 s → kandydat 50 ms. Pierwsze dodanie do
-  koszyka przez BFF to dwa wywołania API z limiterem (`apps/store/src/cart/api.ts`), więc przy 100 ms zawieszony Redis
-  dodałby około 200 ms, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
+  koszyka przez BFF to jedno wywołanie API z limiterem (`apps/store/src/cart/api.ts`), ale kolejne dodania to znowu
+  jedno, więc przy 100 ms zawieszony Redis dodałby około 100 ms do każdego, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
 - Za krótki limit wyłączałby limitery przy chwilowo wolnym Redisie bez awarii. Lokalnie najwolniejsze ze 106 tys.
   wywołań przy zdrowym ruchu z `BGSAVE` trwało 8,6 ms (E10), więc 50 ms ma ponad pięciokrotny zapas. K9 mierzy oba
   skutki w sieci klastra: rozkład według operacji i odsetek przepuszczeń bez awarii (wymagane: 0 przy 2 × K1).
@@ -229,7 +229,10 @@ płatności demo.
   zmiany kodu, i ta sama usługa
   w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
 - Do `store-checkout` idą:
-  - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
+  - `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`; powłoka koszyka `/cart` nie,
+    bo jest stroną Varnisha (`docs/features/frontend-cache/spec.md`, F1): trafienie nie dotyka żadnego sklepu, a po jej
+    wygaśnięciu albo purge renderuje ją `store`, więc martwy `store` zatrzymuje `/cart` dopiero po wyczerpaniu grace
+    (1 h starej kopii), a BFF koszyka (`/api/cart`) działa dalej;
   - `/_next/static`, bo strony kasy są komponentami klienta bez `assetPrefix`. Bez tego martwy `store` zatrzymałby
     kasę mimo osobnego procesu.
   - Przełączniki wdrożenia są w HTML każdej strony i kasy (każdy z dwóch serwerów czyta je ze swoich zmiennych), więc
@@ -277,8 +280,8 @@ płatności demo.
   przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
   mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
 - **Unieważnienie.** API purguje Varnish (osobny port 8090, `docs/features/frontend-cache/spec.md`); sklep nie ma
-  własnego cache stron, więc repliki `store` i `store-checkout` niczego nie rewalidują. Strony `store-checkout` (w tym
-  `/cart` z menu z drzewa kategorii) są renderowane przy żądaniu i nie trafiają do cache.
+  własnego cache stron, więc repliki `store` i `store-checkout` niczego nie rewalidują. Strony `store-checkout` (kasa
+  i logowanie) są renderowane przy żądaniu i nie trafiają do cache; powłoka `/cart` jest w Varnishie.
 - **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
   `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
   z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.

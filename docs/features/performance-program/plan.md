@@ -89,7 +89,7 @@ w `load/README.md`, „Koszt jednostkowy”. Ta sama tabela służy do porównan
 
 ### Decyzja o W10 po etapie 3
 
-Etap 3 kończy się oceną, czy W10 (150 stron/s) jest osiągalne na 8 vCPU przy obecnym frameworku sklepu i cache HTML
+Etap 3 kończy się oceną, czy W10 (150 stron/s, poziom ambitny; podstawowy to 50) jest osiągalne na 8 vCPU przy obecnym frameworku sklepu i cache HTML
 wyłącznie w Varnishu. Podstawą jest zmierzony koszt CPU na stronę i suma szacowanych zysków z backlogu wobec budżetu
 ok. 75 ms na odsłonę przy obciążeniu nominalnym (W15, „Stan”). Jeśli suma zysków nie domyka luki, właściciel dostaje warianty do decyzji przed etapem 4,
 a nie dopiero w etapie 5.

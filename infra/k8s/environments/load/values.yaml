@@ -90,10 +90,10 @@ resources:
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # VARNISH_SIZE 1G of the cache of the pages, the API reads and the sitemap; the request holds it and the 384 MiB of the threads, the
-  # VCL and the allocator (233 MiB at 200 threads and a third of the cache full, worf.pl 2026-12-20; 512M + 64 MiB was killed by the OOM
-  # killer at 768Mi): a full cache cannot be reclaimed.
-  varnish: { requests: { cpu: 100m, memory: 1408Mi }, limits: { memory: 1536Mi } }
+  # VARNISH_SIZE 2G of the cache of the pages, the API reads and the sitemap; the request holds it and its overhead, 128 MiB and half of the
+  # size (1525 MiB used at a full 1G of 90 thousand objects, 11 KB each, worf.pl 2026-12-21: 501 MiB over the cache), so 3200 MiB; the limit
+  # keeps that at 85% of it (no container above that, W15). A full cache cannot be reclaimed.
+  varnish: { requests: { cpu: 100m, memory: 3200Mi }, limits: { memory: 3840Mi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (CronJob demo-data, enabled by the profile ci): not a pod of prod. The run of the profile medium
