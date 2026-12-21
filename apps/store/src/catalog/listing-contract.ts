@@ -2,6 +2,8 @@ import type { components } from "@/api/schema";
 
 type ProductPage = components["schemas"]["ProductPage"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
+/** A page of the list with its totals (`ProductPage` of the contract has them `null` when the count is left out). */
+export type CountedProductPage = Omit<ProductPage, "total" | "pageCount"> & { total: number; pageCount: number };
 type ProductFacets = components["schemas"]["ProductFacets"];
 type SimilarProducts = components["schemas"]["SimilarProducts"];
 type SearchSuggestions = components["schemas"]["SearchSuggestions"];
@@ -46,12 +48,18 @@ const isFacets = (value: unknown) =>
   isCount(value.brands) &&
   isListOf(value.parameters, (parameter) => isRecord(parameter) && isText(parameter.name) && isCount(parameter.values)) &&
   (value.price === null || (isRecord(value.price) && isInt(value.price.min) && isInt(value.price.max))) &&
-  isInt(value.availableCount);
+  isInt(value.availableCount) &&
+  isInt(value.total) &&
+  isInt(value.reachable);
 
 export const isProductFacets = (value: unknown): value is ProductFacets => isFacets(value);
 
-export const isProductPage = (value: unknown): value is ProductPage =>
+export const isProductPage = (value: unknown): value is CountedProductPage =>
   isRecord(value) && ["page", "perPage", "total", "pageCount"].every((field) => isInt(value[field])) && isListOf(value.items, isItem);
+
+/** The page of `GET /api/v1/products?count=false`: the page without its totals, which are `null`. */
+export const isUncountedProductPage = (value: unknown): value is ProductPage =>
+  isRecord(value) && ["page", "perPage"].every((field) => isInt(value[field])) && value.total === null && value.pageCount === null && isListOf(value.items, isItem);
 
 /** `GET /api/v1/products/{id}/similar`: the items of a list, nothing else. */
 export const isSimilarProducts = (value: unknown): value is SimilarProducts => isRecord(value) && isListOf(value.items, isItem);
