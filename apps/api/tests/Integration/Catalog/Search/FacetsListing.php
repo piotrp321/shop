@@ -20,6 +20,6 @@ final readonly class FacetsListing
 
     public static function of(ProductSearch $search, ProductSearchCriteria $criteria): self
     {
-        return new self($search->search($criteria)->total, $search->facets($criteria));
+        return new self($search->search($criteria)->total ?? throw new \LogicException('The listing was read with its count.'), $search->facets($criteria));
     }
 }

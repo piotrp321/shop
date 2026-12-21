@@ -105,7 +105,15 @@ final class ListingEquivalenceTest extends TestCase
         $differences = [];
         foreach ($criteria as $label => $one) {
             $expected = $oracle->listing($one);
-            $actual = ListingOracle::shape($search->search($one), $search->facets($one));
+            $result = $search->search($one);
+            $facets = $search->facets($one);
+            $actual = ListingOracle::shape($result, $facets);
+            // The store leaves the count of the page out and takes it from the facets: the same page, and the total of
+            // the facets is the one of the list (also for a phrase that falls back to typos).
+            $uncounted = $search->search(self::withoutCount($one));
+            if ($result->items != $uncounted->items || null !== $uncounted->total || null !== $uncounted->reachable || [$result->total, $result->reachable] !== [$facets->total, $facets->reachable]) {
+                $differences[] = ['criteria' => $label, 'expected' => 'the page without the count equal to the counted one, the facets with its total', 'actual' => [$uncounted, $facets->total, $facets->reachable]];
+            }
             if (null !== $termsSize) {
                 // Past the size of terms over `attrs` the ranking of the unselected parameters is approximate (spec,
                 // "Ryzyka"): the names may differ, the values of a name listed in both and the selected ones may not.
@@ -117,6 +125,25 @@ final class ListingEquivalenceTest extends TestCase
         }
 
         self::assertSame([], \array_slice($differences, 0, self::SHOWN), \sprintf('%d of %d criteria differ from the model of the spec.', \count($differences), \count($criteria)));
+    }
+
+    private static function withoutCount(ProductSearchCriteria $criteria): ProductSearchCriteria
+    {
+        return new ProductSearchCriteria(
+            $criteria->page,
+            $criteria->perPage,
+            $criteria->categoryId,
+            $criteria->phrase,
+            $criteria->options,
+            $criteria->priceMin,
+            $criteria->priceMax,
+            $criteria->availableOnly,
+            $criteria->sort(),
+            $criteria->facetCategoryIds,
+            $criteria->brands,
+            $criteria->parameters,
+            count: false,
+        );
     }
 
     /**

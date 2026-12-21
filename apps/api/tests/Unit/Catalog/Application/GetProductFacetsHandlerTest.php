@@ -128,13 +128,14 @@ final class GetProductFacetsHandlerTest extends TestCase
         $options = [new OptionFacet('Kolor', [new OptionValue('czarne', 3), new OptionValue('biały', 0)])];
         $brands = [new OptionValue('Nike', 2), new OptionValue('Adidas', 0)];
         $parameters = [new OptionFacet('Materiał', [new OptionValue('skóra', 2)])];
-        $search = new FakeProductSearch([], 3, new SearchFacets([], $options, new PriceRange(9900, 24900), 2, $brands, $parameters));
+        $search = new FakeProductSearch([], 3, new SearchFacets([], $options, new PriceRange(9900, 24900), 2, $brands, $parameters, 3, 3));
 
         $facets = $this->handle($search, new GetProductFacets(null));
 
         self::assertSame($options, $facets->options);
         self::assertEquals(new PriceRange(9900, 24900), $facets->price);
         self::assertSame(2, $facets->availableCount);
+        self::assertSame([3, 3], [$facets->total, $facets->reachable]);
         self::assertSame($brands, $facets->brands);
         self::assertEquals([new ParameterFacet('Materiał', [new OptionValue('skóra', 2)])], $facets->parameters);
     }
