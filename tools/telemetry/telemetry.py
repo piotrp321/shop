@@ -417,11 +417,11 @@ def write_session(session_id, epic, summary):
 def backfill(days=BACKFILL_DAYS):
     """Write the file of every session of the last `days` days that has none, whose transcript changed since or whose
     file lacks the newest value of the summary, or lacks the ash block when ash_block can tell it now (ASH_UNKNOWN
-    leaves the file as it is, so a removed start directory costs no write on every run); for a session without a work branch of its own also
-    when the transcript of the session that launched it changed since (its epic may be the one of that session). The
-    epic is always derived from the transcripts (session_epic); an epic written earlier is not kept. Number of files
-    written. Time = last message, not the modification time of the file (an update of the app may touch old
-    transcripts)."""
+    leaves the file as it is, so a removed start directory costs no write on every run); for a session without a work
+    branch of its own also when the transcript of the session that launched it changed since (its epic may be the one of
+    that session). The epic is always derived from the transcripts (session_epic); an epic written earlier is not kept.
+    Number of files written. Time = last message, not the modification time of the file (an update of the app may touch
+    old transcripts)."""
     count, since = 0, time.time() - days * 86400
     for path in glob.glob(os.path.join(projects_dir(), '*', '*.jsonl')):
         session_id = os.path.basename(path)[:-len('.jsonl')]
