@@ -264,7 +264,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             if (!$typos && 0 === $matched) {
                 return null;
             }
-            $total = self::totalOfPhrase($facets, $matched);
+            $totalGroup = $query->totalGroup();
+            $total = null === $totalGroup ? self::totalOfPhrase($facets, $matched) : self::groupOfOneSearch($facets, $totalGroup)[1];
         } else {
             $facets = null;
             $total = self::totalOfGroups($query, $responses) ?? throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
@@ -508,6 +509,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 self::addToken($facts, self::readKey($group, self::string($bucket['key'] ?? null)), self::int($bucket['doc_count'] ?? null), $criteria);
             }
         }
+        if (isset($aggregations['partial'])) {
+            self::addPriceRange($facts, $group, $criteria, $aggregations);
+        }
         if (isset($aggregations['variants'])) {
             $matching = self::matching($aggregations);
             if (isset($matching['axes'])) {
@@ -533,6 +537,44 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         }
 
         return $facts;
+    }
+
+    /**
+     * Reads a group that counts the axes and the values in a price range from the tokens ({@see ProductSearchQuery}):
+     * the tokens of every product of the group, less the options of the products with a buyable price outside the
+     * range, plus the options of their variants in the range.
+     *
+     * @param array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool, brands: array<string, int>, attributes: array<string, array<string, int>>, attributesCut: bool, parameter: array<string, int>} $facts
+     * @param array<string, mixed>                                                                                                                                                                                                                                                                                                    $aggregations
+     */
+    private static function addPriceRange(array &$facts, FacetGroup $group, ProductSearchCriteria $criteria, array $aggregations): void
+    {
+        $tokens = self::map($aggregations['tokens'] ?? null);
+        $partial = self::map($aggregations['partial']);
+        $partialTokens = self::map($partial['tokens'] ?? null);
+        $partialOptions = self::map(self::matching($partial)['options'] ?? null);
+        $facts['overflow'] = self::isCut($tokens) || self::isCut($partialTokens) || self::isCut($partialOptions);
+
+        foreach (self::buckets($tokens) as $bucket) {
+            self::addToken($facts, self::readKey($group, self::string($bucket['key'] ?? null)), self::int($bucket['doc_count'] ?? null), $criteria);
+        }
+        // The tokens of the partial products come off, their options in the range (counted by products) go on.
+        foreach ([[$partialTokens, -1, false], [$partialOptions, 1, true]] as [$buckets, $sign, $nested]) {
+            foreach (self::buckets($buckets) as $bucket) {
+                [$kind, $axis, $value] = self::readKey($group, self::string($bucket['key'] ?? null));
+                if (ProductFacetTokens::READ_OPTION !== $kind) {
+                    throw new SearchIndexError('Elasticsearch returned an option bucket that is not an option.');
+                }
+                $facts['values'][$axis][$value] = ($facts['values'][$axis][$value] ?? 0) + $sign * ($nested ? self::productCount($bucket) : self::int($bucket['doc_count'] ?? null));
+            }
+        }
+        // A value left with no product is no value; the order of the values is the assembler's.
+        foreach ($facts['values'] as $axis => $values) {
+            $facts['values'][$axis] = array_filter($values, static fn (int $count): bool => $count > 0);
+            if ([] === $facts['values'][$axis]) {
+                unset($facts['values'][$axis]);
+            }
+        }
     }
 
     /**

@@ -91,6 +91,16 @@ final readonly class FacetGroup
     }
 
     /**
+     * Whether the group counts the axes and the values of the products with a buyable variant in a price range, with no
+     * option selected: counted from the tokens of the products, and only the products that also have a buyable price
+     * outside the range ("partial") by their variants.
+     */
+    public function countsFreeAxesInPriceRange(): bool
+    {
+        return self::NESTED === $this->kind && $this->priced && [] === $this->options && [] === $this->selected && $this->freeAxes;
+    }
+
+    /**
      * Whether axes or values are counted in the group.
      */
     public function countsValues(): bool
