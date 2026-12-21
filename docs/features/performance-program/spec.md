@@ -59,6 +59,13 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
   z nagłówkiem `Host` publicznego adresu sklepu, jak ruch z ingressu, trasy kasy i BFF (`CHECKOUT_PATHS`) do
   `store-checkout`, model ruchu `TRAFFIC=realistic`. Budżet W10 dotyczy więc średniej z trafieniami cache HTML, a zimną
   ścieżkę renderu pilnują W1 i W9. Raport przebiegu podaje trafienia Varnisha (`varnishstat`, `shop-varnish.txt`).
+- **Poziomy celów przepustowości** (decyzja właściciela 2026-12-21): *podstawowy* to 50 odsłon/s (W10), 5 zamówień/s
+  (W11), 50 zmian cen i stanów/s (W11) i 15 zimnych listingów API/s (W9); *ambitny* to 150 odsłon/s, 20 zamówień/s, 50 zmian
+  cen i stanów/s i 30 zimnych listingów/s. Pozostałe kryteria (progi czasów W1–W8, W12–W20, brak niepowodzeń, W15, W16,
+  gwarancje biznesowe i świeżość danych) są te same na obu poziomach. Profile `nominal`, `overload`, `spike` i `soak` liczą
+  stawki od wybranego poziomu (`SHOP_LEVEL` w `load/shop.js`, domyślnie `ambitious`; `measure` zapisuje go jako `shop_level`
+  w `run-parameters.txt`, a `shop.json` i werdykt podają poziom). Poziom mierzy się przy równoczesnym obciążeniu wszystkich
+  scenariuszy: jeden przebieg `capacity` ze skalą 1 na stawkach poziomu, nie osobne przebiegi ścieżek.
 - **Przepustowość (W9–W11)** to najwyższe stałe tempo modelu otwartego utrzymane przez 30 minut, przy którym czasy
   mieszczą się w W1–W7 i nie ma niepowodzeń. Liczba żądań w toku wynika z tempa i czasu (tempo × średni czas) i nie
   jest osobnym parametrem.
@@ -83,7 +90,7 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
   przebiegami podajemy w raporcie. Porównanie przed i po to przebiegi przeplatane (A, B, A, B) w tym samym oknie i z tym
   samym rozgrzaniem, co najmniej dwa na wariant. Różnicę przed i po uznajemy za efekt tylko wtedy, gdy przekracza ten
   rozrzut. Przebieg, którego średni `steal` przekracza 8% czasu węzła, jest tylko porównawczy.
-- **W15:** mierzone w profilu `nominal` (połowa wymaganej przepustowości), nie przy pełnej skali W10. CPU węzła to 100%
+- **W15:** mierzone w profilu `nominal` (połowa wymaganej przepustowości wybranego poziomu), nie przy pełnej skali W10. CPU węzła to 100%
   minus `idle` minus `iowait` z `/proc/stat` wszystkich vCPU, czyli łącznie ze `steal` (`steal` zabiera zapas tak samo
   jak własne obciążenie); raport podaje osobno zajętość własną i `steal`. Przy pełnej skali W10 nie ma osobnego progu CPU:
   obowiązują czasy W1–W7 i brak niepowodzeń.
@@ -110,9 +117,9 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 | ID | Wymaganie |
 |---|---|
 | W8 | skok 100 jednoczesnych zimnych wejść na listing (różne adresy z mieszanki): 100 pełnych odpowiedzi, najwolniejsza do 2 s; w tym czasie W5 i W6 w normie |
-| W9 | zimne listingi z mieszanki: co najmniej 30 na sekundę przez 30 minut |
-| W10 | ruch mieszany sklepu (listing 60%, strona produktu 30%, koszyk i zamówienia 10%): co najmniej 150 stron na sekundę przez 30 minut |
-| W11 | zamówienia: co najmniej 20 na sekundę przez 30 minut, równolegle ze 50 zmianami cen i stanów na sekundę i pracą w panelu |
+| W9 | zimne listingi z mieszanki: co najmniej 15 (poziom podstawowy) albo 30 (ambitny) na sekundę przez 30 minut |
+| W10 | ruch mieszany sklepu (listing 60%, strona produktu 30%, koszyk i zamówienia 10%): co najmniej 50 (podstawowy) albo 150 (ambitny) stron na sekundę przez 30 minut |
+| W11 | zamówienia: co najmniej 5 (podstawowy) albo 20 (ambitny) na sekundę przez 30 minut, równolegle z 50 zmianami (na obu poziomach) cen i stanów na sekundę i pracą w panelu |
 | W12 | tempo 2 razy wyższe od zmierzonej przepustowości przez 5 minut: pełne odpowiedzi co najmniej 80% przepustowości, koszyk i zamówienia w normie W5–W6, powrót do normy w 60 s po ustaniu, 0 restartów |
 
 Z W8 wynika budżet: 100 zimnych listingów w 2 s na 8 vCPU to najwyżej ok. 160 ms CPU serwera na jeden listing
@@ -178,7 +185,7 @@ scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
 
 | Profil | Co mierzy |
 |---|---|
-| `nominal` | W1–W7, W15, W16 przy połowie wymaganej przepustowości każdej ścieżki |
+| `nominal` | W1–W7, W15, W16 przy połowie wymaganej przepustowości każdej ścieżki wybranego poziomu |
 | `capacity` | W9–W11: tempo rośnie schodkami do progu W1–W7, potem 30 min przy najwyższym utrzymanym |
 | `overload` | W12: 2 × zmierzona przepustowość przez 5 min, potem powrót |
 | `spike` | W8: 100 jednoczesnych zimnych listingów przy tle `nominal` |

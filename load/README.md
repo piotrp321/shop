@@ -397,6 +397,16 @@ ingress. Model ruchu to `TRAFFIC=realistic` (domyślny w `shop.js`; zmienia go t
 sklep z cache HTML Varnisha; zimną ścieżkę renderu pilnują W1 i W9. Po przebiegu `shop-varnish.txt` w `MEASURE_OUT` podaje
 trafienia i chybienia Varnisha z `varnishstat` (różnica liczników sprzed i po przebiegu).
 
+## Poziomy celów (`SHOP_LEVEL`)
+
+`shop.js` ma dwa poziomy celów przepustowości (`docs/features/performance-program/spec.md`, „Poziomy celów przepustowości”):
+`ambitious` (domyślny: browse 150 odsłon/s, `api_listing` 30/s, `checkout` 20/s, `writes` 50/s) i `basic` (browse 50, `api_listing` 15,
+`checkout` 5, `writes` 50). Skala 1 oznacza stawki wybranego poziomu; profile, progi, `CAPACITY_SCALE` i pule (`WRITE_VARIANTS`
+liczone od stawki) działają jak zawsze względem nich. Nieznana wartość kończy start błędem. Poziom jest w `shop.json` (`level`),
+w nagłówku raportu i w werdykcie; `measure` podaje go przez `MEASURE_SHOP_ENV="SHOP_LEVEL=basic"` i zapisuje jako `shop_level`
+w `run-parameters.txt`. Oba poziomy mierzy się przy równoczesnym obciążeniu wszystkich scenariuszy (jeden przebieg `capacity`
+ze skalą 1).
+
 ## Koszt jednostkowy
 
 Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
