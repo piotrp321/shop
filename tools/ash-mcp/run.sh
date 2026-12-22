@@ -1,7 +1,8 @@
 #!/bin/sh
 # Starts the MCP server ash-metrics over stdio for Claude Code (.mcp.json). stdout belongs to the protocol: everything
 # else goes to stderr. Builds the image on first use and after a change of its files (tag = hash of the files).
-# The container: read-only root, no capabilities, user nobody, the session files mounted read-only. Network: the one
+# The container: read-only root, no capabilities, the uid and gid of the host user (the session files are 0600, written
+# by telemetry.py; Docker on Linux does not remap owners), the session files mounted read-only. Network: the one
 # of the local telemetry stack when it exists (valuation in USD from its Prometheus), otherwise none.
 set -eu
 dir="$(cd "$(dirname "$0")" && pwd)"
@@ -18,5 +19,5 @@ if docker network inspect "$network" >/dev/null 2>&1; then
 else
     set -- --network none
 fi
-exec docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
+exec docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
     -v "$state/sessions:/data/sessions:ro" -e SHOP_METRICS_SESSIONS=/data/sessions "$@" "$tag"

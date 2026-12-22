@@ -20,7 +20,8 @@ testy), `.mcp.json`, `make/ash-mcp.mk`, ten dokument.
 - **Transport:** stdio. `.mcp.json` uruchamia `tools/ash-mcp/run.sh`. Skrypt buduje obraz przy pierwszym użyciu i po
   zmianie jego plików (tag to suma kontrolna plików) i uruchamia kontener. Cały tekst poza protokołem idzie na stderr.
 - **Kontener:**
-  - system plików tylko do odczytu, bez uprawnień (`--cap-drop ALL`, `no-new-privileges`), użytkownik `nobody`;
+  - system plików tylko do odczytu, bez uprawnień (`--cap-drop ALL`, `no-new-privileges`), uid i gid użytkownika hosta (pliki sesji mają uprawnienia 0600, a Docker na Linuksie
+    nie przemapowuje właściciela);
   - katalog `sessions/` stanu telemetrii zamontowany tylko do odczytu;
   - sieć stosu (`agent-observability_default`), gdy istnieje; bez niej kontener nie ma sieci, a wycena jest pusta
     z powodem.
