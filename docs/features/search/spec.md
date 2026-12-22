@@ -882,6 +882,11 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   na pozostałych w granicach szumu. Fraza bez `_score` (inne sortowanie) i lista podobnych (`constant_score`) idą
   bez `dfs`. Nowy `terms` albo nowe zapytanie punktowane `_score` dostaje te same ustawienia; testy porównują wynik
   z modelem jednego indeksu.
+- Granica tej równości: wyszukiwanie z literówkami (`fuzziness` `AUTO`, `max_expansions` 20) wybiera rozwinięcia słowa
+  w każdym shardzie osobno, a `dfs` wyrównuje tylko statystyki. Zbiór trafień jest równy jednemu indeksowi, dopóki
+  słowo ma najwyżej 20 kandydatów w odległości edycyjnej; przy większej liczbie każdy shard bierze swoje 20, więc trafień
+  może być więcej. Na danych demo 481 słów z fraz z literówką modelu ruchu ma najwyżej 5 kandydatów (mediana 1).
+  Podpowiedzi tej granicy nie mają: ostatnie słowo to jeden term pola prefiksów (`index_prefixes`), bez rozwijania.
 - Request cache jest per shard: odpowiedź listingu zajmuje 4 wpisy, a trafienie liczy się na każdym shardzie.
 - Produkt ma najwyżej 100 wariantów, czyli do 100 obiektów zagnieżdżonych, daleko od limitu
   `index.mapping.nested_objects.limit` (10 000).
