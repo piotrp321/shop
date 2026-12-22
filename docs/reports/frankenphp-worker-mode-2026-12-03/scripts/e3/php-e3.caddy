@@ -1,5 +1,0 @@
-worker {
-	file /app/public/index.php
-	num 1
-}
-num_threads 1

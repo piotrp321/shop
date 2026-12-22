@@ -1,5 +1,8 @@
 # Powtórzenia benchmarku A/B/C (2026-12-07)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Dwa dodatkowe przebiegi wariantów A, B i C z raportu
 [frontend-cache-benchmark-2026-12-07](frontend-cache-benchmark-2026-12-07.md) (przebieg 1) przed wyborem architektury.
 Bez zmian w wariantach, bez optymalizacji między przebiegami, bez wdrażania na worf.pl. Poprzednie raporty są

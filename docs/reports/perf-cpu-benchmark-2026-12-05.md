@@ -1,5 +1,8 @@
 # Moc CPU worf.pl a wymagania PERF (2026-12-05)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Raport zamyka bieżący etap programu PERF: porównuje CPU serwera demo z komputerem deweloperskim tym samym benchmarkiem
 i szacuje moc potrzebną do wymagań W1–W20. Korzysta z pomiarów:
 

@@ -1,5 +1,8 @@
 # Indeks katalogu na worf.pl: 1 shard kontra 4 shardy (2026-11-25)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Pomiar z #928 na serwerze demonstracyjnym worf.pl (OVH VPS, jeden węzeł k3s, 8 vCPU, 22,9 GiB RAM), na danych `medium`
 (1 000 191 produktów, 1 000 001 zamówień). Wdrożona rewizja: `a5056dbc` (wdrożenie run 45596728726 z 2026-11-25),
 `elasticsearch.shards: 4` w `prod`. Pomiar A na indeksie z 1 shardem (wygenerowany 2026-11-20), potem

@@ -1,5 +1,8 @@
 # PERF-7: pomiary końcowe przez API na profilu `server` (2026-11-29, 21:04–22:36)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Pomiar akceptacyjny epiku PERF-7 (`docs/features/admin-queries/spec.md`, P1, P2, P4, P5; zadanie PERF-7-7) po
 zmianie: lista produktów panelu czyta wspólny indeks wyszukiwania (D11–D15), zamówienia i klienci zostają
 w PostgreSQL z indeksami bigramów (Z1), granice mapy strony tnie komenda poza żądaniem (M0). Godziny w czasie polskim.

@@ -1,5 +1,8 @@
 # Tryb worker FrankenPHP dla całego API: eksperymenty E1–E5 (2026-12-03)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Raport do R7 i D5, D9 w [`docs/features/api-runtime/spec.md`](../features/api-runtime/spec.md). Rewizja: `develop`
 `480b3f61` ze zmianami gałęzi `claude/frankenphp-worker-mode` (pliki trybów, `CloseConnectionBetweenRequests`);
 obraz `prod` API zbudowany z tej rewizji (`4986e8e6d224`), do próby kontrolnej obraz `prod` tej samej bazy bez zmian

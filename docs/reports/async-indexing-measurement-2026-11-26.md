@@ -1,5 +1,8 @@
 # ASYNC-INDEXING, zadanie 1: pomiar przyczyny tempa indeksowania i propozycja kryterium (2026-11-26)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Raport przypięty do rewizji `9d061e73` (main po PR #959 i #961; PERF-2 etap B nie jest zmergowany, więc klasy
 `ProductSearchIndexRebuilder` i `ElasticsearchSearchIndexMaintenance` są w wersji sprzed jego zmian). Bez zmian kodu
 aplikacji. Pomiary lokalne, na stosie Docker tego worktree; na worf.pl ani na serwerze nic nie uruchamiano, Grafany

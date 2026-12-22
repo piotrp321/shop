@@ -1,5 +1,8 @@
 # Próba tekstów w danych wejściowych API, 2026-11-24
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Rewizja: `db954a20`. Dowód do specyfikacji `docs/features/api-input-contract/spec.md` (epik API-INPUT-CONTRACT, #779,
 etap 2). Raport opisuje wynik prób na tej rewizji; nie jest gwarancją zachowania całego API.
 
