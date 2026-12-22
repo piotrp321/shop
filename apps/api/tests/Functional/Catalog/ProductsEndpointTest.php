@@ -473,11 +473,13 @@ final class ProductsEndpointTest extends WebTestCase
         $draft = $this->saveProduct('00000000-0000-4000-8000-000000000a01', ProductStatus::Draft);
 
         // The second is above the last number a product can have.
-        foreach ([$draft, '9007199254740991', '9999999999999999'] as $number) {
+        // The publication of the product drops the empty list with its page; a number no product can have has no page.
+        foreach ([[(string) $draft, 'catalog '.CacheTags::productPage((int) $draft)], ['9007199254740991', 'catalog '.CacheTags::productPage(9007199254740991)], ['9999999999999999', 'catalog']] as [$number, $xkey]) {
             $body = $this->get('/api/v1/products/'.$number.'/similar');
 
             self::assertResponseStatusCodeSame(200);
             self::assertSame(['items' => []], $body);
+            self::assertSame($xkey, $this->client->getResponse()->headers->get('xkey'));
         }
 
         foreach (['abc', '01', '00000000-0000-4000-8000-000000000a02'] as $address) {
