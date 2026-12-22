@@ -35,7 +35,7 @@ About 840 PHPUnit test files, 330 Vitest files and 47 Playwright specs (`git ls-
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     user([Customer]) --> cf[Cloudflare]
     staff([Staff]) --> cf
     cf --> traefik[Traefik ingress]
