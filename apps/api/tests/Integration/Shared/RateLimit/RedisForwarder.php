@@ -23,6 +23,19 @@ final class RedisForwarder
         if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
             throw new \RuntimeException('The forwarder needs the pcntl and posix extensions.');
         }
+        // The address of Redis is resolved once, here: a lookup per connection in the forwarder (Docker DNS, slower on a
+        // loaded host) can outlast the read timeout of the DSN (50 ms), so the lock of the test failed instead of the
+        // counter (#1530).
+        $separator = strrpos($redis, ':');
+        if (false === $separator) {
+            throw new \RuntimeException(\sprintf('Redis needs host:port, got %s.', $redis));
+        }
+        $host = substr($redis, 0, $separator);
+        $ip = gethostbyname($host);
+        if (false === filter_var($ip, \FILTER_VALIDATE_IP)) {
+            throw new \RuntimeException(\sprintf('Cannot resolve %s.', $host));
+        }
+        $redis = $ip.substr($redis, $separator);
         $server = @stream_socket_server('tcp://'.$listen, $code, $message);
         if (false === $server) {
             throw new \RuntimeException(\sprintf('Cannot listen on %s: %s.', $listen, $message));
@@ -80,6 +93,11 @@ final class RedisForwarder
                     $client = @stream_socket_accept($server, 1);
                     $upstream = @stream_socket_client('tcp://'.$redis, $code, $message, 1);
                     if (false === $client || false === $upstream) {
+                        foreach ([$client, $upstream] as $end) {
+                            if (\is_resource($end)) {
+                                fclose($end); // the client sees a closed connection at once, not a read timeout
+                            }
+                        }
                         continue;
                     }
                     $sockets[(int) $client] = $client;

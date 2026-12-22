@@ -89,7 +89,7 @@ final readonly class PhotoManifest
         if (!\is_array($files) || [] === $files || !array_is_list($files)) {
             $violations[] = 'files: a non-empty list is required';
         } else {
-            $seen = ['file' => [], 'sha256' => [], 'pair' => []];
+            $seen = ['file' => [], 'sha256' => [], 'pair' => [], 'alt' => []];
             foreach ($files as $index => $row) {
                 $entry = self::entry($index, $row, $groups, $seen, $violations);
                 if (null !== $entry) {
@@ -150,9 +150,9 @@ final readonly class PhotoManifest
     }
 
     /**
-     * @param list<string>                                                                             $groups
-     * @param array{file: array<string, true>, sha256: array<string, true>, pair: array<string, true>} $seen
-     * @param list<string>                                                                             $violations
+     * @param list<string>                                                                                                         $groups
+     * @param array{file: array<string, true>, sha256: array<string, true>, pair: array<string, true>, alt: array<string, string>} $seen
+     * @param list<string>                                                                                                         $violations
      */
     private static function entry(int $index, mixed $row, array $groups, array &$seen, array &$violations): ?PhotoEntry
     {
@@ -220,6 +220,14 @@ final readonly class PhotoManifest
                     : $where.'.'.$field.': duplicate of an earlier file';
             }
             $seen[$field][$normalized] = true;
+        }
+
+        // Every variant of a photo is the same picture: one alt text for all of them.
+        if (null !== $sourceId && null !== $alt) {
+            if (isset($seen['alt'][$sourceId]) && $seen['alt'][$sourceId] !== $alt) {
+                $violations[] = $where.'.alt: differs from the alt of an earlier variant of the same photo';
+            }
+            $seen['alt'][$sourceId] ??= $alt;
         }
 
         if (\count($violations) > $before || null === $file || null === $sha256 || null === $group || null === $alt || null === $author || null === $sourceId || null === $variant || null === $source || null === $license) {

@@ -56,6 +56,9 @@ test.describe("the default state of /", () => {
   for (const viewport of [DESKTOP, { width: 1024, height: 768 }, { width: 768, height: 1024 }, PHONE, { width: 320, height: 640 }]) {
     test(`axe finds no serious or critical violation at ${viewport.width} px and the page does not scroll sideways`, async ({ page }) => {
       await page.setViewportSize(viewport);
+      // The carousel turns every 6.5 s and only the first slide has HERO_LINK; with reduced motion it stays on the first
+      // slide, so the link checked below is the one shown, however long axe takes (#1573).
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByTestId("product-grid")).toBeVisible();

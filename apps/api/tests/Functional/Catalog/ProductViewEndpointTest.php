@@ -32,6 +32,8 @@ final class ProductViewEndpointTest extends WebTestCase
     private EntityManagerInterface $entityManager;
     private string $productId;
     private int $publicId;
+    /** @var list<string> the variants in the order of their prices, the cheapest first */
+    private array $variantIds;
 
     protected function setUp(): void
     {
@@ -58,6 +60,7 @@ final class ProductViewEndpointTest extends WebTestCase
             StockFixture::stock($entityManager->getConnection(), 20, variantId: $variant['id']);
         }
         $this->productId = $product->id()->toString();
+        $this->variantIds = array_column($variants, 'id');
         $number = $entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$this->productId]);
         self::assertIsInt($number);
         $this->publicId = $number;
@@ -99,8 +102,7 @@ final class ProductViewEndpointTest extends WebTestCase
     public function testAPromotionAndAPublishedReviewAreCarriedLikeTheirOwnEndpointsCarryThem(): void
     {
         $connection = $this->entityManager->getConnection();
-        $variantIds = $connection->fetchFirstColumn('SELECT id FROM catalog_product_variant WHERE product_id = ?', [$this->productId]);
-        $first = $variantIds[0];
+        $first = $this->variantIds[0];
         $now = new \DateTimeImmutable('@'.time());
         PriceHistoryRecordFactory::store($this->entityManager, ['variantId' => $first, 'changedAt' => $now->modify('-40 days'), 'grossAmount' => 30_000]);
         $promotionId = (string) Uuid::v7();
