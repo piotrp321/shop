@@ -1,6 +1,7 @@
 # Benchmark wariantów cache HTML sklepu D i E (2026-12-07)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Pomiar wariantów D i E ze specyfikacji `docs/features/frontend-cache/spec.md` („Warianty D i E”, CC1–CC6) w
 formacie i jednostkach raportu [A/B/C](frontend-cache-benchmark-2026-12-07.md), żeby dało się zestawić A–E. Stos

@@ -1,6 +1,7 @@
 # Audyt UX/UI sklepu i panelu (2026-12-17)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Niezależny audyt doświadczenia użytkownika na działającej aplikacji. Raport nie zmienia kodu, nie zakłada zgłoszeń
 i nie obejmuje serwera worf.pl.

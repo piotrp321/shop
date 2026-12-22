@@ -1,6 +1,7 @@
 # PERF-1, zadanie 6: strojenie na worf.pl pod ruchem k6 (2026-11-29)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Zadanie RUNTIME-CONFIG-6 (spec `docs/features/runtime-config/spec.md`, „Pomiar”). Wdrożona rewizja `77d84840` (PR #975,
 przebieg wdrożenia 46263360048), profil danych `server` (10 mln produktów), sklep zamknięty regułą `shop-closed`. Limity

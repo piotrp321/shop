@@ -1,6 +1,7 @@
 # Benchmark wariantów cache HTML sklepu A/B/C (2026-12-07)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Porównanie trzech wariantów cache stron katalogu ze specyfikacji `docs/features/frontend-cache/spec.md`
 (gałąź `perf/frontend-cache-c`). Mierzone na lokalnym stosie z danymi profilu `server` (10 mln produktów).

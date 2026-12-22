@@ -1,6 +1,7 @@
 # PERF-1, zadanie 1: pomiar przed zmianą konfiguracji (2026-11-27)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Zadanie RUNTIME-CONFIG-1 (`docs/features/runtime-config/plan.md`). Linia bazowa `server`: raport PERF-0
 `server-profile-baseline-worf-2026-11-26.md` (PR #972), przyjęty przez

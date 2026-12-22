@@ -1,6 +1,7 @@
 # PERF-2 etap B: weryfikacja lokalna na `medium` (2026-11-27)
 
-> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
 
 Zadanie PERF-2B-8 epiku PERF-2B (plan: `docs/features/search/plan.md`; specyfikacja:
 [`docs/features/search/spec.md`](../features/search/spec.md), kryterium 10 i „Weryfikacja wydajności (PERF-2 etap B)”).

@@ -1,5 +1,8 @@
 # PERF-4: trwałe połączenia z PostgreSQL, eksperymenty przed specyfikacją (2026-11-30)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Rewizja: `ca64acce` (main, po PERF-1, PERF-7, ASYNC-INDEXING i usunięciu ASH 1.0). Cel: sprawdzić aktualność analizy
 [`perf-4-api-runtime-mode-2026-11-28.md`](perf-4-api-runtime-mode-2026-11-28.md) i zasadność wariantu A (trwałe
 połączenia PDO bez trybu worker FrankenPHP), zanim powstanie implementacja. Raport niczego nie zmienia w aplikacji:

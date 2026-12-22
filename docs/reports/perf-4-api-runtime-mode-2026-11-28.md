@@ -1,5 +1,8 @@
 # PERF-4: tryb uruchomienia API, analiza do decyzji (2026-11-28)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Rewizja: `7fd4d9d2` (main). Cel: dać właścicielowi podstawę do decyzji o PERF-4 „Tryb uruchomienia API”
 (`docs/features/performance-program/plan.md`) bez przesądzania o trybie worker FrankenPHP. Raport nie jest
 specyfikacją i niczego nie zmienia w aplikacji; prototyp działał poza repozytorium, a jego pliki i surowe wyniki są

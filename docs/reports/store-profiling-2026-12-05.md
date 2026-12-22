@@ -1,5 +1,8 @@
 # Profil CPU sklepu (Next.js) na worf.pl i lokalnie (2026-12-05)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Profilowana rewizja: `main` 9232782c (promocja #1170, wdrożona na worf.pl; `apps/store` bez zmian względem `develop`
 6ee752ad). Pod `store-5854dc6dbb-5r7tz` (Node v24.22.3, Next.js 16.4.6, `@sentry/nextjs` 11.12.0), dane profilu
 `server` (10 mln produktów). Okno na worf.pl ok. 13:58–14:06, uzgodnione z sesją programu PERF (sklep otwarty, bez
