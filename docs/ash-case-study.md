@@ -47,6 +47,11 @@ mandatory TDD and repeated review rounds after they cost more than they returned
 subagents, and each session now states its model and effort in its first message. The reasoning is in the ADR,
 section "Uzasadnienie".
 
+An agent session can reproduce these per-epic numbers without Grafana: the MCP server
+[`ash-metrics`](../tools/ash-mcp) has the tools `list_epics`, `epic_metrics` (with the priced cost) and
+`compare_ash_versions` over the same session files and Prometheus counters
+([spec](features/ash-mcp/spec.md)).
+
 ## What the review caught before merge
 
 Each epic gets one `/code-review` of its whole diff by a subagent in a fresh context, which receives only the diff

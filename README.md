@@ -149,7 +149,10 @@ orchestrator: [decision record](docs/adr/agentic-software-house.md), [case study
   within listed limits ([spec](docs/features/night-mode/spec.md)).
 - **Telemetry.** Claude Code sends OpenTelemetry metrics (no prompts or code) to a local Prometheus, Loki and Grafana
   stack; sessions are attributed to epics by git branch, so cost, time and context compactions are visible per epic
-  ([spec](docs/features/telemetry/spec.md)).
+  ([spec](docs/features/telemetry/spec.md)). Agents read the same numbers through a read-only MCP server,
+  [`ash-metrics`](tools/ash-mcp), built on the official Python SDK in a pinned, unprivileged container: epics with
+  time, tokens per model and subagent share, priced cost, and a comparison of ASH versions
+  ([spec](docs/features/ash-mcp/spec.md)).
 
 ## Documentation
 

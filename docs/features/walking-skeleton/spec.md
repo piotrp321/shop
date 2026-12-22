@@ -119,11 +119,11 @@ i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PU
   Plik compose nie podstawia sekretów przez `${...}`. Brak pliku kończy się błędem Compose, a nie pustą wartością.
 - Lokalnie jeden `.env.local` trafia do wszystkich usług, które potrzebują sekretów. Podział sekretów per usługa
   (np. klucz i sól imgproxy tylko dla `api` i `imgproxy`) obowiązuje przy wdrożeniu (Kubernetes), nie lokalnie.
-- W repo nie ma żadnego sekretu. Hasła i sekrety TOTP kont demo są jawnymi danymi demo opisanymi w README.
+- W repo nie ma żadnego sekretu. Hasła i sekrety TOTP kont demo są jawnymi danymi demo opisanymi w `docs/development.md`.
 
 ### Wymagania sprzętowe
 
-README podaje minimalną i zalecaną ilość pamięci dla Docker Desktop, zmierzoną przez `docker stats`
+`docs/development.md` podaje minimalną i zalecaną ilość pamięci dla Docker Desktop, zmierzoną przez `docker stats`
 po `make up`, `make seed` i `make e2e`.
 
 ### Makefile
@@ -185,7 +185,7 @@ Konta demo:
 | `backoffice` | `warehouse` | Magazyn | hasło + wgrany sekret TOTP |
 | `backoffice` | `marketing` | Marketing | hasło + wgrany sekret TOTP |
 
-Sekrety TOTP są stałe i jawne. README podaje dla każdego konta hasło i sekret w base32 oraz wzór URI `otpauth://` do zeskanowania
+Sekrety TOTP są stałe i jawne. `docs/development.md` podaje dla każdego konta hasło i sekret w base32 oraz wzór URI `otpauth://` do zeskanowania
 w aplikacji uwierzytelniającej. W realmie sekret jest zapisany jako zwykły tekst (`demo-totp-<konto>`), a base32 to jego kodowanie.
 
 ## API (`apps/api`)

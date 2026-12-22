@@ -68,7 +68,8 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
   skalę). Najpierw natywne możliwości technologii i Claude Code; bez własnego schedulera, orkiestratora i frameworka,
   hooki tylko z `.claude/settings.json` (nowy za zgodą właściciela). Klocek techniczny istnieje raz. Bez
   refaktoryzacji kodu niezwiązanego z zadaniem.
-- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Model i effort sesja dobiera i ustawia sama na starcie
+- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Koszt, czas i tokeny epików czytasz narzędziami serwera MCP
+  `ash-metrics` (`docs/features/ash-mcp/spec.md`). Model i effort sesja dobiera i ustawia sama na starcie
   zadania, także odziedziczone po poprzednim zadaniu albo sesji uruchamiającej: `medium`, a `high` dla trudnego
   zadania (gwarancje, współbieżność, diagnoza bez znanej przyczyny); wybór z jednym zdaniem uzasadnienia podaje w
   pierwszej wiadomości. Sesja, która uruchamia inną sesję albo subagenta, podaje model i effort jawnie.

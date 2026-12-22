@@ -61,7 +61,9 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
     robocza, bez niej gałąź samej sesji; sesja bez własnej gałęzi roboczej, uruchomiona przez sesję epiku, liczy się
     do tego epiku, a każda inna zostaje osobno. Epik, projekt, czas i kompakcje pochodzą z transkryptu. Zapis robi
     `make session-end`, a zgodność z transkryptem pokazują panele Grafany. Kwota w telemetrii to wycena według cennika
-    API, nie rachunek. Sesja telemetrii nie sprawdza (`docs/features/telemetry/spec.md`).
+    API, nie rachunek. Sesja telemetrii nie sprawdza (`docs/features/telemetry/spec.md`). Sesja czyta metryki epików
+    (czas, tokeny, subagenty, wycena, porównanie wersji ASH) narzędziami serwera MCP `ash-metrics`, który tylko czyta
+    (`docs/features/ash-mcp/spec.md`).
 13. **Twarde granice** zostają technicznie wymuszone: CI z rulesetami, bramka pochodzenia treści z GitHuba
    ([`agent-security.md`](agent-security.md)), sekrety środowisk, merge i wdrożenie po stronie właściciela poza
    trybem nocnym (D13), bez Auto-fix, `/ship` i `/steward`.
