@@ -65,6 +65,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
     public function suggest(string $phrase, int $limit): array
     {
+        // Scored like the relevance of a listing: with the statistics of the words in the whole index (M3).
         return array_map(self::suggestion(...), $this->hitsOf($this->searchOne(SearchStatsGroup::StoreSuggestions, [
             'query' => ['bool' => [
                 'filter' => [self::published()],
@@ -75,7 +76,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             'track_total_hits' => false,
             '_source' => ['id', 'public_id', 'name', 'brand', 'main_image'],
             'sort' => self::byScore(),
-        ])));
+        ], ProductSearchQuery::GLOBAL_SCORES)));
     }
 
     /**
@@ -157,9 +158,14 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * @throws SearchUnavailable
      * @throws SearchIndexError
      */
-    private function searchOne(SearchStatsGroup $group, array $body): array
+    private function searchOne(SearchStatsGroup $group, array $body, ?string $searchType = null): array
     {
-        return self::map(ElasticsearchErrorClassifier::whole('search', ElasticsearchErrorClassifier::request('search', fn () => $this->client->search(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'allow_partial_search_results' => false, 'body' => $group->on($body)]))->asArray()));
+        $params = ['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'allow_partial_search_results' => false, 'body' => $group->on($body)];
+        if (null !== $searchType) {
+            $params['search_type'] = $searchType;
+        }
+
+        return self::map(ElasticsearchErrorClassifier::whole('search', ElasticsearchErrorClassifier::request('search', fn () => $this->client->search($params))->asArray()));
     }
 
     /**

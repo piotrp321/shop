@@ -39,7 +39,7 @@ final readonly class ProductSearchQuery
 {
     public const int MAX_AXES = 10;
     public const int MAX_VALUES_PER_AXIS = 30;
-    /** The brands of the brand facet; one shard counts the largest ones exactly. */
+    /** The brands of the brand facet, the largest ones counted exactly as every terms aggregation (see {@see SHARD_SIZE}). */
     public const int MAX_BRANDS = 20;
     /**
      * The aggregation of the search of the facets of a listing with a phrase and variant conditions that counts the
@@ -47,8 +47,16 @@ final readonly class ProductSearchQuery
      * matches without them (in the category), which is the total without variant conditions.
      */
     public const string TOTAL = 'total';
-    /** The size of a terms aggregation over the tokens: on one shard every bucket when there are at most this many. */
+    /** The size of a terms aggregation over the tokens: every bucket when there are at most this many. */
     public const int TERMS_SIZE = 10_000;
+    /**
+     * The buckets every shard returns to a terms aggregation of a smaller size (the brands, the overflow path): with
+     * every bucket of each shard the counts and the choice of the largest are exact while a shard has at most this many
+     * different terms among the matches, as in the first pass (docs/features/search/spec.md, M3).
+     */
+    private const int SHARD_SIZE = self::TERMS_SIZE;
+    /** The search type that scores with the term statistics of every shard (a first round trip collects them). */
+    public const string GLOBAL_SCORES = 'dfs_query_then_fetch';
 
     private const string VARIANTS = 'variants';
     /** Most products first (the reverse_nested count, not the nested documents), then by key. */
@@ -142,6 +150,11 @@ final readonly class ProductSearchQuery
         // (hundreds of kilobytes on a far page) and the same listing again is answered by Varnish, so it would only
         // push out the facets, which every page and sort of the listing shares.
         $pageHeader = ['request_cache' => false];
+        // The relevance of a phrase is scored with the statistics of the words in the whole index, not in each shard, so
+        // the order is the order of one index (M3); every other sort or a listing without a phrase does not score.
+        if (null !== $this->criteria->phrase && ProductSort::Relevance === $this->criteria->sort()) {
+            $pageHeader['search_type'] = self::GLOBAL_SCORES;
+        }
 
         return [[$pageHeader, ['query' => $this->query($this->allFilters()), ...$page]]];
     }
@@ -419,7 +432,7 @@ final readonly class ProductSearchQuery
         $aggregations = [];
         $brands = $this->criteria->brands;
         if ($group->brands) {
-            $aggregations['brands'] = ['terms' => ['field' => 'brand', 'size' => self::MAX_BRANDS, 'order' => self::BY_COUNT]];
+            $aggregations['brands'] = ['terms' => ['field' => 'brand', 'size' => self::MAX_BRANDS, 'shard_size' => self::SHARD_SIZE, 'order' => self::BY_COUNT]];
             if ([] !== $brands) {
                 $aggregations['chosen_brands'] = self::terms('brand', \count($brands), $brands);
             }
@@ -866,7 +879,7 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * A terms aggregation over tokens, most products first, then by token.
+     * A terms aggregation over tokens, most products first, then by token, exact on every shard.
      *
      * @param string|list<string> $include a regular expression or the exact tokens
      *
@@ -874,11 +887,11 @@ final readonly class ProductSearchQuery
      */
     private static function terms(string $field, int $size, string|array $include): array
     {
-        return ['terms' => ['field' => $field, 'include' => $include, 'size' => $size, 'order' => self::BY_COUNT]];
+        return ['terms' => ['field' => $field, 'include' => $include, 'size' => $size, 'shard_size' => max($size, self::SHARD_SIZE), 'order' => self::BY_COUNT]];
     }
 
     /**
-     * A terms aggregation over the nested variants, counted and ordered by products.
+     * A terms aggregation over the nested variants, counted and ordered by products, exact on every shard.
      *
      * @param string|list<string>|null $include a regular expression or the exact terms
      * @param list<string>             $exclude
@@ -887,7 +900,7 @@ final readonly class ProductSearchQuery
      */
     private static function nestedTerms(string $field, int $size, string|array|null $include = null, array $exclude = []): array
     {
-        $terms = ['field' => $field, 'size' => $size, 'order' => self::BY_PRODUCTS];
+        $terms = ['field' => $field, 'size' => $size, 'shard_size' => max($size, self::SHARD_SIZE), 'order' => self::BY_PRODUCTS];
         if (null !== $include) {
             $terms['include'] = $include;
         }
