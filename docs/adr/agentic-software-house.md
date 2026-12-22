@@ -70,6 +70,11 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
 agenta ma etykietę `agent` i czeka na triage właściciela; zgłoszenie z brakami dostaje `needs-info` (formularze
 w `.github/ISSUE_TEMPLATE/`). Kolejność ustala właściciel na tablicy „Backlog sklepu”.
 
+**Autofix** (`docs/features/observability-autofix/spec.md`): błędy Sentry i alerty Grafany zakłada jako issues
+z etykietami `bug`, `agent`, `autofix` kolektor w GitHub Actions (skrypt bez modelu), a potwierdzony błąd API dostaje
+sesję Claude Code w chmurze (skill `autofix`). To jedyna sesja uruchamiana bez właściciela: kończy się na PR do
+`develop` z zielonym `quick` albo diagnozie z `needs-info`, bez `/session-end`; merge robi właściciel jak przy każdym PR.
+
 ## Uzasadnienie
 
 Instrukcje rosły po każdej retrospektywie, a nie były wymuszane; to, co musi zdarzyć się zawsze, należy do CI.

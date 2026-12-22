@@ -63,7 +63,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 
 ## Poza zakresem
 
-- Zamiana zdarzeń Sentry w issues `bug` z etykietą `agent` (krok 11 planu Agentic Software House).
+- Zamiana zdarzeń Sentry w issues i ich rozwiązywanie po wdrożeniu poprawki: osobna funkcja
+  `docs/features/observability-autofix/spec.md` (kolektor autofix czyta Sentry przez API; aplikacji to nie zmienia).
 - Session Replay, profilowanie (Sentry Profiling), Sentry Logs, Crons, metryki i integracja z Pinią.
 - Trace'y w przeglądarce sklepu (P2) i Web Vitals w Sentry (mierzy je Lighthouse, `docs/features/lighthouse`).
 - Zdarzenia Keycloaka, Varnisha, imgproxy, Garage i usług stosu bez naszego kodu.

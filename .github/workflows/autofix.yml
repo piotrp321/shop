@@ -1,0 +1,66 @@
+# The autofix collector (docs/features/observability-autofix/spec.md): unresolved Sentry errors and active alerts of the
+# Grafana rules of the repository become issues (label autofix); a qualified API error launches the fix routine; a merged
+# and deployed fix resolves the error in Sentry. All state is in the issues (tools/autofix/collector.py).
+#
+#   schedule            every 30 minutes, from main only (GitHub runs schedules on the default branch).
+#   workflow_dispatch   the same run; with `issue`, a retry by hand of that issue (the next attempt):
+#                       gh workflow run autofix.yml --ref main -f issue=<number>
+#
+# The switch is the repository variable AUTOFIX_MODE: off or unset (the job is skipped), issues (issues only), fix.
+# The tokens are secrets of the environment autofix, which admits main only (R5, infra/k8s/README.md).
+name: Autofix
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Retry by hand the autofix issue with this number (empty = an ordinary run)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autofix
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  collect:
+    if: vars.AUTOFIX_MODE == 'issues' || vars.AUTOFIX_MODE == 'fix'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: autofix
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTOFIX_MODE: ${{ vars.AUTOFIX_MODE }}
+          AUTOFIX_ROUTINE_URL: ${{ vars.AUTOFIX_ROUTINE_URL }}
+          SENTRY_AUTOFIX_TOKEN: ${{ secrets.SENTRY_AUTOFIX_TOKEN }}
+          GRAFANA_AUTOFIX_TOKEN: ${{ secrets.GRAFANA_AUTOFIX_TOKEN }}
+          AUTOFIX_ROUTINE_TOKEN: ${{ secrets.AUTOFIX_ROUTINE_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "${ISSUE:-}" ]; then
+            [[ "$ISSUE" =~ ^[1-9][0-9]{0,7}$ ]] || { echo "issue must be an issue number" >&2; exit 2; }
+            args=(--issue "$ISSUE")
+          fi
+          python3 tools/autofix/collector.py "${args[@]}"

@@ -5,6 +5,7 @@
   github_trust.py issue <nr> [--repo R] [--json FIELDS]
   github_trust.py prs [--repo R] [--state open|closed|merged|all] [--base B] [--head H] [--limit N] [--json FIELDS]
   github_trust.py comments <nr> [--repo R]
+  github_trust.py autofix <nr> [--repo R]
 
 --repo defaults to piotrp321/shop, --state to open, --limit to 30 (as in `gh`). Prints one JSON line: a list of
 records (`issue`: one record) and exits 0.
@@ -26,6 +27,11 @@ Records (`author` is the login string or null):
   author, so trusted comments come with their body also under an issue of an untrusted author.
   Review comments of pull requests are never fetched.
 
+`autofix` (the fix session of docs/features/observability-autofix/spec.md; REST, as a cloud session has no GraphQL):
+  the issue must have the label `autofix`, the author `github-actions[bot]` of type Bot (the collector) and must not
+  be a pull request; its machine line is validated again by tools/autofix/record.py (frames: files of this checkout).
+  Prints {number, url, open, needs_info, attempt, record}: never the title, the body, comments or label names.
+
 FIELDS (comma separated; number, author and url are always included):
   issues, issue: title, body, labels, state, createdAt, updatedAt, closedAt, comments
                  (default title,body,labels,state,updatedAt);
@@ -43,6 +49,7 @@ Module interface:
   gate.issue(number, fields=ISSUE_DEFAULT) -> record
   gate.prs(state='open', base=None, head=None, limit=30, fields=PR_DEFAULT) -> [record]
   gate.comments(number) -> [comment record]
+  gate.autofix(number, root=ROOT) -> autofix record
   gate.trusted(login, is_bot=False) -> bool
 Errors: GateError (gh failed, unexpected JSON; exit 1 in the CLI), ValueError (bad arguments, before any command).
 The runner's exception may carry the command's stdout in `stdout` (make_runner does): only then a 404 of the
@@ -50,11 +57,17 @@ permission call is recognised; without it every failure of that call is a GateEr
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'autofix'))
+import record as autofix_record  # noqa: E402
+
 REPOSITORY = 'piotrp321/shop'
+AUTOFIX_AUTHOR = 'github-actions[bot]'
 TRUSTED_ROLES = ('admin', 'maintain', 'write')
 TRUSTED_PERMISSIONS = ('admin', 'write')
 ISSUE_FIELDS = ('title', 'body', 'labels', 'state', 'createdAt', 'updatedAt', 'closedAt', 'comments')
@@ -279,6 +292,27 @@ class Gate:
             raise GateError('%s: unexpected JSON shape' % ' '.join(args))
         return self._comments(data.get('comments'), args)
 
+    def autofix(self, number, root=ROOT):
+        """The record and the current attempt of an autofix issue of the collector (see the module docstring)."""
+        args = ['gh', 'api', 'repos/%s/issues/%s' % (self.repo, _number(number))]
+        item = self._json(args)
+        if not isinstance(item, dict) or item.get('number') != number:
+            raise GateError('%s: unexpected JSON shape' % ' '.join(args))
+        user = item.get('user') if isinstance(item.get('user'), dict) else {}
+        labels = {l.get('name') for l in item.get('labels') or [] if isinstance(l, dict)}
+        if 'pull_request' in item:
+            raise GateError('#%d is a pull request' % number)
+        if user.get('login') != AUTOFIX_AUTHOR or user.get('type') != 'Bot':
+            raise GateError('#%d was not opened by the autofix collector' % number)
+        if 'autofix' not in labels:
+            raise GateError('#%d has no label autofix' % number)
+        record, state = autofix_record.parse_body(item.get('body'), root)
+        if record is None:
+            raise GateError('#%d has no valid autofix record' % number)
+        return {'number': number, 'url': 'https://github.com/%s/issues/%d' % (self.repo, number),
+                'open': item.get('state') == 'open', 'needs_info': 'needs-info' in labels,
+                'attempt': state['attempt'], 'record': record}
+
 
 # ---------------------------------------------------------------- CLI
 
@@ -315,7 +349,9 @@ def build_parser():
     prs.add_argument('--json', type=_field_list, default=PR_DEFAULT, dest='fields')
     comments = sub.add_parser('comments', help='the comments of an issue')
     comments.add_argument('number', type=_positive)
-    for p in (issues, issue, prs, comments):
+    autofix = sub.add_parser('autofix', help='the record of an autofix issue')
+    autofix.add_argument('number', type=_positive)
+    for p in (issues, issue, prs, comments, autofix):
         p.add_argument('--repo', default=REPOSITORY)
     return parser
 
@@ -333,6 +369,8 @@ def main(argv=None, run=None):
             result = gate.issue(args.number, fields=args.fields)
         elif args.command == 'prs':
             result = gate.prs(state=args.state, base=args.base, head=args.head, limit=args.limit, fields=args.fields)
+        elif args.command == 'autofix':
+            result = gate.autofix(args.number)
         else:
             result = gate.comments(args.number)
     except ValueError as e:
