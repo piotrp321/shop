@@ -110,7 +110,7 @@ describe("catalogue page requests", () => {
       "/api/v1/categories",
       "/api/v1/product-offers",
       "/api/v1/product-views/1",
-      `/api/v1/products/${makeDetails(1).id}/similar`,
+      "/api/v1/products/1/similar",
     ]);
   });
 

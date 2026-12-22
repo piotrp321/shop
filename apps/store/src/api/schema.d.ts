@@ -392,7 +392,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/products/{id}/similar": {
+    "/api/v1/products/{publicId}/similar": {
         parameters: {
             query?: never;
             header?: never;
@@ -4201,8 +4201,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Id of the product (UUID). */
-                id: string;
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
             };
             cookie?: never;
         };
@@ -4226,7 +4226,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The id is not a UUID (problem details). */
+            /** @description The address is not a public number of a product (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -105,14 +105,16 @@ przedrostek), bez `fuzziness`, sort `_score`, remis `id_hi`, `id_lo`. Kategorie:
 pasuje, gdy każde słowo frazy jest przedrostkiem słowa jej nazwy po złożeniu polskich znaków i małych liter; kolejność
 drzewa. Niedostępny indeks to 503 (kategorie nie maskują awarii). Cache `public, max-age=60`, tag `catalog`.
 
-### `GET /api/v1/products/{id}/similar` (Z9, D6)
+### `GET /api/v1/products/{publicId}/similar` (Z9, D6)
 
-`id` to UUID produktu (strona produktu go ma; `public_id` nie jest wyszukiwalny w indeksie). Najwyżej 8 pozycji
+`publicId` to publiczny numer produktu, jak w `GET /api/v1/products/{publicId}`, więc strona produktu pyta o podobne
+równolegle z odczytem produktu. UUID daje jedno zapytanie PostgreSQL po unikalnym indeksie `public_id`, tylko dla
+produktu opublikowanego (`public_id` nie jest wyszukiwalny w indeksie). Najwyżej 8 pozycji
 listy (`items` jak w `GET /api/v1/products`). Dwa wyszukiwania na aliasie opublikowanych: dokument produktu po `ids`
 (marka, kategoria główna, cena „od”, tokeny `attrs` z doc values), potem Z9: opublikowane, możliwe do kupienia, ta
 sama kategoria główna, cena „od” 50–200% ceny produktu, bez niego samego; ranking `constant_score` (ta sama marka
 100, każdy wspólny token `attrs` 1), remis po id. Produkt nieopublikowany, nieznany albo bez ceny „od” daje pustą
-listę (bez odczytu bazy, nie 404); id spoza formatu UUID to 404 trasy. Cache `public, max-age=60`, tagi `catalog`
+listę (nie 404; numer nieznany albo szkicu bez wyszukiwania w indeksie); adres inny niż numer to 404 trasy. Cache `public, max-age=60`, tagi `catalog`
 i produktów z listy; HTML strony produktu żyje w Varnishu jak dotąd (D6: do 24 h, bez własnego unieważniania).
 
 ### Lista parametrów filtrowalnych w panelu

@@ -398,7 +398,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   przez jego alias z filtrem `<alias>-published` (`docs/features/search/spec.md`, M9). Alias wskazuje
   dokładnie jeden fizyczny indeks `<alias>_<UTC rrrrmmddggmmssmmm>_<6 znaków hex>`, więc kolejne przebudowy nie
   kolidują nazwami.
-- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie;
+- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma 4 shardy (stała w kodzie;
   `docs/features/search/spec.md`, M3 i „Infrastruktura”), repliki z parametru (0), `refresh_interval`
   ze zmiennej `SEARCH_REFRESH_INTERVAL` (bez niej `1s`; liczba z jednostką `ms` albo `s`). Indeks jest posortowany po
   polu `sort_path` (rosnąco), więc produkty jednej kategorii leżą obok siebie. W `_meta.definition_hash` indeksu
@@ -460,7 +460,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   gdy jest inny.
 - Kończy się błędem (kod 1, komunikat z instrukcją) i niczego nie zmienia, gdy: istnieje zwykły indeks o nazwie
   aliasu, alias wskazuje inną liczbę indeksów niż jeden albo trwa przebudowa albo inny `setup` (blokada przebudowy).
-- Gdy `definition_hash` indeksu, na który wskazuje alias, różni się od definicji albo indeks ma więcej niż jeden shard, wypisuje ostrzeżenie z nazwą indeksu
+- Gdy `definition_hash` indeksu, na który wskazuje alias, różni się od definicji albo indeks ma inną liczbę shardów niż definicja, wypisuje ostrzeżenie z nazwą indeksu
   i instrukcją `catalog:reindex`, poza `refresh_interval` niczego nie zmienia (interwał ustawia także na takim indeksie)
   i kończy się kodem 0, żeby wdrożenie nowej definicji nie
   zatrzymało się na `setup`. Do przebudowy indeks ma starą definicję (`docs/features/search/spec.md`, „Infrastruktura”).

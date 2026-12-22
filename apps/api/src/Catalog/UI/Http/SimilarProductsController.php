@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\UI\Http;
 
+use App\Catalog\Application\Address\ProductPublicId;
 use App\Catalog\Application\Query\ListSimilarProducts;
 use App\Catalog\Application\Query\ProductListItem;
 use App\Catalog\Application\Query\ProductListUnavailable;
@@ -20,19 +21,18 @@ final class SimilarProductsController
 {
     use HandleTrait;
 
-    private const string UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-
     public function __construct(MessageBusInterface $queryBus, private readonly CacheTagger $cacheTagger)
     {
         $this->messageBus = $queryBus;
     }
 
-    #[Route('/api/v1/products/{id}/similar', name: 'catalog_similar_products', requirements: ['id' => self::UUID], methods: ['GET'], defaults: [PublicReadErrorCacheSubscriber::ROUTE_DEFAULT => true])]
-    public function __invoke(string $id): JsonResponse
+    #[Route('/api/v1/products/{publicId}/similar', name: 'catalog_similar_products', requirements: ['publicId' => ProductPublicId::PATTERN], methods: ['GET'], defaults: [PublicReadErrorCacheSubscriber::ROUTE_DEFAULT => true])]
+    public function __invoke(string $publicId): JsonResponse
     {
+        $number = ProductPublicId::parse($publicId);
         try {
             /** @var list<ProductListItem> $items */
-            $items = $this->handle(new ListSimilarProducts($id));
+            $items = null === $number ? [] : $this->handle(new ListSimilarProducts($number));
         } catch (SearchUnavailable $cause) {
             throw new ProductListUnavailable($cause);
         }
@@ -41,7 +41,13 @@ final class SimilarProductsController
         $response->setPublic();
         $response->setMaxAge(60);
         // No tag of the product itself: the list may be a day old (D6); the products on it drop it when they change.
-        $this->cacheTagger->tag($response, [CacheTags::CATALOG, ...array_map(static fn (ProductListItem $item): string => CacheTags::product($item->id), $items)]);
+        // An empty list (also of an unknown number or a draft, read with its page) has the tag of the page, as the 404 of
+        // the product: a page rendered just after the publication must not keep an empty shelf.
+        $tags = [CacheTags::CATALOG, ...array_map(static fn (ProductListItem $item): string => CacheTags::product($item->id), $items)];
+        if ([] === $items && null !== $number) {
+            $tags[] = CacheTags::productPage($number);
+        }
+        $this->cacheTagger->tag($response, $tags);
 
         return $response;
     }

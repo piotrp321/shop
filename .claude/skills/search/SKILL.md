@@ -1,6 +1,6 @@
 ---
 name: search
-description: "Elasticsearch w API: model indeksu produktów (tokeny faset, nested, jeden shard, mapping strict), zapytania i fasety w _msearch, zapis dokumentu z wersją external_gte, przebudowa indeksu synchroniczna i asynchroniczna (alias, wachlarz paczek, finalizacja) i testy na indeksie testowym. Użyj przed zmianą mappingu, zapytania, faset, indeksowania albo przebudowy indeksu."
+description: "Elasticsearch w API: model indeksu produktów (tokeny faset, nested, 4 shardy, mapping strict), zapytania i fasety w _msearch, zapis dokumentu z wersją external_gte, przebudowa indeksu synchroniczna i asynchroniczna (alias, wachlarz paczek, finalizacja) i testy na indeksie testowym. Użyj przed zmianą mappingu, zapytania, faset, indeksowania albo przebudowy indeksu."
 ---
 
 # Wyszukiwanie: Elasticsearch
@@ -19,8 +19,10 @@ Zasady stałe: `apps/api/CLAUDE.md` („Reguły modelu”, „Infrastruktura”)
   samego wariantu co opcja. Równoważność stoi na regułach domeny (najwyżej 2 osie, unikalne krotki opcji): zmiana
   (np. trzecia oś) wymaga zmiany modelu indeksu. Tokeny buduje wyłącznie `ProductFacetTokens`; prefiksy ucieczkują
   każdy znak poza literą i cyfrą, żeby oś „Kolor” nie łapała „Kolor ramy”.
-- Jeden shard (`ProductIndexDefinition::SHARDS`): przy kilku tracą dokładność przepełnienie faset i „Trafność”.
-  Powrót do wielu shardów to decyzja właściciela, nie zmiana wartości.
+- 4 shardy (`ProductIndexDefinition::SHARDS`, decyzja właściciela, nie konfiguracja). Zapytania zachowują wynik
+  jednego indeksu: każdy `terms` o `size` mniejszym niż 10 000 ma `shard_size` 10 000 (marki, przepełnienie faset),
+  a „Trafność” frazy i podpowiedzi idą z `search_type: dfs_query_then_fetch` (statystyki słów całego indeksu).
+  Nowy `terms` albo nowe zapytanie punktowane `_score` dostaje to samo; testy porównują z modelem jednego indeksu.
 - `refresh_interval` jest dynamiczny i nie wchodzi do `definition_hash`; indeks niesie `definition_hash`
   i `document_version` w `_meta` (`isCurrent`).
 - Szkic ma dokument `draft` (trwały tombstone, nie usuwa się dokumentów); filtr `status: published` stoi
@@ -38,7 +40,8 @@ Zasady stałe: `apps/api/CLAUDE.md` („Reguły modelu”, „Infrastruktura”)
 - Listing to jedno `_msearch` (strona plus grupy faset `size: 0`); z frazą jedno wyszukiwanie faset z agregacjami
   `filter`. Drugie `_msearch` z literówkami idzie tylko, gdy fraza nie pasuje dokładnie do żadnego produktu.
   Błąd części to błąd całej odpowiedzi, nigdy częściowe fasety.
-- `terms` ma `size` 10 000, więc przy jednym shardzie liczby są dokładne; przepełnienie liczą dalsze `_msearch`.
+- `terms` ma `size` 10 000 (każdy shard oddaje wszystkie kubełki), więc liczby są dokładne; przepełnienie liczą dalsze
+  `_msearch`. Request cache jest per shard: trafienie liczy się raz na shard.
   Rozmiar jest parametrem `ProductSearchQuery`, żeby testy zmniejszały go do tej ścieżki.
 - Liczba przy wartości to liczba produktów (`reverse_nested`), nie wariantów.
 - Okno wyników to 10 000: strona za oknem jest pusta z prawdziwym `total`.

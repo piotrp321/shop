@@ -216,27 +216,27 @@ export const loadFacetsForRequest = (query: ApiListQuery) => loadFacetsByKey(JSO
 type Similar = { products: ProductPage["items"]; offers: Record<string, ProductOffer> };
 
 /**
- * The similar products of a product (at most 8, with their offers): the list the API gives for `productId` (UUID), then
+ * The similar products of a product (at most 8, with their offers): the list the API gives for its public id, then
  * its offers in one request. An empty list is a valid answer (no offers are read). The shelf is optional
  * (docs/features/search-completeness/spec.md, "Sklep"): a failed read of either, already in the log as
  * `catalog_degraded` for the alert, gives no similar products, so the page of the product and its purchase stay; the
  * page without the shelf is then kept by Varnish for its TTL. Any other error (a bug, no configuration) is thrown.
  */
-export async function loadSimilar(productId: string): Promise<Similar> {
+export async function loadSimilar(publicId: string): Promise<Similar> {
   try {
-    return await readSimilar(productId);
+    return await readSimilar(publicId);
   } catch (error) {
     if (error instanceof CatalogUnavailableError) return { products: [], offers: {} };
     throw error;
   }
 }
 
-async function readSimilar(productId: string): Promise<Similar> {
+async function readSimilar(publicId: string): Promise<Similar> {
   const client = catalogClient();
-  const endpoint = "/api/v1/products/{id}/similar";
+  const endpoint = "/api/v1/products/{publicId}/similar";
   let answer;
   try {
-    answer = await client.GET(endpoint, { params: { path: { id: productId } } });
+    answer = await client.GET(endpoint, { params: { path: { publicId } } });
   } catch (error) {
     return fail("unavailable", causeOf(error), endpoint);
   }
@@ -250,10 +250,10 @@ async function readSimilar(productId: string): Promise<Similar> {
   return { products, offers: await loadOffers(client, products) };
 }
 
-const loadSimilarById = cache((productId: string) => loadSimilar(productId));
+const loadSimilarById = cache((publicId: string) => loadSimilar(publicId));
 
 /** `loadSimilar` shared by the parts of one render of the product page. */
-export const loadSimilarForRequest = (productId: string) => loadSimilarById(productId);
+export const loadSimilarForRequest = (publicId: string) => loadSimilarById(publicId);
 
 /**
  * The suggestions for a phrase of the search box (`GET /api/v1/search-suggestions`, through Varnish). A phrase the API

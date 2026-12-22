@@ -110,12 +110,12 @@ final class SearchIndexRebuildTest extends KernelTestCase
         self::assertStringContainsString($current, $tester->getDisplay());
     }
 
-    public function testARebuildReplacesAnIndexWithSeveralShardsWithAnIndexOfOneShard(): void
+    public function testARebuildReplacesAnIndexWithAnotherNumberOfShardsWithAnIndexOfTheShardsOfTheDefinition(): void
     {
         $this->createProducts(2);
         $old = $this->maintenance->activeIndex();
         $body = new ProductIndexDefinition(0)->body();
-        $body['settings']['number_of_shards'] = 4;
+        $body['settings']['number_of_shards'] = 1;
         $several = $this->alias.'_20260101000000000_aaaaaa';
         $this->client()->indices()->create(['index' => $several, 'body' => $body]);
         $this->client()->indices()->updateAliases(['body' => ['actions' => [
@@ -129,7 +129,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
 
         $current = $this->maintenance->activeIndex();
         self::assertNotSame($several, $current);
-        self::assertSame('1', $this->numberOfShards($current));
+        self::assertSame((string) ProductIndexDefinition::SHARDS, $this->numberOfShards($current));
     }
 
     public function testTheRebuiltDocumentsCarryTheOfferFacts(): void

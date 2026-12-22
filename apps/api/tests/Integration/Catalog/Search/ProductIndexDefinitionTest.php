@@ -48,14 +48,14 @@ final class ProductIndexDefinitionTest extends TestCase
         }
     }
 
-    public function testANewIndexHasOneShardIsSortedByTheCategoryPathAndDoesNotIndexIt(): void
+    public function testANewIndexHasFourShardsIsSortedByTheCategoryPathAndDoesNotIndexIt(): void
     {
         $this->maintenance()->setup();
         $index = $this->maintenance()->activeIndex();
 
         $settings = self::esClient()->indices()->getSettings(['index' => $index]);
         \assert($settings instanceof Elasticsearch);
-        self::assertSame('1', self::at($settings->asArray(), $index, 'settings', 'index', 'number_of_shards'));
+        self::assertSame('4', self::at($settings->asArray(), $index, 'settings', 'index', 'number_of_shards'));
         self::assertSame('sort_path', self::at($settings->asArray(), $index, 'settings', 'index', 'sort', 'field'));
         self::assertSame('asc', self::at($settings->asArray(), $index, 'settings', 'index', 'sort', 'order'));
 
@@ -223,9 +223,8 @@ final class ProductIndexDefinitionTest extends TestCase
         sort($ids, \SORT_STRING);
 
         foreach ([ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Relevance] as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
-            $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
-            \assert($response instanceof Elasticsearch);
+            [[$header, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
+            $response = $this->searchPage($header, $page);
             $hits = self::at($response->asArray(), 'hits', 'hits');
             \assert(\is_array($hits));
 
@@ -252,9 +251,8 @@ final class ProductIndexDefinitionTest extends TestCase
         }
 
         foreach (ProductSort::cases() as $sort) {
-            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
-            $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
-            \assert($response instanceof Elasticsearch);
+            [[$header, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->pageSearches(0, 10);
+            $response = $this->searchPage($header, $page);
 
             self::assertCount(2, \is_array($hits = self::at($response->asArray(), 'hits', 'hits')) ? $hits : [], $sort->value);
         }
@@ -583,5 +581,24 @@ final class ProductIndexDefinitionTest extends TestCase
             productVersion: $productVersion,
             brand: $brand,
         );
+    }
+
+    /**
+     * The page search with the search type of its header (the global scores of a phrase), as the _msearch of the listing
+     * sends it.
+     *
+     * @param array<array-key, mixed> $header
+     * @param array<array-key, mixed> $page
+     */
+    private function searchPage(array $header, array $page): Elasticsearch
+    {
+        $params = ['index' => $this->alias(), 'body' => $page];
+        if (isset($header['search_type']) && \is_string($header['search_type'])) {
+            $params['search_type'] = $header['search_type'];
+        }
+        $response = self::esClient()->search($params);
+        \assert($response instanceof Elasticsearch);
+
+        return $response;
     }
 }

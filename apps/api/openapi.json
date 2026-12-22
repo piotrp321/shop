@@ -2090,7 +2090,7 @@
                 "security": []
             }
         },
-        "/api/v1/products/{id}/similar": {
+        "/api/v1/products/{publicId}/similar": {
             "get": {
                 "tags": [
                     "Catalog"
@@ -2100,14 +2100,13 @@
                 "operationId": "listSimilarProducts",
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "publicId",
                         "in": "path",
-                        "description": "Id of the product (UUID).",
+                        "description": "The public number of the product: digits without a leading zero, at most 9007199254740991.",
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "format": "uuid",
-                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                            "pattern": "^[1-9][0-9]{0,15}$"
                         }
                     }
                 ],
@@ -2133,7 +2132,7 @@
                         }
                     },
                     "404": {
-                        "description": "The id is not a UUID (problem details).",
+                        "description": "The address is not a public number of a product (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
