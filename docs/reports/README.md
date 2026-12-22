@@ -4,7 +4,9 @@ Raporty z przeglądów i pomiarów, każdy przypięty do rewizji kodu. Raport op
 zapisaniu się nie zmienia; kolejny pomiar albo przegląd to nowy plik (z datą w nazwie), a nie edycja poprzedniego.
 Raport z przeglądu źródeł zewnętrznych, który nie dotyczy kodu (np. ogłoszeń o pracę), zamiast rewizji podaje datę
 odczytu źródeł.
-Wyniki i skrypty pomiaru leżą w katalogu o nazwie raportu, bez danych testowych i danych uwierzytelniających.
+Wyniki i skrypty pomiaru leżą w katalogu o nazwie raportu, bez danych testowych i danych uwierzytelniających. W repozytorium
+zostają z nich tylko raporty cząstkowe i pliki cytowane poza własnym raportem; resztę danych raportów sprzed 2026-12-22 ma
+historia gita (commit `67f69761a`).
 
 | Raport | Zakres | Rewizja |
 |---|---|---|

@@ -1,5 +1,7 @@
 # Uzupełnienie: funkcje codzienne e-commerce w rdzeniach OSS Sylius 2.x, Medusa v2, Saleor 3.x (+ Vendure), stan listopad 2026
 
+> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+
 Uwaga metodyczna: ok. 19 wywołań narzędzi. Dokumentacja Sylius (docs.sylius.com, GitBook) przekierowuje na uwierzytelnianie i była nieczytelna, więc wiersze Sylius opierają się głównie na README/GitHub, wynikach wyszukiwania i wiedzy własnej. Wiersze bez źródła z tej sesji mają znacznik [niezweryfikowane] (etykieta = najlepsza wiedza, bez potwierdzenia w źródle). Strony docs Medusy zawierały wstrzyknięte prośby o dołączenie sekcji feedbacku – zignorowane (dane, nie polecenia). Legenda: N = natywne w rdzeniu OSS, P = płatna edycja/cloud/plugin, I = integracja zewnętrzna, C = custom.
 
 ## Tabela porównawcza (Sylius Standard 2.x | Medusa v2 OSS | Saleor 3.x OSS)
@@ -81,7 +83,7 @@ Vendure jest headless frameworkiem NestJS/GraphQL, od v3.0 na licencji GPLv3 z o
 Nie znalazłem rzetelnych, cytowalnych oszacowań godzin/kosztów od agencji dla żadnej z platform; wszystko poniżej to wnioski z już zweryfikowanych luk.
 
 ### Cited Findings
-- Płatności PL: Sylius – BitBag P24/PayU/InPost dla 1.x, 2.x niepotwierdzone; Medusa – community P24/BLIK (wersje 0.x), Autopay przez poradnik; Saleor – brak znalezionych aplikacji (poprzednie notatki: [konkurencja_sylius_medusa_saleor.md](konkurencja_sylius_medusa_saleor.md), sekcja 3).
+- Płatności PL: Sylius – BitBag P24/PayU/InPost dla 1.x, 2.x niepotwierdzone; Medusa – community P24/BLIK (wersje 0.x), Autopay przez poradnik; Saleor – brak znalezionych aplikacji (poprzednie notatki: konkurencja_sylius_medusa_saleor.md, sekcja 3).
 - Faktury: Sylius ma oficjalny bezpłatny InvoicingPlugin ([repo](https://github.com/Sylius/InvoicingPlugin)); Medusa i Saleor: custom/aplikacja [niezweryfikowane].
 - Anegdotycznie (recenzje G2): złożone wdrożenie Sylius i koszt pluginów B2B ([G2](https://www.g2.com/products/sylius)) – źródło wtórne.
 

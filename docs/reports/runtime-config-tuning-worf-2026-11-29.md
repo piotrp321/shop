@@ -1,5 +1,7 @@
 # PERF-1, zadanie 6: strojenie na worf.pl pod ruchem k6 (2026-11-29)
 
+> Surowe dane i skrypty pomiaru usunięto z repozytorium 2026-12-22; są w historii gita (commit `67f69761a`).
+
 Zadanie RUNTIME-CONFIG-6 (spec `docs/features/runtime-config/spec.md`, „Pomiar”). Wdrożona rewizja `77d84840` (PR #975,
 przebieg wdrożenia 46263360048), profil danych `server` (10 mln produktów), sklep zamknięty regułą `shop-closed`. Limity
 w klastrze według Grafany: Elasticsearch 8 GiB (sterta 2 GiB), Postgres 5 GiB, Redis 1152 MiB.
@@ -75,4 +77,4 @@ Maksima z okna przebiegu.
 
 Wyniki k6 (`k6-*.txt`, `k6-*.jsonl`), parametry przebiegu (`run-parameters.txt`: rewizja lokalnego checkoutu, skróty
 narzędzi, obraz k6, seed) i `kubectl top` co 15 s (`top.log`) są w katalogu
-[`runtime-config-tuning-worf-2026-11-29/`](runtime-config-tuning-worf-2026-11-29/), w podkatalogach `a`, `b` i `c`.
+`runtime-config-tuning-worf-2026-11-29/`, w podkatalogach `a`, `b` i `c`.
