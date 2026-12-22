@@ -3,7 +3,7 @@
 Niezależny audyt przyczyn, dla których wydanie `4449ed1f` nie spełnia poziomu podstawowego. Wszystkie pomiary
 pochodzą z worf.pl: 8 vCPU KVM na współdzielonym Ryzen 9 9900X, 32 GB RAM, k3s z jednym węzłem, 4 repliki `store`,
 2 repliki `store-checkout`, 1 `api` z 32 workerami FrankenPHP, Elasticsearch 9.6 z jednym shardem i bez replik.
-Okno pomiarowe trwało od 23:00 do 04:57. Przez cały ten czas symulator ruchu demo był wyłączony, a CronJoby
+Okno pomiarowe trwało od 23:00 do 04:57; kontynuacja z 22.12 w dzień (1 i 4 shardy, strona produktu) jest w sekcji 7. Przez cały ten czas symulator ruchu demo był wyłączony, a CronJoby
 `sitemap-generate`, `cart-purge-expired` i `transfers-purge` zawieszone. Godziny w raporcie są w czasie polskim. Dane
 surowe, skrypty i plan z hipotezami zapisanymi przed przebiegami leżą poza repozytorium
 (`~/perf-out/root-cause-2026-12-21/`).
@@ -13,7 +13,10 @@ wniosek bez takiego dowodu.
 
 ## 1. Wynik
 
-**Poziom podstawowy nie mieści się na tym serwerze przy obecnym koszcie żądania. Poziom ambitny tym bardziej.**
+**Przy obecnym koszcie żądania poziom podstawowy nie przeszedł na tym serwerze w żadnym zmierzonym przebiegu, a poziom
+ambitny jest od niego trzy razy cięższy.** To wynik pomiarów wydania `4449ed1f`, a nie dowód, że celu nie da się
+osiągnąć na tym sprzęcie: niezmierzone zmiany kodu mogą obniżyć koszt żądania, a wydajność hosta zmienia się w ciągu
+nocy o 25–40% (P3).
 Na cichym hoście (04:20–04:54) wszystkie scenariusze naraz dały takie wyniki:
 
 | Skala poziomu podstawowego | Węzeł zajęty | PSI cpu | Wynik k6 |
@@ -33,10 +36,9 @@ Odpowiedź na pytanie ze zlecenia, dlaczego progi łamią się przy 42% wolnego 
   od 39% do 55% węzła i raz przechodziła progi, a raz nie.
 - Średnia zajętość ukrywa serie: przy 53% średnio PSI cpu `some` wynosi 25%, a 5-sekundowe p99 zajętości 69%.
 
-Gdyby cel miał się zmieścić bez żadnych zmian w kodzie, potrzebny byłby węzeł, na którym 7 vCPU pracy to najwyżej ok.
-53% (tyle, ile w przebiegu 0,6, który przeszedł), czyli ok. 13–14 vCPU tej samej szybkości, bez hałasu sąsiadów. To
-ekstrapolacja liniowa, czyli hipoteza. Poziom ambitny (3 razy więcej stron i 4 razy więcej zamówień) wymagałby przy
-obecnym koszcie ok. 21 vCPU samej pracy. Żadna zmierzona tej nocy dźwignia w kodzie nie zamyka takiej luki.
+Gdyby cel miał się zmieścić bez żadnych zmian w kodzie, 7 vCPU pracy musiałoby zajmować najwyżej ok. 53% węzła, tak jak
+w przebiegu 0,6, który przeszedł. To ekstrapolacja liniowa, czyli hipoteza, i nie wyklucza, że tańsze żądanie zmieści się
+na obecnym węźle.
 
 ## 2. Pięć problemów
 
@@ -56,7 +58,9 @@ o fasety, a nie brak CPU.
 - **Próg p95 łamie się bez obciążenia.** Na drabinkach samych odczytów (R1, R3) p95 chybień strony wyszukiwania
   z filtrem wynosi 345–478 ms już przy skali 0,1, przy węźle zajętym w 13–16%. Od skali 0,1 do 0,6 zostaje na poziomie
   315–434 ms, a od 0,8 rośnie. W k6 próg łamie się zależnie od tego, ile ciężkich fraz trafi do przebiegu.
-- **Udział w CPU.** ES jest największym konsumentem CPU (ok. jedna trzecia CPU usług), a fasety to 60–67% czasu ES.
+- **Udział w CPU (szacunek).** ES jest największym konsumentem CPU (ok. jedna trzecia CPU usług, zmierzone w cAdvisorze).
+  Fasety to 60–67% sumy czasów `took` zapytań ES (statystyki grup wyszukiwań). Czas `took` nie jest CPU, więc udział
+  faset w CPU ES to szacunek, a nie bezpośredni pomiar.
 - **Jeden shard liczy zapytanie jednym wątkiem (E5).** Kopia indeksu z 4 shardami skraca samotne ciężkie zapytanie
   2,3–3 razy: 500 → 207 ms, 772 → 255 ms, 333 → 130 ms, 85 → 38 ms. Przepustowość węzła przy 8 i 16 równoległych
   zapytaniach się nie zmienia (10,4 wobec 11,5, 6,7 wobec 6,4, 18,5 wobec 15,7 zapytania/s). Shardy skracają więc
@@ -76,9 +80,10 @@ o fasety, a nie brak CPU.
   Kolejka powstaje w planiście CPU węzła, nie w aplikacji.
 - **Same odczyty poziomu podstawowego** (drabinki R1, R3) zajmują 4,7–5,8 vCPU. Zapisy, zamówienia i sonda
   świeżości dokładają ok. 1 vCPU przy skali 0,4 (R2c wobec R4: 3,13 wobec 2,17 vCPU) i 1,2–2,3 vCPU przy 1,0.
-- **Największy pojedynczy składnik to fasety:** 60% czasu ES przy 1,95 rdzenia ES, czyli ok. 1,2 vCPU, 17% pracy
-  węzła przy 1,0. Nawet całkowite usunięcie ich kosztu zostawia ok. 5,8 vCPU, więcej niż w L08 (5,32 vCPU), który
-  już łamał progi.
+- **Fasety to największy pojedynczy składnik, ale jego udział to szacunek:** 60% sumy `took` ES przy 1,95 rdzenia ES daje
+  ok. 1,2 vCPU, czyli ok. 17% pracy węzła przy 1,0. Liczba wynika z przemnożenia udziału w czasie zapytań przez CPU
+  ES; CPU samych faset nie było mierzone. Jeśli szacunek jest trafny, nawet całkowite usunięcie kosztu faset zostawia
+  ok. 5,8 vCPU, więcej niż w L08 (5,32 vCPU), który już łamał progi.
 
 ### P3. Pomiary na tym hoście nie są powtarzalne, a wcześniejsze wnioski opierały się na pojedynczych przebiegach (ustalenie)
 
@@ -119,41 +124,40 @@ o fasety, a nie brak CPU.
   wobec 1,83–1,97 vCPU w skali 0,4), a trafienia kategorii rosną z 60–67% do 92–95%. Wyszukiwanie z filtrem się nie
   zmienia. To czułość modelu ruchu, a nie wada systemu.
 
-### P5. Strona produktu: trzy sekwencyjne wywołania API przy małym zapasie do progu mediany (ustalenie i hipoteza)
+### P5. Strona produktu: trzy sekwencyjne wywołania API przy małym zapasie do progu mediany (ustalenie)
 
 - **Ustalenie:** po równoległym odczycie produktu i drzewa kategorii strona woła kolejno `product-views`, `similar`
   i `product-offers`. Przy cichym hoście mediana chybienia strony wynosi 59–69 ms, przy wolnym 97–121 ms (R2a, R2b).
   Mediana k6 (z trafieniami Varnisha, ok. 27%) mieści się w progu 80 ms tylko na cichym hoście.
-- **Hipoteza:** równoległe wywołanie tych trzech zapytań skróciłoby chybienie o ok. 20–30 ms (suma median
-  `similar` i `product-offers` przy niskim obciążeniu: 16–20 i 22–29 ms), ale nie zmniejszyłoby CPU. Nie mierzono.
+- **Zależności (sprawdzone w kodzie 22.12):** wywołania nie są niezależne. `similar` potrzebuje UUID produktu
+  z `product-views`, a `product-offers` potrzebuje identyfikatorów z `similar`. Równolegle da się wykonać tylko
+  `product-views` i `similar`, i to po zmianie API (`similar` po publicznym numerze). Pomiar tej zmiany: sekcja 7.
 
 ## 3. Rekomendacja
 
-**Przed kolejną optymalizacją kodu rozstrzygnij pomiarem, czy poziom podstawowy jest kwestią sprzętu.** Uruchom to
-samo wydanie (`4449ed1f`, te same dane, ten sam `load/shop.js`) na maszynie z ok. 16 dedykowanymi vCPU (wynajem
-godzinowy wystarczy). Zrób na niej tę samą drabinkę wszystkich scenariuszy (skala 0,6 / 0,8 / 1,0, po 10 minut, nowe
-ziarno w każdym przebiegu) z sondą procesów przed i po.
+Rekomendacja po kontynuacji z 22.12 (sekcja 7) zastępuje wcześniejszą propozycję pomiaru na wynajętej maszynie, której
+właściciel nie przyjął (bez dodatkowych serwerów).
 
-Uzasadnienie: przy obecnym koszcie poziom podstawowy to 7,0 vCPU pracy. Wszystkie progi trzymały się przy 53%
-zajętości węzła, a łamały przy 67%. Największa zmierzona dźwignia w kodzie, czyli fasety, to 17% pracy przy pełnym
-poziomie. Nie wystarcza nawet wtedy, gdy zniknęłaby całkowicie. Pozostałe sprawdzone dźwignie (odświeżanie indeksu,
-skasowane dokumenty) nic nie dają albo łamią świeżość. Dodatkowe repliki sklepu i API nie mają czego odciążyć,
-bo ani FrankenPHP, ani pętla zdarzeń nie mają kolejki (wniosek z metryk, bez osobnego przebiegu). Jeden pomiar na
-mocniejszej maszynie odróżnia „za mały serwer” od „za drogie żądanie” i wyznacza, ile kosztu trzeba jeszcze zdjąć.
+**Zdecyduj o 4 shardach indeksu produktów razem z kosztem dokładności.** To jedyna zmierzona dźwignia o istotnym
+potencjale. Pod pełnym, mieszanym obciążeniem w dzień 4 shardy dały w każdej z czterech par krótsze fasety ES
+(81–112 ms wobec 221–320 ms) i niższe mediany stron, oraz wyższą przepustowość stron (sekcja 7.2), przy tym
+samym CPU ES. Kosztem jest dokładność: kolejność „Trafność” i liczby oraz kolejność marek zmieniają się (sekcja 7.3).
+Specyfikacja wyszukiwania wymaga jednego sharda, więc zmiana to decyzja właściciela. Liczby marek można przywrócić
+większym `shard_size` agregacji marek, kolejności „Trafność” nie.
 
-Czego ta rekomendacja nie rozwiązuje: p95 wyszukiwania z filtrem zależy od czasu pojedynczego zapytania o fasety (P1)
-i zostaje blisko progu także na większej maszynie (431 ms przy skali 0,6). Jeśli pomiar potwierdzi wystarczający
-sprzęt, następny krok to 4 shardy indeksu produktów: E5 zmierzył skrócenie ciężkich zapytań 2,3–3 razy. To zmiana
-modelu indeksu, więc wymaga decyzji właściciela. Poziom ambitny wymaga ok. 3 razy więcej pracy i nie da się go
-osiągnąć bez obniżenia kosztu żądania.
+Zmiana strony produktu (PR #1610) skraca łańcuch API o ok. 20 ms na cichym hoście i o ok. 30% pod przeciążeniem, bez
+zmiany CPU. To mały, tani zysk dla mediany strony produktu (próg 80 ms), a nie dźwignia pojemności.
+
+Żaden z dziennych przebiegów nie nadaje się do oceny progów: węzeł był nasycony w każdym (sekcja 7.1). Łączny efekt
+obu zmian na poziomie podstawowym wymaga wdrożenia ich na worf.pl i pomiaru w nocy.
 
 | Problem | Zmierzony albo szacowany zysk |
 |---|---|
-| P1 fasety | 4 shardy: samotne ciężkie zapytanie 2,3–3 razy szybciej (zmierzone na ES, bez zmiany przepustowości). Ograniczenie agregacji do próbki trafień przy szerokich frazach: do ok. 1,2 vCPU (17%) przy pełnym poziomie (hipoteza, wymaga decyzji o przybliżonych licznikach) |
-| P2 pojemność | węzeł ok. 13–14 vCPU bez hałasu: poziom podstawowy przy zajętości, przy której progi się trzymały (ekstrapolacja) |
+| P1 fasety | 4 shardy pod pełnym obciążeniem w dzień: fasety ES 2,5–3,5 razy krótsze, przepustowość stron +6% do +68% we wszystkich czterech parach, mediany stron niższe we wszystkich parach (zmierzone, przebiegi przeciążone, sekcja 7). Ograniczenie agregacji do próbki trafień: do ok. 1,2 vCPU (17%) przy pełnym poziomie (szacunek z udziału w `took`, nie pomiar CPU) |
+| P2 pojemność | bez zmiany kodu ok. 7 vCPU pracy na 8 vCPU węzła (zmierzone w nocy); zmiany kodu mogą to obniżyć |
 | P3 metoda | przeplatane A/B, nowe ziarno w każdym przebiegu, sonda procesów: decyzje bez błędu ±25–40% od pory nocy |
 | P4 cache | odświeżanie 30 s: bez zysku dla p95, łamie świeżość (zmierzone); boty to 15–18% CPU odczytów (czułość modelu) |
-| P5 strona produktu | równoległe wywołania: ok. 20–30 ms mniej w medianie chybienia, bez zmiany CPU (hipoteza) |
+| P5 strona produktu | `product-views` równolegle z `similar` (PR #1610): łańcuch API −20 ms w medianie na cichym hoście, −29% do −32% pod przeciążeniem (emulacja, sekcja 7.4) |
 
 ## 4. Przebiegi
 
@@ -203,3 +207,98 @@ Sonda procesów (8 procesów, liczby całkowite, operacje/s): 15 441 na początk
 - **Global ordinals ES i skasowane dokumenty:** pola faset mają małą kardynalność, a usunięcie 20% skasowanych
   dokumentów nie zmienia czasu (E5).
 - **PostgreSQL:** 0,26–0,41 rdzenia w skali 0,4; najdroższe zapytania (ceny i stany wariantów) mają średnio 3–5 ms.
+
+## 7. Kontynuacja 2026-12-22 (dzień, 9:42–15:30)
+
+Zlecenie: porównać 1 i 4 shardy pod pełnym, mieszanym obciążeniem, zmierzyć zrównoleglenie wywołań strony produktu
+i ich łączny efekt. Bez nowych warstw cache, zmiany modelu ruchu i dodatkowych serwerów. Właściciel przyjął pomiar w dzień.
+
+### 7.1. Metoda i jej granice
+
+- **Kolejność B A B A** (B = 4 shardy, A = 1 shard), w każdym cyklu przebieg w skali 0,8 i 1,0 wszystkich scenariuszy
+  (`capacity`, `basic`, 600 s, nowe ziarno w każdym przebiegu). Symulator ruchu demo i CronJoby były zawieszone,
+  sonda procesów szła przed każdym przebiegiem.
+- **Spójność z PostgreSQL przed każdym cyklem:** istniejące `make -C infra/k8s reindex` (24 workery indeksowania na czas
+  budowy, potem 4; 37–52 min). W cyklu B świeży indeks dzielono `_split` na 4 shardy (blokada zapisu 6 s, bez zapisów:
+  ruch demo i `order-expiry` wstrzymane), usuwano skasowane dokumenty (10 min) i przenoszono oba aliasy atomowo.
+  Licznik zapisów indeksu źródłowego był równy przed i po podziale w obu cyklach B, więc żaden zapis nie zginął.
+- **Wszystkie 8 przebiegów nasyciło węzeł** (7,8–7,9 vCPU, 12–19% odpowiedzi 5xx w scenariuszu przeglądania). Ten sam
+  ruch w skali 0,8 zajmował w nocy 5,32 vCPU, bez błędów (L08). Na różnicę składają się co najmniej: dzienny host
+  (sonda 8 400–17 200 operacji/s, steal 2–13%) i zimny Varnish po każdej reindeksacji (trafienia stron produktu
+  12,6% wobec 29,5% w nocy). Wartości bezwzględne i ocena progów z tych przebiegów są niemiarodajne. Porównanie
+  A z B jest względne.
+- **Dryf hosta:** B szło pierwsze w każdym cyklu, a sonda była wyższa w B w trzech parach z czterech. Kontrola: SA1-10
+  miał najszybszy host serii (17 212), a SB2-10 jeden z wolniejszych (10 343). B i tak ma wyższą przepustowość
+  i niższe mediany. W SA1-08 ES scalał segmenty świeżego indeksu (3 wątki przez cały przebieg), w pozostałych
+  przebiegach scalanie było pomijalne.
+- **Mój błąd w pomiarze łańcucha strony produktu:** w pierwszych sześciu przebiegach emulacja startowała po
+  obciążeniu, bo wyzwalacz czytał log k6, który zapisuje się dopiero po przebiegu. Pod obciążeniem są tylko próbki
+  z okien SB2-10, SA2-08 i SA2-10 (przypisane po znacznikach czasu). Pozostałe próbki opisują cichy host.
+
+### 7.2. 1 a 4 shardy pod pełnym obciążeniem (ustalenie, przebiegi przeciążone)
+
+| Przebieg | Sonda | Przeglądanie, żądania/s | 5xx | Produkt p50 | Wyszukiwanie z filtrem p50 / p95 | Fasety ES | CPU ES | Świeżość p95 |
+|---|---|---|---|---|---|---|---|---|
+| L08 (noc, A, 0,8) | – | 52,4 | 0% | 82 ms | 161 / 548 ms | 48 ms | 1,46 | 8,1 s |
+| SB1-08 | 16 188 | 51,4 | 13,0% | 1 167 ms | 1 072 / 3 429 ms | 81 ms | 2,48 | 15,8 s |
+| SA1-08 | 11 903 | 48,6 | 11,7% | 1 460 ms | 1 454 / 3 853 ms | 221 ms | 2,28 | 28,5 s |
+| SB2-08 | 16 929 | 49,6 | 14,8% | 1 688 ms | 1 532 / 4 986 ms | 88 ms | 2,36 | 22,8 s |
+| SA2-08 | 12 458 | 33,0 | 18,8% | 3 786 ms | 2 742 / 7 252 ms | 296 ms | 2,18 | 8,2 s |
+| SB1-10 | 14 316 | 51,5 | 16,0% | 2 978 ms | 2 451 / 6 247 ms | 89 ms | 2,23 | – |
+| SA1-10 | 17 212 | 30,6 | 14,3% | 5 759 ms | 3 819 / 7 652 ms | 312 ms | 2,14 | 17,2 s |
+| SB2-10 | 10 343 | 41,3 | 17,5% | 3 867 ms | 3 014 / 7 639 ms | 112 ms | 2,17 | 4,4 s |
+| SA2-10 | 8 411 | 32,1 | 18,3% | 5 081 ms | 3 414 / 7 626 ms | 320 ms | 2,16 | 10,3 s |
+
+- **Wynik ES:** przy tym samym CPU ES (2,2–2,5 rdzenia) zapytanie o fasety trwa w B 2,5–3,5 razy krócej we wszystkich
+  parach. Czas zapytania ES: 9,7–11,2 ms wobec 32,5–43,5 ms.
+- **Wynik całej ścieżki:** B ma wyższą przepustowość przeglądania we wszystkich czterech parach (+6%, +50%, +68%, +29%)
+  i niższe mediany strony produktu i wyszukiwania z filtrem we wszystkich parach. Odsetek 5xx jest podobny (różnica
+  w obie strony). Węzeł jest pełny w obu wariantach, więc zysk to krótsza praca ES, a nie wolne CPU.
+- **Świeżość i indeksowanie:** świeżość ceny nie różni się w sposób powtarzalny (B: 4,4–22,8 s, A: 8,2–28,5 s, wszystko
+  powyżej progu 10 s z powodu przeciążenia). Indeks z 4 shardami odświeża się 4 razy częściej (ok. 450 wobec 122
+  odświeżeń na przebieg) i tuż po podziale zajmuje 23,5 GB wobec 16,6 GB. Budowa indeksu (`reindex`) zawsze tworzyła
+  1 shard; w produkcji 4 shardy oznaczają zmianę stałej `ProductIndexDefinition::SHARDS`, a nie `_split`.
+
+### 7.3. Koszt 4 shardów w dokładności (ustalenie)
+
+Sześć zapisanych ciężkich zapytań sklepu (fasety szerokich fraz i jedno średnie) na kopii aktualnego indeksu podzielonej
+na 4 shardy, porównanych z oryginałem:
+
+- **Fasety tokenów** (osie, wartości, atrybuty, `size` 10 000): identyczne liczby i kolejność we wszystkich zapytaniach.
+- **Marki** (20 najczęstszych): w 4 z 6 zapytań inne liczby albo kolejność (2–6 z ok. 22 kubełków;
+  `doc_count_error_upper_bound` do 29 856). Wartość `shard_size` agregacji marek większa niż liczba marek przywraca
+  dokładność. Kosztu tej zmiany nie mierzono.
+- **Kolejność „Trafność”:** pierwsze 24 wyniki różnią się zbiorem we wszystkich 6 zapytaniach (statystyki BM25 liczone
+  na shard). Tego nie da się wyrównać bez kosztownego `dfs_query_then_fetch`.
+- Łączna liczba trafień jest identyczna.
+
+### 7.4. Strona produktu: `product-views` równolegle z `similar` (ustalenie dla łańcucha API, emulacja)
+
+Zmiana jest w PR #1610 (`similar` po publicznym numerze, numer na UUID jednym zapytaniem po unikalnym indeksie
+PostgreSQL). Nie jest wdrożona. Efekt zmierzono emulacją łańcucha z poda sklepu przez Varnisha: naprzemiennie wariant
+dzisiejszy (`views` → `similar` → `offers`) i równoległy (`views` ∥ `similar` → `offers`), na produktach użytych raz.
+
+| Warunki | Łańcuchy | Dziś p50 / p95 | Równolegle p50 / p95 | Zmiana p50 |
+|---|---|---|---|---|
+| cichy host (bez obciążenia k6) | 2 × 2 650 | 90 / 318 ms | 70 / 254 ms | −20 ms (−22%) |
+| SA2-08 (A, 0,8) | 2 × 380 | 2 416 / 4 375 ms | 1 707 / 3 262 ms | −29% |
+| SB2-10 (B, 1,0) | 2 × 383 | 2 923 / 5 046 ms | 1 975 / 3 943 ms | −32% |
+| SA2-10 (A, 1,0) | 2 × 415 | 4 646 / 6 037 ms | 3 298 / 4 283 ms | −29% |
+
+- Pod przeciążeniem 35–57% łańcuchów miało błąd (503 jednego z wywołań) w obu wariantach jednakowo. Czasy liczone
+  z łańcuchów bez błędu.
+- Emulacja mierzy łańcuch API, a nie render strony. Zmiana nie zmniejsza CPU (te same żądania). Czas renderu po wdrożeniu
+  nie jest zmierzony.
+
+### 7.5. Łączny efekt
+
+Nie zmierzony. Pomiar wymaga wdrożenia PR #1610 i zmiany liczby shardów w kodzie, czyli merge'a i decyzji właściciela
+o odstępstwie od specyfikacji wyszukiwania. Dzienne przebiegi nasycały węzeł także bez tych zmian, więc ocena progu
+poziomu podstawowego wymaga nocnego okna.
+
+### 7.6. Stan serwera po kontynuacji
+
+Alias `products` na świeżym indeksie z 1 shardem (`products_20261222130838803_56a012`, zbudowanym przez `reindex`
+o 14:08–15:00, potem z zapisami workerów), indeksy z 4 shardami i kopia testowa usunięte. `worker-indexing` 4 repliki,
+ruch demo włączony, konta testowe panelu wyłączone, CronJoby wznowione, `shop` Synced/Healthy, release `4449ed1f`.
+Pierwsze żądanie strony głównej po oknie zwróciło 503 (zimny cache po reindeksacji), kolejne 200.
