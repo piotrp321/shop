@@ -40,6 +40,11 @@ Gdyby cel miał się zmieścić bez żadnych zmian w kodzie, 7 vCPU pracy musia�
 w przebiegu 0,6, który przeszedł. To ekstrapolacja liniowa, czyli hipoteza, i nie wyklucza, że tańsze żądanie zmieści się
 na obecnym węźle.
 
+Kontynuacja 22.12 (sekcja 8): wyrenderowana strona sklepu kosztuje 63–64 ms CPU renderu Next.js i 37–48 ms CPU backendu
+(ES, API, PostgreSQL, Varnish), więc render to największa pojedyncza pozycja poziomu podstawowego. 4 shardy
+z `dfs_query_then_fetch` i `shard_size` marek dają ranking i fasety jednego indeksu przy 2–4% więcej CPU ES niż
+zwykłe 4 shardy.
+
 ## 2. Pięć problemów
 
 ### P1. Fasety szerokich fraz liczone na całym zbiorze trafień, w jednym wątku (ustalenie)
@@ -269,7 +274,7 @@ na 4 shardy, porównanych z oryginałem:
   `doc_count_error_upper_bound` do 29 856). Wartość `shard_size` agregacji marek większa niż liczba marek przywraca
   dokładność. Kosztu tej zmiany nie mierzono.
 - **Kolejność „Trafność”:** pierwsze 24 wyniki różnią się zbiorem we wszystkich 6 zapytaniach (statystyki BM25 liczone
-  na shard). Tego nie da się wyrównać bez kosztownego `dfs_query_then_fetch`.
+  na shard). Wyrównuje je `dfs_query_then_fetch`, którego koszt zmierzono później (sekcja 8.1).
 - Łączna liczba trafień jest identyczna.
 
 ### 7.4. Strona produktu: `product-views` równolegle z `similar` (ustalenie dla łańcucha API, emulacja)
@@ -302,3 +307,158 @@ Alias `products` na świeżym indeksie z 1 shardem (`products_20261222130838803_
 o 14:08–15:00, potem z zapisami workerów), indeksy z 4 shardami i kopia testowa usunięte. `worker-indexing` 4 repliki,
 ruch demo włączony, konta testowe panelu wyłączone, CronJoby wznowione, `shop` Synced/Healthy, release `4449ed1f`.
 Pierwsze żądanie strony głównej po oknie zwróciło 503 (zimny cache po reindeksacji), kolejne 200.
+
+## 8. Kontynuacja 2026-12-22 (popołudnie, 16:30–18:30)
+
+Decyzje właściciela: kierunek 4 shardów przyjęty, bez pogorszenia jakości wyszukiwania (identyczna kolejność
+„Trafność” nie jest wymagana); porównać zwykły ranking z `dfs_query_then_fetch` pod względem jakości, CPU i czasu;
+przywrócić dokładność marek bez nowych mechanizmów; dokończyć PR #1610 z kosztem zapytania PostgreSQL; zmierzyć
+koszt renderu Next.js przy równoważnym obciążeniu backendu; zaplanować jedno końcowe okno nocne.
+
+### 8.1. Ranking: zwykły na 4 shardach a `dfs_query_then_fetch` (ustalenie)
+
+Kopia aktualnego indeksu podzielona `_split` na 4 shardy (blokada zapisu 6 s, ruch demo i CronJoby wstrzymane,
+skasowane dokumenty usunięte, 10,4 GB jak źródło), 16:35–16:51. 889 fraz zbudowanych regułą modelu ruchu k6
+z 38 763 wylosowanych nazw (100 szerokich, 300 średnich, 489 z ogona), zapytanie strony „Trafność” sklepu (24 wyniki).
+Wzorcem jakości jest ranking jednego shardu, czyli stan dzisiejszy.
+
+| Wariant | Wspólne pozycje top 24 z 1 shardem | NDCG@24 wobec 1 shardu | Ten sam pierwszy wynik | Identyczne top 24 |
+|---|---|---|---|---|
+| 4 shardy, zwykły | 24,5% (min. 4,2%) | 0,39 | 24,1% | 0 z 889 |
+| 4 shardy, `dfs` | 100% | 1,00 | 100% | 644 z 644 |
+
+Z 889 odpowiedzi `dfs` porównano 644: archiwum z wynikami ucięło się przy kopiowaniu z poda, a nie po stronie ES.
+Zwykły ranking 4 shardów zmienia więc kolejność trzech czwartych pierwszej strony. Nazwy w katalogu demo mają bardzo
+bliskie wyniki BM25, a różnice statystyk słów między shardami przestawiają je. `dfs` przywraca ranking jednego indeksu.
+
+Koszt (te same 889 zapytań, 3 rundy, 4 i 8 żądań naraz, CPU JVM ES z `/proc`):
+
+| Wariant | CPU ES na zapytanie, 4 / 8 naraz | Zapytania/s przy 8 naraz | p50 / p95 przy 8 naraz |
+|---|---|---|---|
+| 1 shard | 35,0 / 38,4 ms | 124,6 | 29 / 108 ms |
+| 4 shardy, zwykły | 38,8 / 38,3 ms | 135,7 | 21 / 98 ms |
+| 4 shardy, `dfs` | 40,4 / 39,1 ms | 134,4 | 24 / 94 ms |
+
+- `dfs` kosztuje 2–4% CPU więcej niż zwykły ranking 4 shardów, a czas i przepustowość mieszczą się w rozrzucie rund.
+- 4 shardy z `dfs` wobec 1 shardu przy 8 żądaniach naraz: przepustowość +8%, mediana −5 ms, p95 −14 ms, CPU na
+  zapytanie +2%. Przy 4 żądaniach naraz CPU na zapytanie +15%, przepustowość +3%.
+- Granice: w każdej rundzie 1 shard szedł pierwszy (pierwsza runda nosi ślady rozgrzewania), dzienny host bez sondy
+  w tym pomiarze, więc wnioski opierają się na wszystkich trzech rundach naraz. Same zapytania strony, bez faset.
+
+Decyzja w PR z 4 shardami: strony „Trafność” z frazą i podpowiedzi idą z `dfs`; pozostałe sortowania i lista podobnych
+(`constant_score`) nie potrzebują statystyk słów.
+
+### 8.2. Marki z `shard_size` (ustalenie)
+
+Na tej samej kopii trzy ciężkie zapytania o fasety (1,0–1,4 mln trafień) i jedno średnie, w wariantach z `shard_size`
+10 000 i bez niego:
+
+- **Bez `shard_size`:** marki różnią się od 1 shardu w 3 z 6 zapytań (2–6 z ok. 22 kubełków,
+  `doc_count_error_upper_bound` do 29 856). Fasety tokenów i liczba trafień są identyczne.
+- **Z `shard_size` 10 000:** marki identyczne z 1 shardem w obu sprawdzonych zapytaniach, które je różnicowały.
+  W trzecim wariant z `shard_size` nie przeszedł przez błąd skryptu pomiarowego (`shard_size` wstawiony także do
+  filtra `terms`). Dokładność w kodzie sprawdzają testy równoważności z modelem jednego indeksu (2529 kryteriów,
+  zielone na 4 shardach).
+- **Koszt:** w najcięższej grupie (1,4 mln trafień) +10–16% czasu zapytania (465 → 538 ms i 413 → 454 ms), w pozostałych
+  różnica w granicach szumu (20 powtórzeń na wariant). Katalog demo ma 312 marek i 1514 tokenów `attrs`, więc 10 000
+  kubełków na shard to wszystkie.
+
+### 8.3. Literówki i podpowiedzi na 4 shardach (przegląd PR, zweryfikowane)
+
+Niezależny przegląd PR z 4 shardami wskazał, że `dfs` wyrównuje statystyki słów, a nie rozwinięcia słów:
+
+- **Wyszukiwanie z literówkami** (`max_expansions` 20) wybiera rozwinięcia w każdym shardzie osobno. Wynik równa się
+  jednemu indeksowi, dopóki słowo ma najwyżej 20 kandydatów. Na żywym indeksie 481 słów ze 400 fraz z literówką
+  modelu ruchu ma najwyżej 5 kandydatów (mediana 1), więc na danych demo różnicy nie ma. Granica jest zapisana
+  w specyfikacji wyszukiwania.
+- **Podpowiedzi:** znalezisko odrzucone. Ostatnie słowo zapytania to jeden term pola prefiksów (`index_prefixes`,
+  `ConstantScore(suggest._index_prefix:…)` w przepisanym zapytaniu), bez rozwijania.
+
+### 8.4. Koszt dodatkowego zapytania PostgreSQL w PR #1610 (ustalenie)
+
+`similar` po publicznym numerze zamienia go na UUID zapytaniem po unikalnym indeksie `catalog_product_public_id_key`
+(Index Scan, 1 wiersz):
+
+- w samym PostgreSQL 0,18 ms zimno i 0,04 ms ciepło (4883 losowe numery);
+- z poda API przez DBAL aplikacji (3000 numerów, w tym sieć): mediana 0,29 ms zimno i 0,25 ms ciepło, p99 2,4
+  i 2,0 ms (w trakcie innego pomiaru ES), CPU PHP 0,15–0,16 ms na zapytanie;
+- zapytanie idzie tylko przy chybieniu Varnisha na `similar` (cache 60 s), na poziomie podstawowym ok. 10–13 razy na
+  sekundę, czyli 0,002–0,005 vCPU, poniżej 0,2% kosztu strony produktu. Zysk łańcucha z sekcji 7.4 (−20 ms na cichym
+  hoście) jest o dwa rzędy wielkości większy.
+
+### 8.5. Koszt renderu Next.js przy tym samym obciążeniu backendu (ustalenie, diagnostyczne)
+
+Metoda (17:32–17:58), bez zmian w aplikacji:
+
+- **V1:** pod k6 w klastrze wysyła 10 stron/s przez 240 s prosto do Service `store` (bez Varnisha stron, więc każda
+  strona to render). Mieszanka: po równo produkt, kategoria i wyszukiwanie, 2400 różnych adresów.
+- **Zapis ruchu V1:** `varnishncsa` zapisuje każde żądanie sklepu do API przez Varnisha: chwilę, trafienie albo
+  chybienie i pełny adres. Na czas pomiaru `vsl_reclen` podniesiono do 2048 B, bo długie adresy `product-offers` się
+  ucinały; potem przywrócono 255 B.
+- **V2:** po 60 s ten sam ciąg żądań odtworzony w tych samych odstępach, bez sklepu: trafienia do Varnisha, chybienia
+  prosto do API. Backend dostaje tę samą pracę, a render nie zachodzi.
+- **Para a i b:** różne adresy. Bramka zapisana przed pomiarem: sonda V1 i V2 różni się najwyżej o 20%, a średni
+  `steal` węzła wynosi najwyżej 8%. Ruch demo i CronJoby były wstrzymane.
+
+| Para | Sonda V1 / V2 | Węzeł V1 / V2 | Sklep V1 | ES V1 / V2 | API V1 / V2 | PostgreSQL V1 / V2 | Strona p50 / p95 |
+|---|---|---|---|---|---|---|---|
+| a (9590 żądań API) | 16 721 / 16 209 | 1,67 / 0,92 vCPU | 0,64 vCPU | 0,18 / 0,15 | 0,11 / 0,09 | 0,03 / 0,02 | 51 / 82 ms |
+| b (9584 żądań API) | 15 588 / 16 335 | 1,79 / 1,10 vCPU | 0,63 vCPU | 0,18 / 0,15 | 0,16 / 0,14 | 0,08 / 0,05 | 65 / 143 ms |
+
+Obie pary przeszły bramkę (`steal` 0,7–4,6%). Wnioski:
+
+- **Render Next.js kosztuje 63–64 ms CPU na stronę.** Różnica zajętości węzła V1 − V2 wynosi 69–75 ms na stronę. Backend
+  tych samych stron (ES, API, PostgreSQL, Varnish) zużył 37–48 ms, czyli render to ok. 60% CPU wyrenderowanej strony
+  w tej mieszance.
+- **Przełożenie na poziom podstawowy:** 50 widoków/s, które nie trafiają w cache HTML Varnisha, to ok. 3,2 vCPU samego
+  renderu. Poziom podstawowy mierzony w nocy zajmował łącznie ok. 7 vCPU (sekcja 1), więc render jest jego
+  największą pozycją, większą niż Elasticsearch. To ekstrapolacja z mieszanki 1:1:1, nie z mieszanki k6.
+- **Granice:** w V1 backend jest o 0,02–0,03 vCPU droższy niż w V2 (ES, API i PostgreSQL po kilkanaście procent).
+  Odtworzenie nie zawiera wywołań sklepu do API z pominięciem Varnisha (`API_INTERNAL_URL`), a pod k6 sam zużywa
+  0,03–0,06 vCPU. Stan cache Varnisha zależy od przebiegu (trafienia API 50–68%), ale V2 odtwarza dokładnie wzór
+  trafień swojego V1.
+- Zmiany architektury frontendu nie są w zakresie (decyzja właściciela). Wynik wyznacza, ile kosztuje render, a nie
+  gdzie go obniżyć.
+
+### 8.6. Plan końcowego okna nocnego
+
+Cel: stabilna pojemność obecnego serwera po wdrożeniu przyjętych zmian, porównywalna z przebiegami L06–L10 z nocy
+21/22.12.
+
+**Przed oknem (zgoda właściciela na każdy krok):**
+
+1. Merge do `develop` PR #1610 i PR z 4 shardami (po zielonym `quick`), promocja `develop` do `main`. Zakres promocji
+   to oba PR-y, #1606 (telemetria ASH), #1608 i ten raport. `checks` i `e2e` muszą być zielone.
+2. Po wdrożeniu `make -C infra/k8s reindex` na worf.pl: nowy indeks ma 4 shardy. Na czas budowy 24 workery
+   indeksowania, potem 4. Trwa ok. 45 min, a sklep działa w tym czasie na starym indeksie. Purge stron jak po każdym
+   wdrożeniu.
+
+**Stan na start (sprawdzany skryptem, inaczej okno się nie zaczyna):**
+
+- Rewizja: wdrożony commit, `shop` Synced/Healthy, alias `products` na indeksie z 4 shardami, bez trwającego scalania
+  segmentów.
+- Repliki jak w nocy 21/22: sklep 4, kasa 2, API 1 (32 workery), `worker-indexing` 4.
+- Ruch demo i CronJoby wstrzymane, konta testowe panelu włączone na czas okna. Bez profilera, slowlogu i trace'ów.
+
+**Przebiegi** (narzędzie i ustawienia jak L06–L10: `measure`, `capacity`, `basic`, `DISCOVER_PRODUCTS=600`, 600 s,
+nowe ziarno w każdym przebiegu):
+
+1. rozgrzanie: skala 0,4, 600 s, poza wynikiem (Varnish i cache ES po reindeksacji, stan jak przed L06);
+2. skala 0,6, 0,8 i 1,0;
+3. najwyższa zaliczona skala jeszcze dwa razy. Gdy żadna nie przechodzi, dwa razy 0,6.
+
+**Bramka każdego przebiegu, zapisana przed oknem:**
+
+- sonda procesów najwyżej ±15% od mediany sond okna, średni `steal` najwyżej 5%, żaden Job w przestrzeni nazw;
+- przebieg spoza bramki powtarzam raz na końcu okna;
+- poziom uznaję za stabilny, gdy przechodzą wszystkie trzy przebiegi tej skali.
+
+Czas: ok. 75 min plus powtórki. Po oknie wszystko wraca jak po nocy 21/22: ruch demo, CronJoby, konta testowe
+wyłączone, kontrola zdrowia.
+
+### 8.7. Stan serwera po kontynuacji
+
+Bez zmian w konfiguracji: alias `products` na indeksie z 1 shardem, kopia `test_rank4` usunięta, `vsl_reclen`
+przywrócony (255 B), pod pomiarowy usunięty, CronJoby i ruch demo wznowione. `api.worf.pl/health` `ok` z wydaniem
+`4449ed1f`, sklep i panel 200.
+
