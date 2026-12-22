@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ash-metrics": {
+      "command": "sh",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/tools/ash-mcp/run.sh"]
+    }
+  }
+}
