@@ -2,8 +2,8 @@
 "Infrastruktura").
 
 elasticsearch.refreshInterval of the values is SEARCH_REFRESH_INTERVAL of every container that runs the code of the API (the
-helper shop.apiEnv), so the Deployment, the workers, the Jobs and the CronJobs set the same refresh interval. The index has one
-primary shard, set in the code of the API. The CronJob
+helper shop.apiEnv), so the Deployment, the workers, the Jobs and the CronJobs set the same refresh interval. The index has the primary
+shards set in the code of the API. The CronJob
 `reindex` is suspended in every profile: make -C infra/k8s reindex creates its Jobs, which run catalog:reindex with the image, the
 environment and the secrets of the deployed revision.
 

@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -113,7 +114,7 @@ final class ListingRequestTest extends TestCase
      * A search of size 0 (facets, counts) asks for the request cache of Elasticsearch: the same facets again (another
      * page, sort or visitor of the listing) are answered from it. The page of results does not: it differs with the
      * page and the sort, its entry is large, and the same listing again is answered by Varnish, so its entry would only
-     * push the facets out of the cache.
+     * push the facets out of the cache. Every shard answers from its own cache, so a cached search counts a hit per shard.
      */
     public function testARepeatedListingTakesAllButThePageFromTheRequestCache(): void
     {
@@ -135,7 +136,7 @@ final class ListingRequestTest extends TestCase
         foreach ($headers as $header) {
             self::assertTrue($header['request_cache']);
         }
-        self::assertSame(\count($headers) + 1, $this->requestCacheHits() - $hits);
+        self::assertSame((\count($headers) + 1) * ProductIndexDefinition::SHARDS, $this->requestCacheHits() - $hits);
     }
 
     /**
@@ -176,7 +177,7 @@ final class ListingRequestTest extends TestCase
 
         $this->search($this->recording())->search(new ProductSearchCriteria(2, 4, phrase: EdgeCaseCatalog::PHRASE, options: $options, sort: ProductSort::PriceDesc));
 
-        self::assertSame(1, $this->requestCacheHits() - $hits);
+        self::assertSame(ProductIndexDefinition::SHARDS, $this->requestCacheHits() - $hits);
     }
 
     public function testAPhraseWithExactMatchesIsNotSearchedWithTypos(): void

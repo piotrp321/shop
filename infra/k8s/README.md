@@ -309,7 +309,7 @@ Wszystko **użytkownik**.
   pliki, więc alertu nie ma; bez plików adresy odpowiadają 404 do pierwszego przebiegu. Na żądanie:
   `kubectl -n shop create job sitemap-generate-reczne --from=cronjob/sitemap-generate`.
 - **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex`.
-  Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma więcej niż jeden shard (`setup` w Jobie `migrate`
+  Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma inną liczbę shardów niż definicja (`setup` w Jobie `migrate`
   ostrzega o nim) i gdy indeks rozjechał się z bazą. Zmiana `elasticsearch.refreshInterval` przebudowy nie wymaga
   (stosuje ją `catalog:search-index:setup` w Jobie `migrate`). Cel sprawdza, że Deployment `worker-indexing` ma gotową
   replikę, uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`; paczki
