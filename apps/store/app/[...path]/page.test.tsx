@@ -65,14 +65,30 @@ describe("the product page /p<id>-<slug>", () => {
     expect(loadProduct).toHaveBeenCalledWith("123");
   });
 
-  it("reads the similar products of the product by its id, once, and hands them to the page", async () => {
+  it("reads the similar products by the public id of the address, once, and hands them to the page", async () => {
     const details = makeDetails(123, { slug: "buty-asfalt" });
     vi.mocked(loadProduct).mockResolvedValue(ok(details));
     const similar = { products: [makeProduct(5)], offers: { [makeProduct(5).id]: makeOffer(5) } };
     vi.mocked(loadSimilar).mockResolvedValue(similar);
     const element = await CatalogPage(props(["p123-buty-asfalt"]));
-    expect(loadSimilar).toHaveBeenCalledExactlyOnceWith(details.id);
+    expect(loadSimilar).toHaveBeenCalledExactlyOnceWith("123");
     expect(JSON.stringify(element)).toContain(makeProduct(5).id);
+  });
+
+  it("starts the read of the similar products before the product is read", async () => {
+    let release!: (product: ReturnType<typeof ok>) => void;
+    vi.mocked(loadProduct).mockReturnValue(new Promise((resolve) => (release = resolve)));
+    const rendering = CatalogPage(props(["p1-produkt-1"]));
+    await vi.waitFor(() => expect(loadProduct).toHaveBeenCalled());
+    expect(loadSimilar).toHaveBeenCalledWith("1");
+    release(ok());
+    await rendering;
+  });
+
+  it("answers 404 also when the started read of the similar products fails", async () => {
+    vi.mocked(loadProduct).mockResolvedValue({ kind: "not-found" });
+    vi.mocked(loadSimilar).mockRejectedValue(new Error("boom"));
+    expect(await digestOf(["p999-nie-ma"])).toBe(NOT_FOUND);
   });
 
   it("redirects permanently (308) to the canonical address for a wrong or missing slug, keeping the query", async () => {

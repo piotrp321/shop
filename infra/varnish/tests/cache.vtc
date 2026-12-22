@@ -30,7 +30,7 @@ server s1 -listen 127.0.0.1:80 {
 	expect req.url == "/api/v1/search-suggestions?q=bu"
 	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog" -body "suggestions"
 	rxreq
-	expect req.url == "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	expect req.url == "/api/v1/products/7/similar"
 	txresp -hdr "Cache-Control: max-age=60, public" -hdr "xkey: catalog product-b" -body "similar"
 } -start
 
@@ -118,10 +118,10 @@ client c1 {
 	rxresp
 	expect resp.body == "suggestions"
 	expect resp.http.X-Cache == "HIT"
-	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	txreq -url "/api/v1/products/7/similar"
 	rxresp
 	expect resp.http.X-Cache == "MISS"
-	txreq -url "/api/v1/products/0192f0c4-7c1a-7c4e-9a6e-000000000001/similar"
+	txreq -url "/api/v1/products/7/similar"
 	rxresp
 	expect resp.body == "similar"
 	expect resp.http.X-Cache == "HIT"
