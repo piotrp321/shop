@@ -69,6 +69,8 @@ PLANTED = {
     "a parenthesis in a value of a row of Postgres": ["v-pg-row-25", "v-pg-row-tail-26", "lok. 2", "v-pg-key-27", "lok. 3", "v-pg-key-33", "lok. 4", "v-kc-key-35", "v-kc-key-36", "v-kc-key-37", "v-kc-key-38"],
     "a literal of a slow statement of Postgres": ["v-pg-slow-29", "v-pg-slow-30", "v-pg-slow-31", "v-pg-slow-32", "600123456"],
     "an access log line below 400": ["v-access-ok-28"],
+    # The plan of a slow statement (auto_explain): a custom plan carries the values of the parameters in its conditions.
+    "a value in the plan of a slow statement of Postgres": ["v-pg-plan-39", "v-pg-plan-40", "600999888"],
 }
 # What is needed to diagnose and must stay: the level, the message, the channel, the code of the response.
 KEPT = {
@@ -99,7 +101,7 @@ KEPT = {
                  'ERROR:  "[REDACTED]', 'ERROR:  time zone "', 'invalid value for parameter "work_mem": "',
                  "LOG:  duration: 612.345 ms  statement: [REDACTED]", "LOG:  duration: 550.000 ms  statement: [REDACTED]",
                  "execute <unnamed>: UPDATE customer SET note = '[REDACTED]' WHERE id = $1 AND body = '[REDACTED]'",
-                 "LOG:  duration: 701.002 ms  execute <unnamed>: SELECT pg_sleep(0.7), $"],
+                 "LOG:  duration: 701.002 ms  execute <unnamed>: SELECT pg_sleep(0.7), $", "LOG:  duration: 601.005 ms  plan:"],
     "store": ["GET /auth/callback?", "302 in 45ms", "failed with status 401", "ready - started server on port 3000", "fetch failed"],
     "admin": ["GET /assets/app.js?", 'HTTP/1.1" 200 5123', 'POST /api/v1/admin/login HTTP/1.1" 502 157', "[error]", "Connection refused"],
     "imgproxy": ["INFO[0012] Completed in 12.3ms", "status=200", "WARN[0013] Request failed", "status=403"],

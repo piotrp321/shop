@@ -1,6 +1,6 @@
 # PERF-1: konfiguracja uruchomieniowa i zasoby
 
-Epik PERF-1 programu wydajności (`docs/features/performance-program/plan.md`). Ustawia pamięć, CPU, połączenia,
+Epik PERF-1 programu wydajności (`docs/features/performance-program/spec.md`). Ustawia pamięć, CPU, połączenia,
 wątki, limity czasu i wolumeny usług tak, żeby obecny serwer (8 vCPU, 32 GiB RAM, 480 GB dysku) był wykorzystany
 możliwie w całości, bez zwiększania jego zasobów i bez ryzyka OOM. Każde ustawienie odbiegające od domyślnego ma
 uzasadnienie liczbowe albo regułę z dokumentacji technologii; reszta zostaje domyślna.
@@ -126,7 +126,7 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 
 | Ustawienie | Dziś | Proponowane | Uzasadnienie | Kiedy |
 |---|---|---|---|---|
-| `shared_preload_libraries` | – | `pg_stat_statements` | jedyne natywne źródło kosztu zapytań bez logowania parametrów; warunek pomiaru W3, W5, W6 | teraz |
+| `shared_preload_libraries` | – | `pg_stat_statements,auto_explain` | `pg_stat_statements`: jedyne natywne źródło kosztu zapytań bez logowania parametrów; warunek pomiaru W3, W5, W6; `auto_explain`: plan wolnego zapytania (niżej) | teraz |
 | `pg_stat_statements.track_utility` | on | off | polecenia użytkowe (np. `ALTER ROLE … PASSWORD`) mogą trafić do widoku z literałami; koszt zapytań ich nie potrzebuje | teraz |
 | `track_io_timing` | off | on | czas odczytów w `pg_stat_statements` i `pg_stat_database` odróżnia brak pamięci od kosztu CPU; narzut zależy od zegara, zadanie sprawdza go `pg_test_timing` lokalnie | teraz |
 | `log_lock_waits` | off | on | blokady dłuższe niż `deadlock_timeout` (1 s) widoczne w logu; sam komunikat ma tylko numery procesów i typ blokady | teraz |
@@ -134,12 +134,14 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `log_min_error_statement` | `error` | `panic` | bez tekstu zapytania przy błędzie; zapytanie identyfikuje `pg_stat_statements` | teraz |
 | `log_min_duration_statement` | -1 | 500 ms | tekst zapytania dłuższego niż 500 ms w logu (`docs/features/ops-guards/spec.md`, D1); literały w tekście maskuje Alloy | teraz |
 | `log_parameter_max_length` | -1 | 0 | log wolnego zapytania przygotowanego bez wartości jego parametrów | teraz |
+| `auto_explain.log_min_duration`, `auto_explain.log_parameter_max_length` | -1, -1 | 500 ms, 0 | plan szacunkowy (bez `log_analyze`, który mierzyłby każdy węzeł każdego zapytania) zapytania wolniejszego niż próg `log_min_duration_statement`; linie planu zaczynają się tabulatorem i mogą nieść wartości parametrów planu niestandardowego, więc Alloy zastępuje je w całości, a plan czyta się w logu poda (`docs/stack.md`, „PostgreSQL”) | teraz |
 | `wal_compression` | off | `lz4` | mniej zapisu WAL z pełnymi obrazami stron przy generatorze i reindeksie, mniej I/O na wspólnym dysku | teraz |
 | `max_wal_size` | 1 GB | 8 GB (start) | rzadsze checkpointy wymuszone rozmiarem przy generatorze (4 procesy COPY; `medium`: 81 wymuszonych wobec 8 czasowych, raport zadania 1); miara: `pg_stat_checkpointer.num_requested` wobec `num_timed`. Limit miękki: przy ciężkim zapisie WAL rośnie ponad niego, dopóki checkpoint nie nadąży; budżet dysku liczy zmierzony szczyt `pg_wal` (D6) | wartość startowa; potwierdza ją pomiar na `server` |
 | `checkpoint_timeout` | 5 min | 15 min (start) | razem z `max_wal_size`; dłuższe odtwarzanie po awarii jest dopuszczalne na etapie demo | wartość startowa; potwierdza ją pomiar na `server` |
 | `shared_buffers` | 128 MB | `prod` i `load`: 1 GB przy limicie 10 GiB (D2), `ci` i compose: 128 MB | gorące indeksy sklepu `server` to ok. 9,5 GB; bufory są `shmem` (nieodzyskiwalne), więc wchodzą w request; reszta gorących danych w cache plików; wariant zmierzony na `medium` (raport zadania 1, sekcja 8) | teraz; potwierdzone strojeniem na worf.pl |
 | `effective_cache_size` | 4 GB | `prod` i `load`: 8 GB (`shared_buffers` + cache plików w limicie) | tylko informacja dla planera, musi odpowiadać Z1 | razem z D2 |
 | autovacuum `catalog_product` | 20% wierszy (`*_scale_factor` 0,2, insert 0,2, analyze 0,1) | 1% wierszy dla vacuum, wstawień i analyze (parametry tabeli, migracja) | na `server` po generatorze tabela nie doszła do progu 20%, mapa widoczności spadła do 75%, a ścieżki index-only panelu czytały stertę: 85–118 s zamiast 1,3 s po VACUUM (PERF-7, raport, sekcja 10.4) | teraz |
+| autovacuum `inventory_stock_item`, `pricing_variant_price` | 20% wierszy (6 mln przy 30 mln wierszy) | 0,1% martwych wierszy (`autovacuum_vacuum_scale_factor` 0,001, ok. 30 tys.), `vacuum_index_cleanup = on`, `autovacuum_vacuum_cost_delay` 10 ms (parametry tabel, migracja) | aktualizacje stanów i cen nigdy nie są HOT, więc tylko vacuum sprząta martwe wersje i przywraca bity mapy widoczności, a do tego odczyty index-only ofert czytają stertę (na worf.pl 40% i 27% sięgnięć); `auto` pomija sprzątanie indeksów, gdy mniej niż 2% stron ma martwe pozycje, i te strony zostają poza mapą; jeden przebieg czyta indeksy tabeli (3,1 i 3,6 GB), więc próg ogranicza częstość: stany co ok. 45 min (skala 0,2) albo 9 min (skala 1,0), ceny co ok. 2 h albo 25 min, W17 co ok. 4,5 min; opóźnienie 10 ms ogranicza przebieg do ok. 80 MB/s | teraz |
 | `work_mem` | 4 MB | bez zmiany, chyba że `pg_stat_statements.temp_blks_written` pokaże sortowania na dysku w ścieżkach W3–W6 | ścieżki sklepu sortują setki wierszy; `work_mem` × połączenia × węzły planu to ryzyko OOM | [PERF-0] |
 | `maintenance_work_mem` | 64 MB | 256 MB | budowa indeksów i VACUUM na tabelach 10 mln wierszy; używane przez 1–4 procesy naraz; 512 MB × 4 procesy generatora zajęłoby sam request Postgresa | teraz (wchodzi w request) |
 | `autovacuum_work_mem` | -1 (`maintenance_work_mem`) | 128 MB | `autovacuum_max_workers` (3) × 128 MB zamiast × 256 MB; VACUUM tabel 10 mln wierszy mieści listę martwych krotek | teraz (wchodzi w request) |
@@ -217,7 +219,7 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |
 | `catalog_product_list`, `cart_product_offers` | nie | K: wyszukiwanie w Elasticsearchu |
-| `catalog_product_details`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
+| `catalog_product_details`, `storefront_product_view`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
 | `pricing_promotion*`, `pricing_discount_code*`, `pricing_price_history`, `pricing_change_price` | nie | K: listy stronicowane z `LIMIT` i licznikiem z limitem; licznik wariantów promocji i użyć kodu po indeksie (PM: kody ZM 3 ms, SZ 16 ms); promocja ma najwyżej 1000 wariantów (`Promotion::MAX_VARIANTS`) |
 | `inventory_stock_history`, `inventory_correct_stock`, `inventory_receive_stock` | nie | K: jeden wariant, stronicowanie kursorem |
 | `ordering_backoffice_order`, `ordering_backoffice_customer`, zmiana statusu, numer przesyłki, zwrot | nie | K: jedno zamówienie albo klient po kluczu; historia zamówień klienta z indeksu po kliencie |
@@ -239,8 +241,8 @@ dostarcza Elasticsearch). Żaden transport nie dostaje 0. Pomiar czasu najdłuż
 
 | Ustawienie | Dziś | Proponowane | Kiedy |
 |---|---|---|---|
-| sterta | 2 GiB (`-Xms2g -Xmx2g`) | 2 GiB (D3): lokalnie na profilu `server` sterta 3 GiB nie zmieniła wyniku W8, a po GC zajmowała 0,6–0,7 z 2 GiB bez wyłączników (raport, sekcja 10.1) | teraz; potwierdzone strojeniem na worf.pl |
-| limit pamięci | 4 GiB | 8 GiB, request 4 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
+| sterta | 3 GiB (`-Xms3g -Xmx3g`), cache zapytań 20% sterty | 3 GiB (D3, PERF P4): cache zapytań przy 10% z 2 GiB przelewał się na 40 mln dokumentów Lucene (5% trafień) | teraz; do potwierdzenia pomiarem na worf.pl |
+| limit pamięci | 12 GiB | 12 GiB, request 5 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
 | request CPU | 1 | 1,5 (Z2: typowe zużycie; szczyt 2,2 rdzenia pod obciążeniem PERF-2B) | teraz |
 | `node.processors`, pule wątków | domyślne | bez zmiany (brak limitu CPU; pule to PERF-3) | – |
 | `bootstrap.memory_lock` | – | bez zmiany (węzeł bez swapu) | – |
@@ -299,8 +301,11 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 
 ### Varnish
 
-- `VARNISH_SIZE` jawnie: kandydat 256M przy limicie 512 MiB; wartość z `varnishstat` (`SMA.s0.g_bytes`,
-  `MAIN.n_lru_nuked`, liczba obiektów) przy mieszance adresów PERF-0 lokalnie. **[PERF-0]**
+- `VARNISH_SIZE` jawnie: 2G przy limicie 3840 MiB (request 3200 MiB). Narzut ponad cache (obiekty, wątki, VCL, alokator)
+  rośnie z liczbą obiektów: 501 MiB ponad pełny magazyn 1G z 90 tys. obiektów po 11 KB (`varnishstat`: `SMA.s0.g_bytes`,
+  `n_object`, pamięć kontenera, worf.pl), więc budżet liczy 128 MiB plus połowę magazynu (1152 MiB przy 2G), a limit
+  trzyma zużycie pełnego magazynu w 85% (W15); pilnuje tego `infra/k8s/tests/budget.py`. Pełny magazyn 1G wystarczał
+  na ok. 28 minut napływu przy 22,5 strony/s (zmierzone: ok. 36 MB/min nowej treści); przy skali W10 ok. 240 MB/min (wyliczenie, nie pomiar) to ok. 4 minuty.
 - Transient: `SMA.Transient.g_bytes` w tym samym pomiarze; ograniczamy go tylko, gdy szczyt zagraża limitowi poda.
 
 ### Keycloak i imgproxy
@@ -349,8 +354,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, systemem i rezerwą (test `infra/k8s/tests/budget.py`,
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
-wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 17,7–19,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
-vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 30,5 GiB (overcommit).
+wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Dla `prod` pamięć: 23,3–28,5 z 30 GiB (fala 1 liczy drugi pod Varnisha, `maxSurge`); CPU: 5,97–6,22 pod stałych z 7
+vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem ok. 37 GiB (overcommit).
 
 ## Ryzyka
 
@@ -389,7 +394,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
   [`runtime-config-tuning-worf-2026-11-29.md`](../../reports/runtime-config-tuning-worf-2026-11-29.md). Pamięć ma zapas
   w każdej usłudze, bez OOM, restartów, wyłączników i GC starej generacji, więc wartości z repo zostają (D2, D3).
   Wzrost p95 mieszanki odczytu od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła ma nieustaloną
-  przyczynę i należy do programu PERF (`docs/features/performance-program/plan.md`).
+  przyczynę i należy do programu PERF (`docs/features/performance-program/spec.md`).
 - Pełny pomiar akceptacyjny (W1–W20, W14) jest w PERF-9. Wynik lokalny nie zamyka kryteriów bezpieczeństwa zasobów `server`.
 
 ## Decyzje właściciela
@@ -398,7 +403,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 |---|---|---|---|
 | D1 | Reguła węzła dla Z1 | przyjęta 2026-11-29: requesty pamięci i CPU w zasobach węzła, limity z kontrolowanym overcommitem i obserwacją restartów, OOM i PSI (zastępuje sumę limitów w węźle) | – |
 | D2 | Pamięć Postgresa | przyjęta 2026-11-29, limit podniesiony 2026-12-05: limit 10 GiB, `shared_buffers` 1 GB, `effective_cache_size` 8 GB, request bez zmian; limit ponad request to cache plików, który w 5 GiB był pełny przy odczycie indeksów przez generator (Grafana Cloud, 2026-12-04), autovacuum `catalog_product` po 1% wierszy; bez zmian po strojeniu na worf.pl (2026-11-29) | – |
-| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29: sterta 2 GiB, limit 8 GiB; bez zmian po strojeniu na worf.pl (2026-11-29) | – |
+| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29, zmieniona 2026-12-20 (PERF P4, `docs/reports/perf-stage3c-diagnosis-2026-12-20.md`, 9): sterta 3 GiB, limit 12 GiB, request 5 GiB, `indices.queries.cache.size` 20% (przy 10% cache zapytań przelewał się: 5% trafień, 328 tys. wstawień); do potwierdzenia pomiarem na worf.pl | – |
 | D4 | Pamięć w W15 mierzona osobno: pamięć nieodzyskiwalna kontenera ≤ request; cache plików bez progu. Kontrole zostają: 0 OOM, eksmisji i restartów, minimum dostępnej pamięci węzła ≥ rezerwa, PSI pamięci `full` nie wyżej niż w linii bazowej, iowait ≤ 5% | przyjęta 2026-11-26; zmienia się tylko miara pamięci w W15, wymagania wydajnościowe W1–W14 zostają; gdy nie da się ich spełnić w budżecie, decyzja właściciela (program, zasada 7) | zmiana definicji wymagania (program, zasada 10) |
 | D5 | Redis: `noeviction` z `maxmemory`, RDB z limitem poda ≥ 2 × `maxmemory` + narzut | przyjęta 2026-11-26; `maxmemory` 512 MB z rozmiaru kluczy i 60 tys. aktywnych użytkowników (sekcja „Redis”); alternatywa bez RDB usuwa ryzyko copy-on-write, ale restart wylogowuje wszystkich i zeruje limity | – |
 | D6 | Dysk, jeśli zmierzony szczyt reindeksu `server` (z `pg_wal` ponad `max_wal_size`) przekroczy 80%: mniejszy `max_wal_size`, reindeks bez równoległego generatora, albo usunięcie starego indeksu tuż po zamianie aliasu (PERF-6) | otwarta: według szczytu zmierzonego w PERF-9 | [server] |

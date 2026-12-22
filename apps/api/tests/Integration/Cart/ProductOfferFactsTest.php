@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Cart;
 
-use App\Cart\Application\Query\GetProductOffers;
+use App\Cart\Application\Port\ProductCatalog;
 use App\Cart\Infrastructure\Catalog\QueryBusProductOfferFacts;
 use App\Catalog\Application\Search\ProductFacts;
 use App\Catalog\Application\Search\VariantFacts;
@@ -39,7 +39,8 @@ final class ProductOfferFactsTest extends KernelTestCase
         new DoctrineCategoryRepository($entityManager, new SystemClock())->save($category);
         $products = new DoctrineProductRepository($entityManager);
         $ids = [];
-        for ($p = 0; $p < GetProductOffers::MAX_PRODUCTS; ++$p) {
+        // One more than one call to Catalog takes (with the priced one and the unknown one).
+        for ($p = 0; $p < ProductCatalog::MAX_PRODUCTS; ++$p) {
             $product = ProductFactory::createOne(['mainCategory' => $category]);
             $products->save($product, null, null, new \DateTimeImmutable());
             $ids[] = $product->id()->toString();
@@ -65,7 +66,7 @@ final class ProductOfferFactsTest extends KernelTestCase
 
         $result = $facts->of([...$ids, $priced->id()->toString(), $unknown]);
 
-        self::assertCount(GetProductOffers::MAX_PRODUCTS + 2, $result);
+        self::assertCount(ProductCatalog::MAX_PRODUCTS + 2, $result);
         self::assertEquals(new ProductFacts(4_900, [
             $black => new VariantFacts(4_900, true),
             $white => new VariantFacts(3_900, false),

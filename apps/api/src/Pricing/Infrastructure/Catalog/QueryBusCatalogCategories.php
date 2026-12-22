@@ -8,6 +8,7 @@ use App\Catalog\Application\Query\CategoryMembershipHistory;
 use App\Catalog\Application\Query\GetCategoryIdsBySlugPaths;
 use App\Catalog\Application\Query\GetCategoryMembershipHistory;
 use App\Catalog\Application\Query\GetCategoryNames;
+use App\Catalog\Application\Query\GetProductCategories;
 use App\Catalog\Application\Query\GetVariantCategories;
 use App\Catalog\Application\Query\VariantCategoriesView;
 use App\Pricing\Application\Port\CatalogCategories;
@@ -27,10 +28,29 @@ final class QueryBusCatalogCategories implements CatalogCategories
         $this->messageBus = $queryBus;
     }
 
-    public function ofVariants(array $variantIds): array
+    public function ofVariants(array $variantIds, array $products = []): array
     {
         if ([] === $variantIds) {
             return [];
+        }
+        $keys = array_map(static fn (VariantId $id): string => $id->toString(), $variantIds);
+        if ([] !== $products && [] === array_diff_key(array_flip($keys), $products)) {
+            $productOf = [];
+            foreach ($keys as $key) {
+                $productOf[$key] = $products[$key]->toString();
+            }
+            $ofProducts = $this->handle(new GetProductCategories(array_values(array_unique($productOf))));
+            \assert(\is_array($ofProducts));
+            $categories = [];
+            foreach ($productOf as $variantId => $productId) {
+                $categoryIds = $ofProducts[$productId] ?? null;
+                if (\is_array($categoryIds)) {
+                    /** @var list<string> $categoryIds */
+                    $categories[$variantId] = ['productId' => $productId, 'categoryIds' => $categoryIds];
+                }
+            }
+
+            return $categories;
         }
         $views = $this->handle(new GetVariantCategories(array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)));
         \assert(\is_array($views));

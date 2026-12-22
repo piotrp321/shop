@@ -28,6 +28,10 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'catalog_product_updated_at_id_idx', columns: ['updated_at', 'id'])]
 #[ORM\Index(name: 'catalog_product_draft_updated_at_id_idx', columns: ['updated_at', 'id'], options: ['where' => "((status)::text = 'draft'::text)"])]
 #[ORM\Index(name: 'catalog_product_without_images_idx', columns: ['id'], options: ['where' => "(images = '[]'::jsonb)"])]
+// The covering index of the reads of the offers, (id) INCLUDE (primary_category_id, variant_axes, tax_class, status),
+// built CONCURRENTLY by the migration. The schema tool reads the included columns as columns of the index, so the mapping
+// lists them too.
+#[ORM\Index(name: 'catalog_product_offer_idx', columns: ['id', 'primary_category_id', 'variant_axes', 'tax_class', 'status'])]
 class ProductRecord
 {
     public const string PUBLIC_ID_CONSTRAINT = 'catalog_product_public_id_key';

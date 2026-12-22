@@ -118,8 +118,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create a guest cart
-         * @description A new, empty cart with a random id, which is also the key to it. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it. No body is read.
+         * Create a guest cart, empty or with its first line
+         * @description A new cart with a random id, which is also the key to it. Without a body the cart is empty. With the body of `addGuestCartItem` the cart holds that line, made in the same step and judged like an addition (the variant must have a current price and enough available units; the quantity is 1–99); a refused line makes no cart. Only the rate limit of the creation counts. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it.
          */
         post: operations["createGuestCart"];
         delete?: never;
@@ -312,6 +312,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-views/{publicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product page
+         * @description Everything the store page of a product reads, in one answer: the details (as `GET /api/v1/products/{publicId}`), the offer of the product (the item `GET /api/v1/product-offers` gives for it, with the Omnibus price of its promotions) and the summary of the ratings with the first page of the published reviews (as `GET /api/v1/products/{productId}/reviews`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged with the tags of the three parts, so a change of the price, the stock or the ratings purges it as it purges them; the 404 is kept for 60 seconds, tagged for purging when the product is published.
+         */
+        get: operations["getProductView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-facets": {
         parameters: {
             query?: never;
@@ -372,7 +392,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/products/{id}/similar": {
+    "/api/v1/products/{publicId}/similar": {
         parameters: {
             query?: never;
             header?: never;
@@ -965,15 +985,15 @@ export interface components {
              */
             perPage: number;
             /**
-             * @description All products matching the filter, not only this page.
+             * @description All products matching the filter, not only this page; null with `count=false`.
              * @example 412
              */
-            total: number;
+            total: number | null;
             /**
-             * @description The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty.
+             * @description The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty. Null with `count=false`.
              * @example 18
              */
-            pageCount: number;
+            pageCount: number | null;
         };
         /** @description Counts for the filters of the list. Each one is computed with every condition of the search except its own. The count of an axis value is the number of products that have a variant with that value meeting the other variant conditions (other axes, price, availability). For an axis without a selection it is the `total` the search would return after adding that value; for an axis with a selection it is the result of selecting only that value of the axis. */
         ProductFacets: {
@@ -986,12 +1006,22 @@ export interface components {
             /** @description The filterable parameters of the products found, most products first (at most 10; the selected parameters are always listed, beyond that limit). */
             parameters: components["schemas"]["ParameterFacet"][];
             /** @description The lowest and the highest gross price of the variants that can be bought now and have the selected `option` values, ignoring `priceMin` and `priceMax`; null without such a variant. */
-            price: components["schemas"]["PriceRange"] | null;
+            price: components["schemas"]["PriceRange"] | (never | null);
             /**
              * @description The `total` the search would return with `available=true` added.
              * @example 18
              */
             availableCount: number;
+            /**
+             * @description All products matching the filter, the `total` of `GET /api/v1/products` with the same filter.
+             * @example 412
+             */
+            total: number;
+            /**
+             * @description How many of the matching products can be paged through: `total`, or less when it is beyond what the search can read; the `pageCount` of a list is this divided by `perPage`, rounded up.
+             * @example 412
+             */
+            reachable: number;
         };
         CategoryFacet: {
             /** Format: uuid */
@@ -1057,9 +1087,9 @@ export interface components {
             slug: string;
             shortDescription: string;
             /** @description The main image, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
             /** @description The published ratings of the product, null without one. */
-            rating: components["schemas"]["ProductRatingBrief"] | null;
+            rating: components["schemas"]["ProductRatingBrief"] | (never | null);
         };
         SimilarProducts: {
             items: components["schemas"]["ProductListItem"][];
@@ -1086,7 +1116,7 @@ export interface components {
             /** @example Puls */
             brand: string | null;
             /** @description The main image, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
         };
         SuggestedCategory: {
             /** Format: uuid */
@@ -1159,6 +1189,11 @@ export interface components {
                     url: string;
                 }[];
             };
+        };
+        ProductView: {
+            details: components["schemas"]["ProductDetails"];
+            offer: components["schemas"]["ProductOfferResponse"];
+            reviews: components["schemas"]["ProductReviews"];
         };
         ProductDetails: {
             /** Format: uuid */
@@ -1265,13 +1300,13 @@ export interface components {
             /** @description Whether a line is not purchasable and so not part of the totals. */
             hasExcludedLines: boolean;
             /** @description The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code. */
-            discount: components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"] | (never | null);
+            discount: (components["schemas"]["AppliedCartDiscount"] | components["schemas"]["RejectedCartDiscount"]) | (never | null);
             /** @description The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout. */
-            delivery: components["schemas"]["CartDelivery"] | null;
+            delivery: components["schemas"]["CartDelivery"] | (never | null);
             /** @description The automatic cart discount of the quote (R4, R5); null without one. */
-            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            cartPromotion: components["schemas"]["CartPromotion"] | (never | null);
             /** @description The free delivery promotion that makes the methods with a threshold free; null without one. */
-            freeDelivery: components["schemas"]["CartPromotion"] | null;
+            freeDelivery: components["schemas"]["CartPromotion"] | (never | null);
         };
         /** @description A cart promotion the quote applied. */
         CartPromotion: {
@@ -1339,14 +1374,14 @@ export interface components {
              */
             totalGross: number;
             /** @description The cart discount with this method; null without one. */
-            cartPromotion: components["schemas"]["CartPromotion"] | null;
+            cartPromotion: components["schemas"]["CartPromotion"] | (never | null);
             /**
              * @description What the code takes off with this method in grosze; null when the code is not used with it (or there is no code).
              * @example 4498
              */
             codeDiscountGross: number | null;
             /** @description The free delivery promotion with this method; null without one. */
-            freeDelivery: components["schemas"]["CartPromotion"] | null;
+            freeDelivery: components["schemas"]["CartPromotion"] | (never | null);
         };
         /** @description A code the quote applied to the purchasable lines. */
         AppliedCartDiscount: {
@@ -1408,12 +1443,12 @@ export interface components {
              */
             variantId: string;
             /** @description Null when Catalog no longer knows the variant (`unavailable_product`). */
-            product: components["schemas"]["CartLineProduct"] | null;
+            product: components["schemas"]["CartLineProduct"] | (never | null);
             quantity: number;
             /** @description The current (effective) gross price, for a purchasable line from Pricing's quote; null without a current price. */
-            unitPrice: components["schemas"]["GrossAmount"] | null;
+            unitPrice: components["schemas"]["GrossAmount"] | (never | null);
             /** @description Unit price × quantity before the cart discount and the code, only for a `purchasable` line. */
-            lineTotal: components["schemas"]["GrossAmount"] | null;
+            lineTotal: components["schemas"]["GrossAmount"] | (never | null);
             /**
              * @description The first that applies: the variant is unknown to Catalog, has no current price, has no available unit, has fewer available units than the quantity; otherwise purchasable.
              * @enum {string}
@@ -1435,7 +1470,7 @@ export interface components {
              */
             variantLabel: string;
             /** @description The main image in the listing size, null when the product has no images. */
-            image: components["schemas"]["ProductImage"] | null;
+            image: components["schemas"]["ProductImage"] | (never | null);
         };
         GrossAmount: {
             /**
@@ -1512,21 +1547,21 @@ export interface components {
              */
             phone: string;
             /** @description The shipping address; null for an order to a pickup point. */
-            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | (never | null);
             /** @description The copy of the pickup point of the order; null for an order to an address. */
-            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | (never | null);
             /** @description The lines of the cart, in its order. */
             lines: components["schemas"]["OrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
-            discount: components["schemas"]["OrderDiscount"] | null;
+            discount: components["schemas"]["OrderDiscount"] | (never | null);
             /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
-            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
-            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
-            delivery: components["schemas"]["OrderDelivery"] | null;
+            delivery: components["schemas"]["OrderDelivery"] | (never | null);
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
-            shipment: components["schemas"]["OrderShipment"] | null;
+            shipment: components["schemas"]["OrderShipment"] | (never | null);
             totals: components["schemas"]["OrderTotals"];
             /**
              * Format: date-time
@@ -1796,20 +1831,20 @@ export interface components {
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
             /** @description The shipping address; null for an order to a pickup point. */
-            shippingAddress: components["schemas"]["OrderShippingAddress"] | null;
+            shippingAddress: components["schemas"]["OrderShippingAddress"] | (never | null);
             /** @description The copy of the pickup point of the order; null for an order to an address. */
-            pickupPoint: components["schemas"]["OrderPickupPoint"] | null;
+            pickupPoint: components["schemas"]["OrderPickupPoint"] | (never | null);
             lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
-            discount: components["schemas"]["OrderDiscount"] | null;
+            discount: components["schemas"]["OrderDiscount"] | (never | null);
             /** @description The automatic cart discount the order was placed with (a copy, R14); null without one. */
-            cartPromotion: components["schemas"]["OrderCartPromotion"] | null;
+            cartPromotion: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one. */
-            freeDelivery: components["schemas"]["OrderCartPromotion"] | null;
+            freeDelivery: components["schemas"]["OrderCartPromotion"] | (never | null);
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */
-            delivery: components["schemas"]["OrderDelivery"] | null;
+            delivery: components["schemas"]["OrderDelivery"] | (never | null);
             /** @description The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one. */
-            shipment: components["schemas"]["OrderShipment"] | null;
+            shipment: components["schemas"]["OrderShipment"] | (never | null);
             totals: components["schemas"]["OrderTotals"];
             /**
              * Format: date-time
@@ -1853,7 +1888,7 @@ export interface components {
             /** @description The return and complaint requests of the order, by their number. */
             returnRequests: components["schemas"]["ReturnRequest"][];
             /** @description The last days of the requests of the order; null while it is not delivered. */
-            returnRequestWindow: components["schemas"]["ReturnRequestWindow"] | null;
+            returnRequestWindow: components["schemas"]["ReturnRequestWindow"] | (never | null);
         };
         /** @description The last days a request of each kind may be submitted, days of Europe/Warsaw, included. */
         ReturnRequestWindow: {
@@ -1965,7 +2000,7 @@ export interface components {
             /** @description Whether a payment can be started now (the order is new and before its deadline). A new attempt cancels a pending payment at its provider first. */
             canStartPayment: boolean;
             /** @description The newest payment of the order, null before the first one. */
-            latestPayment: components["schemas"]["LatestPayment"] | null;
+            latestPayment: components["schemas"]["LatestPayment"] | (never | null);
         };
         LatestPayment: {
             /** @enum {string} */
@@ -2065,7 +2100,7 @@ export interface components {
         OwnReviewState: {
             /** @description Whether the customer may write or change a review of the product (a delivered order with it, or a review already). */
             eligible: boolean;
-            review: components["schemas"]["OwnReview"] | null;
+            review: components["schemas"]["OwnReview"] | (never | null);
         };
         OwnReview: {
             rating: number;
@@ -2088,10 +2123,6 @@ export interface components {
             status: 409;
             /** @description Polish text for the customer. */
             detail: string;
-        };
-        CartQuery: {
-            /** @default null */
-            discountCode: string | null;
         };
         /** @description A variant of a product to add to the cart. */
         AddCartItemRequest: {
@@ -2121,49 +2152,6 @@ export interface components {
              * @description Id of the guest cart (UUID).
              */
             guestCartId: string;
-        };
-        ListProductsQuery: {
-            /** @default null */
-            category: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            available: "true" | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            sort: "relevance" | "name" | "price_asc" | "price_desc" | "newest" | null;
-            /** @default 1 */
-            page: number;
-            /** @default 24 */
-            perPage: number;
-        };
-        ProductFacetsQuery: {
-            /** @default null */
-            category: string | null;
-            /** @default null */
-            q: string | null;
-            /** @default null */
-            priceMin: string | null;
-            /** @default null */
-            priceMax: string | null;
-            /**
-             * @default null
-             * @enum {string|null}
-             */
-            available: "true" | null;
-        };
-        SearchSuggestionsQuery: {
-            /** @default null */
-            q: string | null;
         };
         /** @description A saved address of the customer. */
         AddressRequest: {
@@ -2206,10 +2194,6 @@ export interface components {
              */
             productIds: string[] | null;
         };
-        PickupPointsQuery: {
-            /** @default  */
-            query: string;
-        };
         /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
         BillingDetailsRequest: {
             /**
@@ -2225,7 +2209,7 @@ export interface components {
              */
             name: string | null;
             /**
-             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+             * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
              * @default null
              * @example 526-025-02-74
              */
@@ -2318,7 +2302,7 @@ export interface components {
                  */
                 name: string;
                 /**
-                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
                  * @example 526-025-02-74
                  */
                 nip?: string | null;
@@ -2349,12 +2333,6 @@ export interface components {
              * @default false
              */
             saveAddress: boolean;
-        };
-        CustomerOrderListQuery: {
-            /** @default null */
-            after: string | null;
-            /** @default 10 */
-            perPage: number;
         };
         /** @description The guest cart, the contact and the address of an order, the total and the lines the guest saw, the delivery method chosen and the discount code applied. */
         PlaceGuestOrderRequest: {
@@ -2436,7 +2414,7 @@ export interface components {
                  */
                 name: string;
                 /**
-                 * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+                 * @description The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
                  * @example 526-025-02-74
                  */
                 nip?: string | null;
@@ -2518,10 +2496,6 @@ export interface components {
              * @example Wygodne i dobrze wykonane.
              */
             body: string | null;
-        };
-        ProductReviewsQuery: {
-            /** @default 1 */
-            page: number;
         };
         /** @description The promotion of the variant that gives the "from" price of a product. */
         FromPromotionResponse: {
@@ -3230,9 +3204,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AddCartItemRequest"];
+            };
+        };
         responses: {
-            /** @description The empty cart; `Location` is its address. */
+            /** @description The cart (empty, or with the line of the body); `Location` is its address. */
             201: {
                 headers: {
                     /** @description Address of the cart. */
@@ -3243,8 +3221,53 @@ export interface operations {
                     "application/json": components["schemas"]["CartView"];
                 };
             };
+            /** @description The body is given and is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such variant in Catalog (problem details). No cart is made. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description More than 99 units of the variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`). No cart is made. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is given and a key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`). No cart is made. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3836,6 +3859,8 @@ export interface operations {
                 page?: number;
                 /** @description Page size. */
                 perPage?: number;
+                /** @description `false` leaves out the count: `total` and `pageCount` are then null, and the page is cheaper to read. The count of the same filter is `total` and `reachable` of `GET /api/v1/product-facets`. The only accepted value is `false`. */
+                count?: false;
             };
             header?: never;
             path?: never;
@@ -3911,6 +3936,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetails"];
+                };
+            };
+            /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No published product has the number (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductView"];
                 };
             };
             /** @description An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed. */
@@ -4126,8 +4201,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Id of the product (UUID). */
-                id: string;
+                /** @description The public number of the product: digits without a leading zero, at most 9007199254740991. */
+                publicId: string;
             };
             cookie?: never;
         };
@@ -4151,7 +4226,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The id is not a UUID (problem details). */
+            /** @description The address is not a public number of a product (problem details). */
             404: {
                 headers: {
                     [name: string]: unknown;

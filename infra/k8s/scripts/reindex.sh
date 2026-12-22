@@ -1,7 +1,7 @@
 #!/bin/sh
 # The rebuild of the search index on the cluster: `make -C infra/k8s reindex` (docs/features/search/spec.md,
 # "Infrastruktura"). The Job comes from the suspended CronJob reindex of the deployed chart, so catalog:reindex runs with the image, the
-# environment and the secrets of the deployed revision (the new index has one primary shard, set in the code of the API). The Job runs
+# environment and the secrets of the deployed revision (the new index has the primary shards set in the code of the API). The Job runs
 # `catalog:reindex --async --wait` (docs/features/async-indexing/spec.md): it starts a run, whose batches are written by the replicas of
 # the Deployment worker-indexing (in parallel; the Job scales it to workers.indexing.rebuildReplicas of the values and back to
 # workers.indexing.replicas when it ends or fails), and waits for its end (exit code 0 the
@@ -18,12 +18,12 @@
 #      order-expiry and sitemap-generate (short checks that do not touch the index; active_jobs
 #      of scripts/shop-closed.sh); the index of the alias products can
 #      be read from Elasticsearch;
-#   2. says which index the alias is on (its shards, which may be several in an index built before the model with one), that the new
-#      one gets one shard;
+#   2. says which index the alias is on (its shards, which may differ in an index built with another number), that the new
+#      one gets the shards of the index definition;
 #   3. reads the Jobs again: one that started since the checks is a refusal; then the Job reindex-<UTC time> from the CronJob, waited for until it completes or fails (at most its
 #      activeDeadlineSeconds; a run that is already active, in this Job or another process, refuses it with exit code 1);
-#   4. the end of the log of the Job; after a Job that completed the index of the alias is read again: a new index with one
-#      primary shard is the success, anything else a failure;
+#   4. the end of the log of the Job; after a Job that completed the index of the alias is read again: a new index with the
+#      primary shards of the index definition is the success, anything else a failure;
 #   5. after a Job that completed or failed: worker-indexing is back at workers.indexing.replicas (the preStop of the sidecar
 #      indexing-scale-back scales it when the pod of the Job ends, so the script waits up to 90 s); otherwise a failure that names
 #      kubectl scale.
@@ -111,8 +111,8 @@ rebuild_replicas="${rebuild_replicas#--replicas=}" back_replicas="${back_replica
 case "$rebuild_replicas $back_replicas" in
   ' ' | ' '* | *' ' | *[!0-9' ']*) refuse "the CronJob $cronjob does not scale worker-indexing (no init container indexing-scale-up and indexing-scale-back): deploy the chart first" ;;
 esac
-# The primary shards of every index (ProductIndexDefinition::SHARDS): the facets of the search model are exact only on one shard.
-shards=1
+# The primary shards of every index (ProductIndexDefinition::SHARDS, docs/features/search/spec.md, M3).
+shards=4
 
 # The batches of the run are written by worker-indexing: with no ready replica they would wait in the queue.
 indexing_ready="$(kubectl -n "$namespace" get deployment worker-indexing -o 'jsonpath={.status.readyReplicas}')" ||

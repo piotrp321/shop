@@ -39,4 +39,9 @@ final class FakeProductDetailsSource implements ProductDetailsSource
             'published' => true,
         ];
     }
+
+    public function publishedIdByPublicId(int $publicId): string
+    {
+        return $this->byPublicId($publicId)['id'];
+    }
 }

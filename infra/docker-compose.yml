@@ -390,7 +390,7 @@ services:
     command: ["-t", "0", "-a", "purge=:8090,HTTP"]
     environment:
       # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
-      VARNISH_SIZE: 512M
+      VARNISH_SIZE: 2G
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
     healthcheck:
@@ -554,16 +554,25 @@ services:
       start_period: 10s
 
   store:
+    # `store-checkout` is the name of the second server (the cart, the checkout, the login) that k6 calls; without the profile
+    # `checkout` it is this service, with it the two servers share the name.
+    networks:
+      default:
+        aliases:
+          - store-checkout
     build:
       context: ./apps/store
     # STORE_MODE selects the server: `dev` (default) runs `next dev`; `production` runs `next build` and then
     # `next start` (CI runs the end-to-end tests on this one). Any other value stops the container before anything
     # is installed. Dependencies are installed into the node_modules volume when package-lock.json is newer than
     # the install. A failing `next build` exits the container, so `make up` fails instead of waiting for a server.
+    # Sentry of the store takes STORE_SENTRY_DSN of .env.local, never SENTRY_DSN, which is the DSN of the project of the API there
+    # (the environment perf-local: docs/features/sentry/spec.md, "Stos lokalny"); without it the SDK of the store stays off.
     command:
       - sh
       - -c
       - |
+        export SENTRY_DSN="$${STORE_SENTRY_DSN:-}"
         case "$$STORE_MODE" in
           dev | production) ;;
           *) echo "Unknown STORE_MODE '$$STORE_MODE': use 'dev' or 'production'" >&2; exit 1 ;;
@@ -571,7 +580,7 @@ services:
         [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci || exit 1
         if [ "$$STORE_MODE" = production ]; then
           npm run build || exit 1
-          exec npm run start -- -H 0.0.0.0
+          exec npm run start -- -H 0.0.0.0 --keepAliveTimeout "$$KEEP_ALIVE_TIMEOUT"
         fi
         exec npm run dev
     depends_on:
@@ -582,6 +591,9 @@ services:
       - path: ./.env.local
         required: true
     environment: &store-environment
+      # Never the SENTRY_DSN of .env.local (the project of the API in perf-local), also in `docker compose exec` (the tests
+      # of the store); the server of the store takes STORE_SENTRY_DSN in its command.
+      SENTRY_DSN: ""
       # `dev` (`next dev`, default) or `production` (`next build` + `next start`), see command.
       STORE_MODE: ${STORE_MODE:-dev}
       # The server calls the API over the compose network, never through the browser-facing port.
@@ -595,6 +607,11 @@ services:
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"
+      # The idle time after which the server closes a connection that waits for the next request (`next start` takes it as
+      # --keepAliveTimeout below; the chart sets the same variable, which `server.js` of the image reads). Node's default is
+      # 5000: a client that reuses a connection longer (k6 and Go clients 90 s, Varnish 60 s) sends a request on a connection the
+      # server closes at that moment. Longer than every client's idle time.
+      KEEP_ALIVE_TIMEOUT: "120000"
       # The metrics of the Node.js process (event loop, GC, heap, memory) on their own port, which only Alloy scrapes in the
       # cluster (src/observability/process-metrics.ts); not published to the host.
       STORE_METRICS_PORT: "9464"
@@ -638,7 +655,8 @@ services:
       - -c
       - |
         [ "$$STORE_MODE" = production ] || { echo "store-checkout needs STORE_MODE=production, not '$$STORE_MODE'" >&2; exit 1; }
-        exec npm run start -- -H 0.0.0.0
+        export SENTRY_DSN="$${STORE_SENTRY_DSN:-}"
+        exec npm run start -- -H 0.0.0.0 --keepAliveTimeout "$$KEEP_ALIVE_TIMEOUT"
     depends_on:
       store:
         condition: service_healthy

@@ -10,7 +10,7 @@ O5 i O7); alerty (zajęty dysk węzła, brak sygnału z klastra, niegotowy workl
 `PrometheusRule` w chartcie, synchronizowany do Grafana Cloud (`docs/features/deploy-ops/spec.md`, O6).
 
 Issues: #175
-Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, `.github/scripts`, `.gitignore`, `apps/api/Dockerfile`, `apps/api/docker`, `apps/api/.dockerignore`, `apps/api/bin`, `apps/store/Dockerfile`, `apps/store/.dockerignore`, `apps/store/next.config.ts`, `apps/store/app/layout.tsx`, `apps/store/app/api/site`, `apps/store/src/api/client.ts`, `apps/store/src/components`, `apps/store/src/account`, `apps/admin/Dockerfile`, `apps/admin/.dockerignore`, `apps/admin/docker`, `apps/admin/index.html`, `apps/admin/public`, `apps/admin/src/auth`, `apps/admin/src/api/client.ts`, `apps/admin/src/config`, `Makefile`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/vision.md`, `docs/adr`, `tools/rulesets`
+Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, `.github/scripts`, `.gitignore`, `apps/api/Dockerfile`, `apps/api/docker`, `apps/api/.dockerignore`, `apps/api/bin`, `apps/store/Dockerfile`, `apps/store/.dockerignore`, `apps/store/next.config.ts`, `apps/store/app/layout.tsx`, `apps/store/src/site-switches.ts`, `apps/store/src/api/client.ts`, `apps/store/src/components`, `apps/store/src/account`, `apps/admin/Dockerfile`, `apps/admin/.dockerignore`, `apps/admin/docker`, `apps/admin/index.html`, `apps/admin/public`, `apps/admin/src/auth`, `apps/admin/src/api/client.ts`, `apps/admin/src/config`, `Makefile`, `CLAUDE.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `apps/admin/CLAUDE.md`, `docs/vision.md`, `docs/adr`, `tools/rulesets`
 
 ## Cel i zakres
 
@@ -91,8 +91,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `externalTrafficPolicy: Local`, więc Traefik widzi prawdziwy adres źródłowy. Firewall hosta (ufw) chroni tylko
   porty hosta (SSH i API k3s), bo ruch do Traefika k3s kieruje DNAT-em z pominięciem łańcucha INPUT.
 - **D7. Konfiguracja frontów w czasie uruchomienia.** Obrazy są budowane raz. Panel czyta adresy z `/config.js`
-  generowanego przy starcie kontenera nginx; sklep podaje przełączniki przeglądarce z dynamicznego endpointu
-  `/api/site` (przeglądarka trzyma odpowiedź 5 minut), więc HTML stron w Varnishu jest niezależny od przełączników.
+  generowanego przy starcie kontenera nginx; sklep wpisuje przełączniki do HTML każdej strony przy renderze
+  (`readSiteSwitches` w layoucie); są takie same dla każdego klienta, a zmianę zmiennych wprowadza `purge-caches`
+  (tag `pages`), więc HTML w Varnishu nie zależy od klienta.
 - **D8. Kolejność startu wymuszają initContainery, fale Argo ją porządkują.** Każdy pod i Job czeka w initContainerze
   na to, czego potrzebuje; fale ustawiają zależności wcześniej niż zależnych. Ta sama kolejność działa przy
   pierwszej synchronizacji pustego klastra, przy aktualizacji i w smoke teście instalowanym Helmem bez fal.
@@ -263,7 +264,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   klastra bez sekretów (sprawdzenie ścieżek sklepu po generowaniu danych przez `generate`).
 - CronJob `reindex` (każdy profil): zawieszony, obraz, środowisko i sekrety API, Job uruchamia `catalog:reindex` (limit
   czasu `reindex.activeDeadlineSeconds`). Jego Joby tworzy wyłącznie `make -C infra/k8s reindex` po zgodzie
-  użytkownika. Indeks ma zawsze jeden shard (stała w kodzie API; chart nie ma wartości ani zmiennej na shardy, schemat
+  użytkownika. Indeks ma zawsze 4 shardy (stała w kodzie API; chart nie ma wartości ani zmiennej na shardy, schemat
   odrzuca `elasticsearch.shards`), a interwał odświeżania indeksu `elasticsearch.refreshInterval`
   (`SEARCH_REFRESH_INTERVAL`; `prod` `5s`, pozostałe profile `1s`; zmianę stosuje `setup` w Jobie `migrate`, bez
   przebudowy). Opis: `docs/features/search/spec.md`, „Infrastruktura”.
@@ -339,7 +340,7 @@ w chartcie w tym samym PR.
   administrator w przeglądarce, więc nie trafiają do repo, skryptów, logów ani kontekstu agenta. Istniejący login albo
   e-mail: błąd (kod 3) bez zmian; błąd po założeniu użytkownika usuwa go, więc polecenie można powtórzyć.
 - Konta klientów: `customerAccounts: true` w `prod` włącza rejestrację w realmie `shop` i link „Zaloguj się” w sklepie
-  (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone, link weryfikacyjny ważny 24 h; e-mail weryfikacyjny (nadawca
+  (przełącznik wdrożenia z HTML sklepu; `false` je wyłącza). `verifyEmail` włączone, link weryfikacyjny ważny 24 h; e-mail weryfikacyjny (nadawca
   „Worf”, temat „Potwierdzenie adresu e-mail” z tekstów realmu) i reset hasła idą przez Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
   (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
 - Ochrona przed zgadywaniem haseł: logowanie, rejestrację i reset hasła ogranicza middleware `auth-ratelimit`
@@ -356,15 +357,16 @@ w chartcie w tym samym PR.
 
 ## Sklep: przełączniki
 
-- Endpoint `/api/site` (route handler, dynamiczny, `Cache-Control: public, max-age=300`: zmiana
-  przełącznika dociera do przeglądarki najpóźniej po 5 minutach) zwraca `{ demoNotice, customerAccounts }`
-  ze zmiennych serwera `STORE_DEMO_NOTICE` i `STORE_CUSTOMER_ACCOUNTS`. Domyślnie (lokalnie, w testach):
+- Layout czyta przy żądaniu zmienne serwera `STORE_DEMO_NOTICE` i `STORE_CUSTOMER_ACCOUNTS` (`readSiteSwitches`,
+  `{ demoNotice, customerAccounts, sentry }`) i przekazuje je Client Componentom jako props; strona w Varnishu niesie
+  wartości z chwili renderu, a po wdrożeniu purge `pages` je odświeża (`store` i `store-checkout` mają te same
+  zmienne). Domyślnie (lokalnie, w testach):
   `demoNotice: false`, `customerAccounts: true`, czyli zachowanie lokalne.
 - Komponent klienta w layoutcie pokazuje przy dole okna (przypięty, poza przepływem strony, pod oknami dialogowymi)
   pasek: „Sklep demonstracyjny: płatności i zamówienia są symulowane, nic nie zostanie wysłane ani pobrane.”, gdy
   `demoNotice`; jego pojawienie się nie przesuwa strony, a na końcu strony jest miejsce na jego wysokość
   (`scroll-padding-bottom` dokumentu chroni element z fokusem). `AccountMenu` nie pokazuje „Zaloguj się”, gdy
-  `!customerAccounts`. Błąd odczytu `/api/site`: bez paska i z linkiem (stan domyślny).
+  `!customerAccounts`.
 - Testy komponentów (z flagą, bez niej, błąd odczytu).
 
 ## Dane i ich utrata
@@ -503,7 +505,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
 3. Obrazy produkcyjne budują się bez działającego stosu; obraz `api` nie ma SPX, Composera, gita ani zależności `dev`.
 4. Lokalny `make up`, `make seed`, `make check`, `make test` i `make e2e` (także `STORE_MODE=production`) działają
    niezależnie od środowiska wdrożeniowego (compose nie używa etapów `prod` obrazów).
-5. Przełączniki sklepu: testy komponentów i `/api/site` (z flagami, bez nich, błąd odczytu).
+5. Przełączniki sklepu: testy komponentów i layoutu (z flagami, bez nich, ten sam HTML dla każdego klienta).
 6. `deploy.yml` przechodzi `actionlint`; push do `main` buduje obrazy i publikuje snapshot na `deploy-images`, a job `deploy`
    czeka na `release` z `/health` równe SHA commita. Bez sekretu deploy keya publikacja się nie odbywa. Job `deploy` ma
    `environment: production`, a żaden plik w `.github/workflows` nie używa sekretu innego niż `GITHUB_TOKEN` poza jobem

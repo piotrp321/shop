@@ -4,7 +4,7 @@ Błędy i wydajność api, workera, sklepu i panelu w Sentry SaaS (darmowy plan)
 Cloud (DEPLOY-OPS). SDK są nieaktywne bez DSN, więc lokalny stos, CI i smoke test działają bez Sentry.
 
 Issues: #180
-Zakres: `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/config`, `apps/api/docker/php/conf.d/prod.ini`, `apps/api/src/Shared/Infrastructure/Observability`, `apps/api/src/Shared/Infrastructure/Http`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Functional/Shared`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `apps/store/package.json`, `apps/store/package-lock.json`, `apps/store/next.config.ts`, `apps/store/Dockerfile`, `apps/store/app/api/site`, `apps/store/app/error.tsx`, `apps/store/src/api/client.ts`, `apps/store/src/components/SiteSwitches.tsx`, `apps/store/src/observability`, `apps/store/CLAUDE.md`, `apps/admin/package.json`, `apps/admin/package-lock.json`, `apps/admin/vite.config.ts`, `apps/admin/Dockerfile`, `apps/admin/docker`, `apps/admin/src/main.ts`, `apps/admin/src/config`, `apps/admin/src/env.d.ts`, `apps/admin/src/observability`, `apps/admin/src/stores`, `apps/admin/src/auth`, `apps/admin/src/composables`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `infra/k8s/charts/shop`, `infra/k8s/environments/ci/values.yaml`, `infra/k8s/environments/prod/values.yaml`, `infra/k8s/tests`, `infra/k8s/smoke/checks.py`, `infra/k8s/CLAUDE.md`, `infra/k8s/README.md`, `.github/workflows/deploy.yml`, `docs/vision.md`, `docs/adr/observability.md`
+Zakres: `apps/api/composer.json`, `apps/api/composer.lock`, `apps/api/symfony.lock`, `apps/api/config`, `apps/api/docker/php/conf.d/prod.ini`, `apps/api/src/Shared/Infrastructure/Observability`, `apps/api/src/Shared/Infrastructure/Http`, `apps/api/tests/Unit/Shared`, `apps/api/tests/Functional/Shared`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `apps/store/package.json`, `apps/store/package-lock.json`, `apps/store/next.config.ts`, `apps/store/Dockerfile`, `apps/store/app/error.tsx`, `apps/store/src/api/client.ts`, `apps/store/src/components/SiteSwitches.tsx`, `apps/store/src/observability`, `apps/store/CLAUDE.md`, `apps/admin/package.json`, `apps/admin/package-lock.json`, `apps/admin/vite.config.ts`, `apps/admin/Dockerfile`, `apps/admin/docker`, `apps/admin/src/main.ts`, `apps/admin/src/config`, `apps/admin/src/env.d.ts`, `apps/admin/src/observability`, `apps/admin/src/stores`, `apps/admin/src/auth`, `apps/admin/src/composables`, `apps/admin/tests`, `apps/admin/CLAUDE.md`, `infra/k8s/charts/shop`, `infra/k8s/environments/ci/values.yaml`, `infra/k8s/environments/prod/values.yaml`, `infra/k8s/tests`, `infra/k8s/smoke/checks.py`, `infra/k8s/CLAUDE.md`, `infra/k8s/README.md`, `.github/workflows/deploy.yml`, `docs/vision.md`, `docs/adr/observability.md`
 
 ## Cel i zakres
 
@@ -32,7 +32,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **P1. Region i projekty.** Organizacja Sentry w regionie UE (`*.ingest.de.sentry.io`), trzy projekty: `api` (api,
   worker, Joby), `store`, `admin`.
 - **P2. Przeglądarka sklepu.** Sklep w przeglądarce zgłasza tylko błędy, bez trace'ów i bez Session Replay; SDK
-  przeglądarki ładuje się dopiero po odczycie DSN z `/api/site` (osobny chunk), więc bez DSN strona nie pobiera kodu
+  przeglądarki ładuje się dopiero, gdy HTML strony niesie DSN (osobny chunk), więc bez DSN strona nie pobiera kodu
   Sentry, a budżety Lighthouse się nie zmieniają. Błędy przeglądarki sprzed inicjalizacji SDK są pomijane (przyjęte).
 - **P3. Mapy źródeł.** Wysyłane z budowania obrazów `prod` w jobie `images` workflowu `deploy.yml` (push do `main` albo ręczne
   uruchomienie na `main`) tokenem `SENTRY_AUTH_TOKEN` (sekret środowiska GitHub `sentry` bez zatwierdzenia i tylko dla `main`, w którym działa job `images`; montowany jako sekret budowania), dopasowane przez debug
@@ -42,6 +42,11 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   wyłączone, zdarzenia błędów działają. Wartość większa od 0 włącza je na czas diagnozy (serwer sklepu przy 0 nie
   instaluje instrumentacji żądań ani dostawcy tracerów OpenTelemetry, więc spany Next.js nie kosztują CPU, a błędy
   dochodzą z zakresem własnego żądania: `server-tracing-off.test.ts`); żądania `/health` i sond nie są śledzone.
+  Na serwerze stawkę na okno diagnostyczne ustawia bez wdrożenia `make -C infra/k8s traces RATE=0.05`, a `RATE=0`
+  przywraca stan chartu (wyłączone); szczegóły w „Trace'y diagnostyczne”. Komendy konsoli dostają transakcję każda,
+  poza `messenger:consume` (worker byłby jedną transakcją na całe życie) i `demo-traffic:run` (ruch demo bez wartości
+  dla diagnozy, który zużyłby limit spanów): `sentry.tracing.console.excluded_commands` w
+  `apps/api/config/packages/sentry.yaml`, test `SentryConsoleTracingTest`.
 - **P5. Użytkownik w zdarzeniu.** Klient sklepu: brak identyfikacji. Pracownik panelu: tylko `id` (sub z `/me`), bez
   loginu i e-maila.
 - **P6. Logi jako zdarzenia.** Jawne logi aplikacji od `error` w górę (np. „requires a manual refund”) są zdarzeniami
@@ -80,8 +85,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D2. Konfiguracja przez zmienne środowiska**, wspólne nazwy: `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`,
   `SENTRY_TRACES_SAMPLE_RATE` (domyślnie 0; w każdej aplikacji wartość inna niż liczba od 0 do 1 zapisana cyframi,
   np. `0,1` albo pusty napis, to też 0, więc zła wartość nie zatrzymuje startu). Api: `%env(default::…)%` (wzorzec `CLIENT_IP_HEADER`). Sklep: odczyt
-  w `instrumentation.ts` przy starcie serwera, a dla przeglądarki pole `sentry` w odpowiedzi `/api/site`
-  (`{dsn, environment, release}` albo `null`), żeby HTML w cache Varnisha nie zależał od środowiska. Panel: opcjonalne klucze
+  w `instrumentation.ts` przy starcie serwera, a dla przeglądarki pole `sentry` przełączników w HTML (`{dsn, environment, release}` albo `null`;
+  to samo dla każdego klienta, a zmianę wdrożenia odświeża purge `pages`). Panel: opcjonalne klucze
   `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`, `SENTRY_TRACES_SAMPLE_RATE` w `/config.js` pisane przez
   `docker/40-admin-config.sh` tylko wtedy, gdy są ustawione (pozostałe klucze nadal wymagane), czytane jedną funkcją
   w `src/config` obok `readUrl`.
@@ -145,7 +150,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   (P8). Api kontynuuje trace z tych nagłówków, ale próbkuje według własnej stawki (P8), a w żądaniach wychodzących nie propaguje
   trace'u (`trace_propagation_targets: []`); spany klienta HTTP zostają.
 - **D8. Sklep.** `instrumentation.ts` (`register` dla runtime `nodejs`, `onRequestError`), filtr z D4 i propagacja z D7.
-  Inicjalizacja w przeglądarce w `SiteSwitches` po odczycie `/api/site` przez dynamiczny import modułu
+  Inicjalizacja w przeglądarce w `SiteSwitchesProvider` przez dynamiczny import modułu
   `src/observability` (P2). `app/error.tsx` zgłasza przez ten sam leniwy moduł tylko błędy bez `digest` (błąd
   z `digest` pochodzi z serwera i zgłosił go już `onRequestError`), gdy SDK jest zainicjowane; wygląd strony błędu się
   nie zmienia. Obsłużone błędy BFF (odpowiedź 502 i `console.error`) nie są zdarzeniami. `next.config.ts` nie dodaje
@@ -232,13 +237,55 @@ Testy aplikacji nie potrzebują konta Sentry: używają transportu testowego i f
 (P7), sekret środowiska `sentry` `SENTRY_AUTH_TOKEN` i zmienne `SENTRY_ORG`, `SENTRY_PROJECT_STORE`, `SENTRY_PROJECT_ADMIN` w GitHub to kroki
 użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
 
+## Trace'y diagnostyczne
+
+- **Serwer.** `make -C infra/k8s traces RATE=<0–1>` (`infra/k8s/scripts/traces.sh`) ustawia `SENTRY_TRACES_SAMPLE_RATE`
+  w kontenerach z DSN: Deploymenty `api`, `store`, `store-checkout` i `admin` (nowa rewizja, skrypt czeka na rollout;
+  panel czyta zmienną przy starcie kontenera, bez przebudowy obrazu) oraz CronJoby konsoli API `order-expiry`,
+  `sitemap-generate`, `cart-purge-expired` i `transfers-purge` (od następnego uruchomienia). Workery zostają bez zmian.
+  `RATE=0` usuwa zmienną, bo sklep traktuje każdą wartość, także 0, jako włączone trace'y. Argo CD nie ma `selfHeal`
+  dla aplikacji `shop`, więc zmiana trwa do następnego wdrożenia, które przywraca wartość chartu (jak repliki
+  `make profiler`). Okno diagnostyczne: stawka 0,02–0,05, nigdy 1; przebieg akceptacyjny bez trace'ów. Zmienia klaster,
+  więc wymaga zgody, która nazywa operację i host.
+- **Stos lokalny (`perf-local`).** Trace'y lokalnego stosu idą do tych samych projektów Sentry w środowisku
+  `perf-local`. Włącza je pięć wierszy dopisanych do `.env.local` (plik poza repo; DSN-y z ustawień projektów Sentry,
+  „Client Keys”, albo z `infra/k8s/environments/prod/values.yaml`), po których `docker compose up -d` odtwarza
+  zmienione usługi:
+
+  ```
+  SENTRY_DSN=<DSN projektu api>
+  STORE_SENTRY_DSN=<DSN projektu store>
+  SENTRY_ENVIRONMENT=perf-local
+  SENTRY_TRACES_SAMPLE_RATE=0.05
+  SENTRY_RELEASE=<rewizja, np. git rev-parse HEAD>
+  ```
+
+  `SENTRY_DSN` dostają usługi obrazu API (api i workery), a sklep (`store`, `store-checkout`) bierze
+  `STORE_SENTRY_DSN`: powłoka jego kontenera podstawia go pod `SENTRY_DSN`, więc sklep nigdy nie wysyła do projektu
+  API. Panel w compose działa na serwerze Vite bez Sentry. Wiersze usuwa się po pomiarze (i znowu `docker compose up
+  -d`): z DSN w środowisku kontenera `make -C apps/api test` uruchamia testy z włączonym SDK.
+
+## Darmowy plan
+
+Plan Developer (sentry.io/pricing, 2026-12-20): 5 mln spanów miesięcznie na organizację, czyli na trzy projekty razem;
+tracing jest w planie, profiling nie. Po wyczerpaniu limitu spany są odrzucane do końca okresu rozliczeniowego, a błędy
+mają osobny limit. Potwierdzone w kodzie SDK z `composer.lock` (`sentry/sentry` 4.39.0, `sentry/sentry-symfony`
+5.17.0):
+
+- transakcja PHP zapisuje najwyżej 1000 spanów (`Hub::startTransaction` woła `initSpanRecorder()` z domyślnym
+  `maxSpans` 1000); nadmiarowy span jest odrzucany z raportem klienta `buffer_overflow`;
+- domyślna lista `excluded_commands` bundla to `['messenger:consume']`; ustawienie listy ją zastępuje, a komendę
+  porównuje się z nazwą dokładnie (alias nie pasuje).
+
+Niepotwierdzone bez konta (do sprawdzenia w „Stats & Usage” po pierwszym oknie): czy limit liczy transakcję jako jeden
+span oprócz jej spanów potomnych oraz dostępność widoku „Insights” i wykrywania N+1 w planie darmowym.
+
 ## Scenariusze błędów
 
 - Sentry niedostępny albo odrzuca zdarzenia (limit): SDK gubi zdarzenia; w api ścieżki błędu opóźniają się najwyżej
   o limit transportu 2 s (D5), ścieżki bez błędu i przeglądarka bez opóźnienia widocznego dla klienta.
 - Brak DSN: aplikacje działają bez Sentry, żadnego ruchu do zewnętrznych hostów (test E2E `visual-foundation` z asercją
   „tylko `localhost`” zostaje bez zmian).
-- Błąd odczytu `/api/site` w przeglądarce sklepu: SDK się nie inicjalizuje, strona działa (przełączniki zostają domyślne).
 - Błąd wysyłki map w jobie `images` (zły token, Sentry niedostępny): budowanie obrazu kończy się błędem i deploy nie
   rusza (obraz bez map przy ustawionym sekrecie byłby cichym brakiem); brak sekretu: wysyłka pominięta z wpisem
   w podsumowaniu workflowu; sekret bez którejś ze zmiennych `SENTRY_ORG`, `SENTRY_PROJECT_STORE`,
@@ -255,7 +302,7 @@ użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
    a dwie kolejne wiadomości mają własne correlation ID; log `error` z kanału aplikacji daje jedno zdarzenie, a log
    `warning` żadnego; transakcja żądania ma spany Doctrine; `/health` nie ma transakcji.
 3. Sklep z DSN: błąd renderowania strony daje jedno zdarzenie serwera (`onRequestError`) bez query stringu
-   i ciasteczek; `/api/site` zwraca `sentry` tylko przy DSN; bez DSN przeglądarka nie pobiera chunka Sentry;
+   i ciasteczek; HTML niesie `sentry` tylko przy DSN; bez DSN przeglądarka nie pobiera chunka Sentry;
    przychodzący `sentry-trace` nie wymusza śledzenia.
 4. Panel z DSN w `/config.js`: nieobsłużony wyjątek daje zdarzenie z `user.id` i bez `q`/`code`/`state`; żądanie do
    api niesie `sentry-trace` i `baggage`, a preflight CORS je dopuszcza; bez kluczy Sentry `config.js` ma tylko cztery adresy,
@@ -268,8 +315,9 @@ użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
 
 ## Ryzyka
 
-- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie): trace'y wyłączone (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał
-  na źródło; przekroczenie gubi zdarzenia do końca miesiąca. Pomiar po wdrożeniu.
+- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie, „Darmowy plan”): trace'y wyłączone poza oknami
+  diagnostycznymi (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał na źródło; przekroczenie gubi zdarzenia do końca
+  miesiąca. Stałą stawkę ustala pomiar zużycia (`docs/features/performance-program/plan.md`, „Sentry”).
 - **Narzut SDK.** Trace'y kosztują czas żądania api; zdarzenia błędów wysyłane synchronicznie (D5). Worker
   (`messenger:consume`) musi izolować zakres między wiadomościami (D6, kryterium 2).
 - **Filtr oparty na wzorcach** (jak maskowanie logów w Alloy): nowy format danych klienta może przejść; zasada

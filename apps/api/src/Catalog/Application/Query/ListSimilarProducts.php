@@ -11,10 +11,7 @@ final readonly class ListSimilarProducts
 {
     public const int LIMIT = 8;
 
-    /**
-     * @param string $productId a UUID
-     */
-    public function __construct(public string $productId)
+    public function __construct(public int $publicId)
     {
     }
 }

@@ -14,7 +14,8 @@ clientIpHeaderWithoutAllowList: true
 
 # The heaps of the prod profile (they size the pods together with the resources below).
 elasticsearch:
-  javaOpts: -Xms2g -Xmx2g
+  javaOpts: -Xms3g -Xmx3g
+  queryCacheSize: 20%
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
@@ -47,7 +48,7 @@ resources:
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
   # more than the search when the node is saturated (W12).
-  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
+  elasticsearch: { requests: { cpu: 1300m, memory: 5Gi }, limits: { memory: 12Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
@@ -80,18 +81,19 @@ resources:
   # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load with
   # two replicas; with four, about 0.42 each at the required load and 220-310 MiB of working set at 1.5 of it (local, 2026-12-04, no
   # cache in its memory: cacheMaxMemorySize 0). store-checkout also
-  # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
-  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
+  # answered the requests of every page measured here (then /api/site, /auth/session, /api/cart/summary; now only the summary with a cart or a session): 0.42-0.65 of a core under the mixed load
+  # (2026-12-03), where its weight of 100m queued a request past the 60 s of k6, and 200m on the server (2026-12-05) still
   # let the node starve it out of its Service. Two replicas of 200m each: two event loops and twice the weight, the most the deployment
   # wave of the budget leaves (with Elasticsearch at 1300m).
-  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # VARNISH_SIZE 512M of the cache of the pages, the API reads and the sitemap (the request holds it and 64 MiB of the threads and the
-  # VCL: a full cache cannot be reclaimed).
-  varnish: { requests: { cpu: 100m, memory: 576Mi }, limits: { memory: 768Mi } }
+  # VARNISH_SIZE 2G of the cache of the pages, the API reads and the sitemap; the request holds it and its overhead, 128 MiB and half of the
+  # size (1525 MiB used at a full 1G of 90 thousand objects, 11 KB each, worf.pl 2026-12-21: 501 MiB over the cache), so 3200 MiB; the limit
+  # keeps that at 85% of it (no container above that, W15). A full cache cannot be reclaimed.
+  varnish: { requests: { cpu: 100m, memory: 3200Mi }, limits: { memory: 3840Mi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (CronJob demo-data, enabled by the profile ci): not a pod of prod. The run of the profile medium

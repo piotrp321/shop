@@ -103,11 +103,13 @@ alerts:
   enabled: true
 
 elasticsearch:
-  # 2 GiB of heap and a limit of 8 GiB (D3): the rest of the limit is the cache of the files of the index. On the local server profile a
-  # cache of 2.3 GiB instead of 1.4 GiB removed the errors of the burst W8 and a larger heap changed nothing (the report, 10.1); at a
-  # limit of 4 GiB the shop alone at the nominal rate of W1 got it killed for memory (PERF-7). The request of 4 GiB holds the heap and
-  # the memory outside it (2.9 GiB at its peak on the server).
-  javaOpts: -Xms2g -Xmx2g
+  # 3 GiB of heap and a limit of 12 GiB (D3): the rest of the limit is the cache of the files of the index (12.5 GB, 20% of it deleted
+  # documents; the cache of 4.9 GB did not hold it, the report perf-stage3c-diagnosis-2026-12-20.md, 5 and 9). The query cache is 20% of the
+  # heap (600 MB): at 10% it held 700 entries of 40 million Lucene documents and overflowed (328 thousand insertions, 5% hits). On the local
+  # server profile a larger heap alone changed nothing (the report, 10.1); at a limit of 4 GiB the shop alone at the nominal rate of W1 got
+  # it killed for memory (PERF-7). The request holds the heap and the memory outside it (2.9 GiB at its peak with a heap of 2 GiB).
+  javaOpts: -Xms3g -Xmx3g
+  queryCacheSize: 20%
   # 5 s is a conditional decision: it stands only if the measurement W16 together with PERF-6 confirms it
   # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
   refreshInterval: 5s
@@ -132,10 +134,10 @@ workers:
   # Two replicas of worker-jobs: two export or import tasks run at once (docs/features/csv-transfer/spec.md, W1).
   jobs:
     replicas: 2
-  # Two replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
-  # decision of 2026-12-07, docs/features/async-indexing/spec.md, "Kolejki i workery").
+  # Four replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
+  # decision of 2026-12-20 after docs/reports/indexing-replicas-2026-12-20.md, docs/features/async-indexing/spec.md, "Kolejki i workery").
   indexing:
-    replicas: 2
+    replicas: 4
     rebuildReplicas: 24
     maxReplicas: 24
 
@@ -170,7 +172,7 @@ resources:
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
   # more than the search when the node is saturated (W12).
-  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
+  elasticsearch: { requests: { cpu: 1300m, memory: 5Gi }, limits: { memory: 12Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
@@ -203,18 +205,19 @@ resources:
   # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load with
   # two replicas; with four, about 0.42 each at the required load and 220-310 MiB of working set at 1.5 of it (local, 2026-12-04, no
   # cache in its memory: cacheMaxMemorySize 0). store-checkout also
-  # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
-  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
+  # answered the requests of every page measured here (then /api/site, /auth/session, /api/cart/summary; now only the summary with a cart or a session): 0.42-0.65 of a core under the mixed load
+  # (2026-12-03), where its weight of 100m queued a request past the 60 s of k6, and 200m on the server (2026-12-05) still
   # let the node starve it out of its Service. Two replicas of 200m each: two event loops and twice the weight, the most the deployment
   # wave of the budget leaves (with Elasticsearch at 1300m).
-  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # VARNISH_SIZE 512M of the cache of the pages, the API reads and the sitemap (the request holds it and 64 MiB of the threads and the
-  # VCL: a full cache cannot be reclaimed).
-  varnish: { requests: { cpu: 100m, memory: 576Mi }, limits: { memory: 768Mi } }
+  # VARNISH_SIZE 2G of the cache of the pages, the API reads and the sitemap; the request holds it and its overhead, 128 MiB and half of the
+  # size (1525 MiB used at a full 1G of 90 thousand objects, 11 KB each, worf.pl 2026-12-21: 501 MiB over the cache), so 3200 MiB; the limit
+  # keeps that at 85% of it (no container above that, W15). A full cache cannot be reclaimed.
+  varnish: { requests: { cpu: 100m, memory: 3200Mi }, limits: { memory: 3840Mi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (a Job, in the scenario generator of the budget): 402 MiB at its peak on the server profile (the report,

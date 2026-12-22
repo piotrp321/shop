@@ -1,4 +1,4 @@
-.PHONY: check smoke load create-admin otp-reset test-accounts staff-token generate generate-progress accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips
+.PHONY: check smoke load create-admin otp-reset test-accounts demo-traffic staff-token generate generate-progress accounts open close measure profiler profiler-forward pg-top reindex seal-secrets scan-images bootstrap status node-inspect search-slowlog cloudflare-ips traces hot-threads pg-activity
 
 # Every target runs its tools in containers (only Docker is needed). The targets that talk to the cluster use the standard
 # kubeconfig: KUBECONFIG (one file, default ~/.kube/config), KUBE_NETWORK (the Docker network of kubectl, default host) and
@@ -34,6 +34,11 @@ otp-reset:
 # Secret shop-secrets. In prod they are on only during a window of measurement.
 test-accounts:
 	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
+# The demo traffic simulator off (ON=0: suspends the CronJob demo-traffic and waits for its running Job) or on again (ON=1). Off
+# during every window of measurement; make measure refuses while it runs.
+demo-traffic:
+	sh scripts/demo-traffic.sh "$(ON)"
 
 # A panel session of test-admin for tools run from the host: make staff-token TOKEN_FILE=<file outside the repository> (mode 0600).
 staff-token:
@@ -80,6 +85,14 @@ profiler-forward:
 pg-top:
 	sh scripts/pg-top.sh
 
+# The sessions of Postgres at this moment and who waits for whom (pg_stat_activity, pg_locks): make pg-activity.
+pg-activity:
+	sh scripts/pg-activity.sh
+
+# The sample rate of the traces of Sentry until the next deployment: make traces RATE=0.05; RATE=0 is the chart again (off).
+traces:
+	sh scripts/traces.sh "$(RATE)"
+
 # Rebuilds the search index with the shop open (a Job of the suspended CronJob reindex) and checks the alias after it.
 reindex:
 	sh scripts/reindex.sh
@@ -112,6 +125,10 @@ node-inspect:
 # The search slowlog of the product index on or off: make search-slowlog ON=1|0 [SLOWLOG_THRESHOLD=500ms].
 search-slowlog:
 	sh scripts/search-slowlog.sh "$(ON)"
+
+# The busiest threads of Elasticsearch with their stacks: make hot-threads [HOT_THREADS=3] [HOT_THREADS_INTERVAL=500ms] [HOT_THREADS_TYPE=cpu|wait|block].
+hot-threads:
+	sh scripts/hot-threads.sh
 
 # Brings the Cloudflare ranges of ipAllowList in environments/prod/values.yaml up to date; CHECK=1 only reports.
 cloudflare-ips:

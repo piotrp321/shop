@@ -9,11 +9,7 @@ use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Ordering\Application\Command\ChangeOrderDetails;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\InvalidOrderDetails;
-use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -44,34 +40,6 @@ final class ChangeOrderDetailsController
     }
 
     #[Route('/api/v1/admin/orders/{orderId}/details', name: 'ordering_backoffice_change_details', requirements: ['orderId' => BackofficeOrderController::UUID], methods: ['PUT'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Put(
-        operationId: 'changeOrderDetails',
-        summary: 'Correct the details of an order',
-        description: 'Replaces the contact (email, full name, phone), the shipping address of a courier order or the pickup point of an '
-            .'order to a pickup point, and the billing details of an order that is new or paid. The delivery method does not change: a '
-            .'courier order takes an address and no point, an order to a pickup point another point (or `null` to keep its point), no '
-            .'address and billing details. Requires `orders.edit`. Send the `version` of the order you saw: an order changed since then '
-            .'(also shipped) is a 409 and nothing is changed. The changed fields go to the timeline (`details`) with their values before '
-            .'and after and the staff member of the token; details equal to the stored ones change nothing and keep the version. The '
-            .'customer gets no email.',
-        tags: ['Ordering'],
-        parameters: [
-            new OA\Parameter(name: 'orderId', in: 'path', required: true, description: 'Order id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-        ],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ChangeOrderDetailsRequest::class))),
-        responses: [
-            new OA\Response(response: 200, description: 'The order as saved.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrder')),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `orders.edit` permission (problem details).'),
-            new ProblemResponse(404, 'No such order, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The order changed since the given version, it is past the shipment or cancelled, or its personal data were removed (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.', 'BackofficeOrderConflictProblem'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A field breaks its rules, a key is missing or of a wrong type, or the details do not fit the delivery of the order: an address of an order to a pickup point, a point of a courier order, a missing part of the address, missing billing details of an order to a pickup point or an unknown point (problem details with Polish `violations` at the field).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::ORDERS_EDIT)]
     public function __invoke(
         string $orderId,

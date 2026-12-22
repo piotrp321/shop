@@ -5,6 +5,11 @@
         "description": "Public and customer endpoints used by the store.",
         "version": "1.0.0"
     },
+    "servers": [
+        {
+            "url": "/"
+        }
+    ],
     "paths": {
         "/api/v1/me/cart": {
             "get": {
@@ -221,7 +226,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing, of a wrong type, the quantity is out of 1\u201399 or the variant id is not a UUID (problem details with `violations`).",
+                        "description": "A key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -341,7 +346,7 @@
                         }
                     },
                     "422": {
-                        "description": "The quantity is missing, not an integer or out of 1\u201399 (problem details with `violations`).",
+                        "description": "The quantity is missing, not an integer or out of 1–99 (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -528,12 +533,12 @@
                 "tags": [
                     "Cart"
                 ],
-                "summary": "Create a guest cart",
-                "description": "A new, empty cart with a random id, which is also the key to it. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it. No body is read.",
+                "summary": "Create a guest cart, empty or with its first line",
+                "description": "A new cart with a random id, which is also the key to it. Without a body the cart is empty. With the body of `addGuestCartItem` the cart holds that line, made in the same step and judged like an addition (the variant must have a current price and enough available units; the quantity is 1–99); a refused line makes no cart. Only the rate limit of the creation counts. A cart without lines expires 1 day after its last change, a cart with lines 30 days after it.",
                 "operationId": "createGuestCart",
                 "responses": {
                     "201": {
-                        "description": "The empty cart; `Location` is its address.",
+                        "description": "The cart (empty, or with the line of the body); `Location` is its address.",
                         "headers": {
                             "Location": {
                                 "description": "Address of the cart.",
@@ -550,8 +555,58 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "The body is given and is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such variant in Catalog (problem details). No cart is made.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "More than 99 units of the variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`). No cart is made.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is given and is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The body is given and a key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`). No cart is made.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -586,6 +641,17 @@
                                 "schema": {
                                     "$ref": "#/components/schemas/Problem"
                                 }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddCartItemRequest"
                             }
                         }
                     }
@@ -693,7 +759,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/guest-carts/{cartId}/summary": {
@@ -758,7 +825,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/guest-carts/{cartId}/items": {
@@ -854,7 +922,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing, of a wrong type, the quantity is out of 1\u201399 or the variant id is not a UUID (problem details with `violations`).",
+                        "description": "A key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -892,7 +960,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/guest-carts/{cartId}/items/{variantId}": {
@@ -999,7 +1068,7 @@
                         }
                     },
                     "422": {
-                        "description": "The quantity is missing, not an integer or out of 1\u201399 (problem details with `violations`).",
+                        "description": "The quantity is missing, not an integer or out of 1–99 (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1037,7 +1106,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             },
             "delete": {
                 "tags": [
@@ -1130,7 +1200,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/product-offers": {
@@ -1201,7 +1272,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/categories/redirect": {
@@ -1276,7 +1348,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/categories": {
@@ -1321,7 +1394,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/products": {
@@ -1330,7 +1404,7 @@
                     "Catalog"
                 ],
                 "summary": "Product list",
-                "description": "A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean \"any of them\", different axes mean \"all\". The brand and the parameters are conditions on the product: several brands mean \"any of them\", several values of one parameter \"any of them\", different parameters \"all\". Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:bia\u0142y`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.",
+                "description": "A page of products, optionally searched by a phrase and narrowed by filters; the counts for the filters come from `GET /api/v1/product-facets` with the same filters. The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean \"any of them\", different axes mean \"all\". The brand and the parameters are conditions on the product: several brands mean \"any of them\", several values of one parameter \"any of them\", different parameters \"all\". Send `option`, `parameter` and `brand` as repeated keys (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.",
                 "operationId": "listProducts",
                 "parameters": [
                     {
@@ -1473,6 +1547,18 @@
                             "maximum": 48,
                             "minimum": 1
                         }
+                    },
+                    {
+                        "name": "count",
+                        "in": "query",
+                        "description": "`false` leaves out the count: `total` and `pageCount` are then null, and the page is cheaper to read. The count of the same filter is `total` and `reachable` of `GET /api/v1/product-facets`. The only accepted value is `false`.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "enum": [
+                                false
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -1535,7 +1621,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/products/{publicId}": {
@@ -1599,7 +1686,73 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
+            }
+        },
+        "/api/v1/product-views/{publicId}": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Product page",
+                "description": "Everything the store page of a product reads, in one answer: the details (as `GET /api/v1/products/{publicId}`), the offer of the product (the item `GET /api/v1/product-offers` gives for it, with the Omnibus price of its promotions) and the summary of the ratings with the first page of the published reviews (as `GET /api/v1/products/{productId}/reviews`). A number that names no published product (a draft, an unknown number, one above 9007199254740991) gives 404. The 200 may be kept by a shared cache for an hour and is tagged with the tags of the three parts, so a change of the price, the stock or the ratings purges it as it purges them; the 404 is kept for 60 seconds, tagged for purging when the product is published.",
+                "operationId": "getProductView",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "The public number of the product: digits without a leading zero, at most 9007199254740991.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,15}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The product page.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductView"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No published product has the number (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
             }
         },
         "/api/v1/product-facets": {
@@ -1774,7 +1927,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/product-tiles": {
@@ -1821,7 +1975,8 @@
                                             }
                                         }
                                     },
-                                    "type": "object"
+                                    "type": "object",
+                                    "additionalProperties": false
                                 }
                             }
                         }
@@ -1856,7 +2011,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/search-suggestions": {
@@ -1930,10 +2086,11 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
-        "/api/v1/products/{id}/similar": {
+        "/api/v1/products/{publicId}/similar": {
             "get": {
                 "tags": [
                     "Catalog"
@@ -1943,14 +2100,13 @@
                 "operationId": "listSimilarProducts",
                 "parameters": [
                     {
-                        "name": "id",
+                        "name": "publicId",
                         "in": "path",
-                        "description": "Id of the product (UUID).",
+                        "description": "The public number of the product: digits without a leading zero, at most 9007199254740991.",
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "format": "uuid",
-                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                            "pattern": "^[1-9][0-9]{0,15}$"
                         }
                     }
                 ],
@@ -1976,7 +2132,7 @@
                         }
                     },
                     "404": {
-                        "description": "The id is not a UUID (problem details).",
+                        "description": "The address is not a public number of a product (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2004,7 +2160,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/content/home": {
@@ -2046,7 +2203,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/content/pages/{slug}": {
@@ -2117,7 +2275,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/me/addresses": {
@@ -2844,7 +3003,8 @@
                                             }
                                         }
                                     },
-                                    "type": "object"
+                                    "type": "object",
+                                    "additionalProperties": false
                                 }
                             }
                         }
@@ -2859,7 +3019,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/me/billing-details": {
@@ -3632,7 +3793,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/orders/{orderId}": {
@@ -3705,7 +3867,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/me/orders/{orderId}/return-requests": {
@@ -4029,7 +4192,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/me/orders/{orderId}/payments": {
@@ -4422,7 +4586,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/orders/{orderId}/payment": {
@@ -4495,7 +4660,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/payment-providers": {
@@ -4520,7 +4686,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/payments/webhooks/{provider}": {
@@ -4649,7 +4816,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         },
         "/api/v1/me/reviews/{productId}": {
@@ -4950,7 +5118,8 @@
                             }
                         }
                     }
-                }
+                },
+                "security": []
             }
         }
     },
@@ -4982,18 +5151,21 @@
                         "example": 24
                     },
                     "total": {
-                        "description": "All products matching the filter, not only this page.",
+                        "description": "All products matching the filter, not only this page; null with `count=false`.",
                         "type": "integer",
-                        "example": 412
+                        "example": 412,
+                        "nullable": true
                     },
                     "pageCount": {
-                        "description": "The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty.",
+                        "description": "The pages of `perPage` products that can be read for the filter, 0 without results. The search reads only the first part of the results, so for a large result this is fewer pages than `total` would suggest; a page past it is empty. Null with `count=false`.",
                         "type": "integer",
                         "example": 18,
-                        "minimum": 0
+                        "minimum": 0,
+                        "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductFacets": {
                 "description": "Counts for the filters of the list. Each one is computed with every condition of the search except its own. The count of an axis value is the number of products that have a variant with that value meeting the other variant conditions (other axes, price, availability). For an axis without a selection it is the `total` the search would return after adding that value; for an axis with a selection it is the result of selecting only that value of the axis.",
@@ -5003,7 +5175,9 @@
                     "brands",
                     "parameters",
                     "price",
-                    "availableCount"
+                    "availableCount",
+                    "total",
+                    "reachable"
                 ],
                 "properties": {
                     "categories": {
@@ -5036,10 +5210,16 @@
                     },
                     "price": {
                         "description": "The lowest and the highest gross price of the variants that can be bought now and have the selected `option` values, ignoring `priceMin` and `priceMax`; null without such a variant.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/PriceRange"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -5047,9 +5227,20 @@
                         "description": "The `total` the search would return with `available=true` added.",
                         "type": "integer",
                         "example": 18
+                    },
+                    "total": {
+                        "description": "All products matching the filter, the `total` of `GET /api/v1/products` with the same filter.",
+                        "type": "integer",
+                        "example": 412
+                    },
+                    "reachable": {
+                        "description": "How many of the matching products can be paged through: `total`, or less when it is beyond what the search can read; the `pageCount` of a list is this divided by `perPage`, rounded up.",
+                        "type": "integer",
+                        "example": 412
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CategoryFacet": {
                 "required": [
@@ -5083,7 +5274,8 @@
                         "example": 7
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OptionFacet": {
                 "required": [
@@ -5103,7 +5295,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ParameterFacet": {
                 "required": [
@@ -5113,7 +5306,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "example": "Materia\u0142"
+                        "example": "Materiał"
                     },
                     "values": {
                         "description": "Most products first, then by value (at most 30; the selected values are always listed, beyond that limit, with a count of 0 when nothing matches). The count of a value is the number of products with it, with every condition but the one of this parameter.",
@@ -5123,7 +5316,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OptionValue": {
                 "required": [
@@ -5141,7 +5335,8 @@
                         "example": 4
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PriceRange": {
                 "description": "Gross prices in grosze.",
@@ -5159,7 +5354,8 @@
                         "example": 49900
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductListItem": {
                 "required": [
@@ -5198,24 +5394,37 @@
                     },
                     "image": {
                         "description": "The main image, null when the product has no images.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ProductImage"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "rating": {
                         "description": "The published ratings of the product, null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ProductRatingBrief"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "SimilarProducts": {
                 "required": [
@@ -5230,7 +5439,8 @@
                         "maxItems": 8
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "SearchSuggestions": {
                 "required": [
@@ -5255,7 +5465,8 @@
                         "maxItems": 5
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "SuggestedProduct": {
                 "required": [
@@ -5294,15 +5505,22 @@
                     },
                     "image": {
                         "description": "The main image, null when the product has no images.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ProductImage"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "SuggestedCategory": {
                 "required": [
@@ -5330,7 +5548,8 @@
                         "example": "bieganie/buty"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductRatingBrief": {
                 "required": [
@@ -5352,7 +5571,8 @@
                         "minimum": 1
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductImage": {
                 "description": "A product image of one predefined size, with signed URLs of its variants grouped by output format.",
@@ -5366,7 +5586,7 @@
                     "alt": {
                         "description": "Alternative text of the image.",
                         "type": "string",
-                        "example": "Biegaczka na le\u015bnej \u015bcie\u017cce"
+                        "example": "Biegaczka na leśnej ścieżce"
                     },
                     "size": {
                         "description": "Name of the image size.",
@@ -5398,12 +5618,14 @@
                                         "example": "http://localhost:8081/signature/rs:fill:256:256/g:sm/czM6Ly9idWNrZXQva2V5/plain.webp"
                                     }
                                 },
-                                "type": "object"
+                                "type": "object",
+                                "additionalProperties": false
                             }
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ZoomImage": {
                 "description": "A product image in the `zoom` size, the whole image without cropping (no fixed aspect ratio), with signed URLs of its variants grouped by output format.",
@@ -5416,7 +5638,7 @@
                     "alt": {
                         "description": "Alternative text of the image.",
                         "type": "string",
-                        "example": "Biegaczka na le\u015bnej \u015bcie\u017cce"
+                        "example": "Biegaczka na leśnej ścieżce"
                     },
                     "size": {
                         "description": "Name of the image size.",
@@ -5443,12 +5665,34 @@
                                         "example": "http://localhost:8081/signature/rs:fit:1280:0/g:sm/czM6Ly9idWNrZXQva2V5/plain.webp"
                                     }
                                 },
-                                "type": "object"
+                                "type": "object",
+                                "additionalProperties": false
                             }
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
+            },
+            "ProductView": {
+                "required": [
+                    "details",
+                    "offer",
+                    "reviews"
+                ],
+                "properties": {
+                    "details": {
+                        "$ref": "#/components/schemas/ProductDetails"
+                    },
+                    "offer": {
+                        "$ref": "#/components/schemas/ProductOfferResponse"
+                    },
+                    "reviews": {
+                        "$ref": "#/components/schemas/ProductReviews"
+                    }
+                },
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductDetails": {
                 "required": [
@@ -5547,7 +5791,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductParameter": {
                 "required": [
@@ -5557,14 +5802,15 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "example": "Liczba os\u00f3b"
+                        "example": "Liczba osób"
                     },
                     "value": {
                         "type": "string",
                         "example": "4"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "BreadcrumbItem": {
                 "required": [
@@ -5587,7 +5833,8 @@
                         "example": "bieganie/buty"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductDetailsVariant": {
                 "required": [
@@ -5635,7 +5882,8 @@
                         "example": "5901234123457"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartView": {
                 "description": "A cart with everything the store shows, computed by the API. The number of available units is never part of it.",
@@ -5672,19 +5920,23 @@
                     },
                     "discount": {
                         "description": "The discount code of the read (`discountCode`), applied or rejected; null without a code, for a blank one and for a cart without a purchasable line (no quote). Changes of the cart answer without a code.",
-                        "discriminator": {
-                            "propertyName": "status",
-                            "mapping": {
-                                "applied": "#/components/schemas/AppliedCartDiscount",
-                                "rejected": "#/components/schemas/RejectedCartDiscount"
-                            }
-                        },
-                        "oneOf": [
+                        "anyOf": [
                             {
-                                "$ref": "#/components/schemas/AppliedCartDiscount"
-                            },
-                            {
-                                "$ref": "#/components/schemas/RejectedCartDiscount"
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/AppliedCartDiscount"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/RejectedCartDiscount"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "status",
+                                    "mapping": {
+                                        "applied": "#/components/schemas/AppliedCartDiscount",
+                                        "rejected": "#/components/schemas/RejectedCartDiscount"
+                                    }
+                                }
                             },
                             {
                                 "type": "object",
@@ -5697,33 +5949,52 @@
                     },
                     "delivery": {
                         "description": "The delivery of the cart: the threshold of a method against the goods before the cart discount and the code, a free delivery promotion; null for a cart without a purchasable line. Where the customer picks a method is the checkout.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartDelivery"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "cartPromotion": {
                         "description": "The automatic cart discount of the quote (R4, R5); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "freeDelivery": {
                         "description": "The free delivery promotion that makes the methods with a threshold free; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartPromotion": {
                 "description": "A cart promotion the quote applied.",
@@ -5736,7 +6007,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "example": "Rabat od 300 z\u0142"
+                        "example": "Rabat od 300 zł"
                     },
                     "kind": {
                         "type": "string",
@@ -5747,7 +6018,7 @@
                         ]
                     },
                     "value": {
-                        "description": "The percent (1\u201390) or the amount in grosze; null for `free_delivery`.",
+                        "description": "The percent (1–90) or the amount in grosze; null for `free_delivery`.",
                         "type": "integer",
                         "example": 10,
                         "nullable": true
@@ -5759,7 +6030,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartDelivery": {
                 "description": "The delivery of a cart with a purchasable line, in grosze. Without active delivery methods `options` is empty and both amounts are null.",
@@ -5789,7 +6061,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartDeliveryOption": {
                 "description": "A delivery method with its cost for the goods of the cart. The tracking link template is never part of it.",
@@ -5851,10 +6124,16 @@
                     },
                     "cartPromotion": {
                         "description": "The cart discount with this method; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -5866,15 +6145,22 @@
                     },
                     "freeDelivery": {
                         "description": "The free delivery promotion with this method; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "AppliedCartDiscount": {
                 "description": "A code the quote applied to the purchasable lines.",
@@ -5910,12 +6196,13 @@
                         ]
                     },
                     "value": {
-                        "description": "The percent (1\u201390) of a `percent` code, the amount in grosze of an `amount` code.",
+                        "description": "The percent (1–90) of a `percent` code, the amount in grosze of an `amount` code.",
                         "type": "integer",
                         "example": 10
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "RejectedCartDiscount": {
                 "description": "A code the quote did not apply; the totals are without discount.",
@@ -5952,7 +6239,7 @@
                     "detail": {
                         "description": "The Polish message for the customer, the same as the `detail` of the 409 of an order with the code.",
                         "type": "string",
-                        "example": "Ten kod jest nieprawid\u0142owy albo nieaktywny."
+                        "example": "Ten kod jest nieprawidłowy albo nieaktywny."
                     },
                     "minimumOrderGross": {
                         "description": "The smallest subtotal in grosze the code works from, only for `below_minimum`.",
@@ -5961,7 +6248,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartLine": {
                 "required": [
@@ -5980,10 +6268,16 @@
                     },
                     "product": {
                         "description": "Null when Catalog no longer knows the variant (`unavailable_product`).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/CartLineProduct"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -5994,19 +6288,31 @@
                     },
                     "unitPrice": {
                         "description": "The current (effective) gross price, for a purchasable line from Pricing's quote; null without a current price.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/GrossAmount"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "lineTotal": {
-                        "description": "Unit price \u00d7 quantity before the cart discount and the code, only for a `purchasable` line.",
-                        "nullable": true,
-                        "allOf": [
+                        "description": "Unit price × quantity before the cart discount and the code, only for a `purchasable` line.",
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/GrossAmount"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -6022,7 +6328,8 @@
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartLineProduct": {
                 "description": "The product of the variant of the line.",
@@ -6049,15 +6356,22 @@
                     },
                     "image": {
                         "description": "The main image in the listing size, null when the product has no images.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ProductImage"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "GrossAmount": {
                 "required": [
@@ -6077,7 +6391,8 @@
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartTotals": {
                 "description": "The totals of Pricing's quote of the purchasable lines; all 0 without a purchasable line.",
@@ -6100,7 +6415,7 @@
                         "example": 4498
                     },
                     "gross": {
-                        "description": "The total to pay in grosze, `subtotalGross` \u2212 `discountGross`.",
+                        "description": "The total to pay in grosze, `subtotalGross` − `discountGross`.",
                         "type": "integer",
                         "example": 40490
                     },
@@ -6116,7 +6431,8 @@
                         "example": 2
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "MergeResult": {
                 "description": "The cart of the customer after a merge of a guest cart.",
@@ -6143,7 +6459,8 @@
                         "type": "boolean"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CartSummary": {
                 "required": [
@@ -6156,7 +6473,8 @@
                         "example": 2
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderView": {
                 "description": "An order as it was placed, with copies of the names and prices of that moment. Amounts in grosze; the totals are after the discount of the code, with the delivery.",
@@ -6209,19 +6527,31 @@
                     },
                     "shippingAddress": {
                         "description": "The shipping address; null for an order to a pickup point.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderShippingAddress"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pickupPoint": {
                         "description": "The copy of the pickup point of the order; null for an order to an address.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderPickupPoint"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -6234,46 +6564,76 @@
                     },
                     "discount": {
                         "description": "The discount code the order was placed with; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDiscount"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "cartPromotion": {
                         "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "freeDelivery": {
                         "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "delivery": {
                         "description": "The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDelivery"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "shipment": {
                         "description": "The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderShipment"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -6302,7 +6662,8 @@
                         "minLength": 43
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderPickupPoint": {
                 "description": "A pickup point as it was when the order was placed.",
@@ -6325,7 +6686,7 @@
                     },
                     "street": {
                         "type": "string",
-                        "example": "ul. D\u0142uga 5"
+                        "example": "ul. Długa 5"
                     },
                     "postalCode": {
                         "type": "string",
@@ -6337,10 +6698,11 @@
                     },
                     "openingHours": {
                         "type": "string",
-                        "example": "ca\u0142odobowo"
+                        "example": "całodobowo"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderShippingAddress": {
                 "required": [
@@ -6352,7 +6714,7 @@
                 "properties": {
                     "street": {
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3"
+                        "example": "ul. Długa 5/3"
                     },
                     "postalCode": {
                         "type": "string",
@@ -6369,7 +6731,8 @@
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderLine": {
                 "required": [
@@ -6407,7 +6770,7 @@
                         "example": 19999
                     },
                     "grossBeforeDiscount": {
-                        "description": "Unit gross price \u00d7 quantity, in grosze, before the discount of the code.",
+                        "description": "Unit gross price × quantity, in grosze, before the discount of the code.",
                         "type": "integer",
                         "example": 39998
                     },
@@ -6418,12 +6781,13 @@
                         "minimum": 0
                     },
                     "lineGross": {
-                        "description": "The value of the line after the discount (`grossBeforeDiscount` \u2212 `discountGross`), in grosze.",
+                        "description": "The value of the line after the discount (`grossBeforeDiscount` − `discountGross`), in grosze.",
                         "type": "integer",
                         "example": 35998
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderDiscount": {
                 "description": "The copy of the discount code of an order, as it was when the order was placed.",
@@ -6447,7 +6811,7 @@
                         ]
                     },
                     "value": {
-                        "description": "The percent (1\u201390) of a `percent` code, the amount in grosze of an `amount` code.",
+                        "description": "The percent (1–90) of a `percent` code, the amount in grosze of an `amount` code.",
                         "type": "integer",
                         "example": 10
                     },
@@ -6457,7 +6821,8 @@
                         "example": 4000
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderCartPromotion": {
                 "description": "The copy of a cart promotion of an order (R14).",
@@ -6470,7 +6835,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "example": "Rabat od 300 z\u0142"
+                        "example": "Rabat od 300 zł"
                     },
                     "kind": {
                         "type": "string",
@@ -6481,7 +6846,7 @@
                         ]
                     },
                     "value": {
-                        "description": "The percent (1\u201390) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.",
+                        "description": "The percent (1–90) of a `percent` discount, the amount in grosze of an `amount` one; null for `free_delivery`.",
                         "type": "integer",
                         "example": 10,
                         "nullable": true
@@ -6493,7 +6858,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderDelivery": {
                 "description": "The delivery of an order, a copy of the method as it was when the order was placed.",
@@ -6513,7 +6879,8 @@
                         "minimum": 0
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderShipment": {
                 "description": "The shipment of an order that has a tracking number. The carrier is the name of the delivery method of the placement.",
@@ -6541,7 +6908,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OrderTotals": {
                 "description": "Sums of the lines after the discount of the code and of the delivery; net + vat = gross.",
@@ -6571,7 +6939,8 @@
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CustomerOrderStatus": {
                 "description": "`new` (waits for the payment; right after the placement), `paid`, `shipped`, `delivered`, `cancelled` (unpaid in time, or by staff), `returned`.",
@@ -6636,7 +7005,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CustomerOrderList": {
                 "description": "A page of the order history of the customer.",
@@ -6658,7 +7028,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CustomerOrderListItem": {
                 "description": "An order in the history. Amounts in grosze.",
@@ -6717,7 +7088,8 @@
                         "type": "boolean"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CustomerOrderLine": {
                 "description": "A line of an order in the history of its customer, the properties of OrderLine and the returned pieces.",
@@ -6758,7 +7130,7 @@
                         "example": 19999
                     },
                     "grossBeforeDiscount": {
-                        "description": "Unit gross price \u00d7 quantity, in grosze, before the discount of the code.",
+                        "description": "Unit gross price × quantity, in grosze, before the discount of the code.",
                         "type": "integer",
                         "example": 39998
                     },
@@ -6769,7 +7141,7 @@
                         "minimum": 0
                     },
                     "lineGross": {
-                        "description": "The value of the line after the discount (`grossBeforeDiscount` \u2212 `discountGross`), in grosze.",
+                        "description": "The value of the line after the discount (`grossBeforeDiscount` − `discountGross`), in grosze.",
                         "type": "integer",
                         "example": 35998
                     },
@@ -6785,7 +7157,8 @@
                         "minimum": 0
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CustomerOrder": {
                 "description": "An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment.",
@@ -6827,19 +7200,31 @@
                     },
                     "shippingAddress": {
                         "description": "The shipping address; null for an order to a pickup point.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderShippingAddress"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "pickupPoint": {
                         "description": "The copy of the pickup point of the order; null for an order to an address.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderPickupPoint"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -6851,46 +7236,76 @@
                     },
                     "discount": {
                         "description": "The discount code the order was placed with; null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDiscount"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "cartPromotion": {
                         "description": "The automatic cart discount the order was placed with (a copy, R14); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "freeDelivery": {
                         "description": "The free delivery promotion that made the delivery free (a copy, `kind` `free_delivery`); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderCartPromotion"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "delivery": {
                         "description": "The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery).",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderDelivery"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
                     "shipment": {
                         "description": "The shipment, only once staff wrote a tracking number (at the shipment or afterwards); null without one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OrderShipment"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     },
@@ -6952,15 +7367,22 @@
                     },
                     "returnRequestWindow": {
                         "description": "The last days of the requests of the order; null while it is not delivered.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/ReturnRequestWindow"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ReturnRequestWindow": {
                 "description": "The last days a request of each kind may be submitted, days of Europe/Warsaw, included.",
@@ -6994,7 +7416,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ReturnRequest": {
                 "description": "A return or complaint request of the customer. Staff accepts it (a return of the order with its refund, possibly of fewer pieces) or rejects it with a reason.",
@@ -7078,7 +7501,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ReturnRequestLine": {
                 "required": [
@@ -7096,7 +7520,8 @@
                         "minimum": 1
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ReturnRequestConflictProblem": {
                 "description": "A 409 of the submission of a request. `type` names the cause (the `detail` is Polish text for people and may change): the order is not delivered or the time of the kind is over (`return-request-window-closed`), or the `Idempotency-Key` was used by another request of the order. Nothing is stored.",
@@ -7129,7 +7554,8 @@
                         "type": "string"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PaymentProvider": {
                 "required": [
@@ -7150,7 +7576,8 @@
                         "example": "Szybki przelew (demo)"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PaymentView": {
                 "description": "A payment of an order at a provider.",
@@ -7189,7 +7616,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PaymentStatusView": {
                 "description": "The order and its newest payment, as the confirmation page shows them. Amounts in grosze.",
@@ -7237,15 +7665,22 @@
                     },
                     "latestPayment": {
                         "description": "The newest payment of the order, null before the first one.",
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/LatestPayment"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "LatestPayment": {
                 "required": [
@@ -7276,7 +7711,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PaymentConflictProblem": {
                 "description": "A 409 of the payment endpoints. `type` names the cause (the `detail` is Polish text for people and may change): the order is paid, the order is cancelled or past its payment deadline, another payment of the order is in progress (a concurrent start, or the pending payment was executed at its provider and waits for its confirmation), or the `Idempotency-Key` was used by another request.",
@@ -7311,7 +7747,8 @@
                         "type": "string"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "Problem": {
                 "description": "Problem details (RFC 9457), `application/problem+json`.",
@@ -7355,7 +7792,8 @@
                                     "example": "This is not a valid UUID."
                                 }
                             },
-                            "type": "object"
+                            "type": "object",
+                            "additionalProperties": false
                         }
                     }
                 },
@@ -7407,7 +7845,8 @@
                         "example": 30000
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductReviews": {
                 "description": "A page of the published reviews of a product with the summary of its ratings.",
@@ -7434,7 +7873,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "RatingSummary": {
                 "required": [
@@ -7480,13 +7920,15 @@
                                     "minimum": 0
                                 }
                             },
-                            "type": "object"
+                            "type": "object",
+                            "additionalProperties": false
                         },
                         "maxItems": 5,
                         "minItems": 5
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PublishedReview": {
                 "required": [
@@ -7526,7 +7968,8 @@
                         "type": "boolean"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OwnReviewState": {
                 "required": [
@@ -7539,15 +7982,22 @@
                         "type": "boolean"
                     },
                     "review": {
-                        "nullable": true,
-                        "allOf": [
+                        "anyOf": [
                             {
                                 "$ref": "#/components/schemas/OwnReview"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
                             }
                         ]
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "OwnReview": {
                 "required": [
@@ -7580,7 +8030,8 @@
                         "format": "date-time"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ReviewConflictProblem": {
                 "description": "A 409 of the write of a review. `type` names the cause (the `detail` is Polish text for people and may change): the customer has no delivered order with the product (`review-not-allowed`) or the first review was written twice at once (`review-modified-concurrently`). Nothing is stored.",
@@ -7613,18 +8064,8 @@
                         "type": "string"
                     }
                 },
-                "type": "object"
-            },
-            "CartQuery": {
-                "properties": {
-                    "discountCode": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 64
-                    }
-                },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "AddCartItemRequest": {
                 "description": "A variant of a product to add to the cart.",
@@ -7678,116 +8119,6 @@
                 },
                 "type": "object"
             },
-            "ListProductsQuery": {
-                "properties": {
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "priceMin": {
-                        "type": "string",
-                        "pattern": "\\d{1,12}\\z.*",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "priceMax": {
-                        "type": "string",
-                        "pattern": "\\d{1,12}\\z.*",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "available": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "true"
-                        ]
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "relevance",
-                            "name",
-                            "price_asc",
-                            "price_desc",
-                            "newest"
-                        ]
-                    },
-                    "page": {
-                        "type": "integer",
-                        "default": 1,
-                        "minimum": 0,
-                        "exclusiveMinimum": true
-                    },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 24,
-                        "maximum": 48,
-                        "minimum": 1
-                    }
-                },
-                "type": "object"
-            },
-            "ProductFacetsQuery": {
-                "properties": {
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "priceMin": {
-                        "type": "string",
-                        "pattern": "\\d{1,12}\\z.*",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "priceMax": {
-                        "type": "string",
-                        "pattern": "\\d{1,12}\\z.*",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "available": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "true"
-                        ]
-                    }
-                },
-                "type": "object"
-            },
-            "SearchSuggestionsQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    }
-                },
-                "type": "object"
-            },
             "AddressRequest": {
                 "description": "A saved address of the customer.",
                 "required": [
@@ -7816,7 +8147,7 @@
                     "street": {
                         "description": "Street and number, 1 to 100 characters by the rule of texts.",
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3",
+                        "example": "ul. Długa 5/3",
                         "nullable": true,
                         "default": null,
                         "maxLength": 100
@@ -7859,15 +8190,6 @@
                 },
                 "type": "object"
             },
-            "PickupPointsQuery": {
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "default": ""
-                    }
-                },
-                "type": "object"
-            },
             "BillingDetailsRequest": {
                 "description": "Billing details to remember: a company with a NIP or a person without one, in Poland.",
                 "required": [
@@ -7885,19 +8207,20 @@
                         "default": null,
                         "enum": [
                             "company",
-                            "person"
+                            "person",
+                            null
                         ]
                     },
                     "name": {
                         "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
                         "type": "string",
-                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                        "example": "Firma Żółw sp. z o.o.",
                         "nullable": true,
                         "default": null,
                         "maxLength": 200
                     },
                     "nip": {
-                        "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                        "description": "The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
                         "type": "string",
                         "example": "526-025-02-74",
                         "nullable": true,
@@ -7906,7 +8229,7 @@
                     "street": {
                         "description": "Street and number, 1 to 100 characters once trimmed by the rule of texts.",
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3",
+                        "example": "ul. Długa 5/3",
                         "nullable": true,
                         "default": null,
                         "maxLength": 100
@@ -7953,7 +8276,7 @@
                     "street": {
                         "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3",
+                        "example": "ul. Długa 5/3",
                         "nullable": true,
                         "maxLength": 100
                     },
@@ -8036,11 +8359,11 @@
                             "name": {
                                 "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
                                 "type": "string",
-                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "example": "Firma Żółw sp. z o.o.",
                                 "maxLength": 200
                             },
                             "nip": {
-                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "description": "The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
                                 "type": "string",
                                 "example": "526-025-02-74",
                                 "nullable": true
@@ -8048,7 +8371,7 @@
                             "street": {
                                 "description": "Street and number, by the rules of the shipping address.",
                                 "type": "string",
-                                "example": "ul. D\u0142uga 5/3",
+                                "example": "ul. Długa 5/3",
                                 "maxLength": 100
                             },
                             "postalCode": {
@@ -8078,24 +8401,6 @@
                         "description": "Save the shipping address in the address book of the account (docs/features/checkout-delivery/spec.md, D3), optional, false by default: an address already there or a full book is skipped without an error. Ignored for a pickup point. Part of the request fingerprint only when true.",
                         "type": "boolean",
                         "default": false
-                    }
-                },
-                "type": "object"
-            },
-            "CustomerOrderListQuery": {
-                "properties": {
-                    "after": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 2048,
-                        "minLength": 1
-                    },
-                    "perPage": {
-                        "type": "integer",
-                        "default": 10,
-                        "maximum": 50,
-                        "minimum": 1
                     }
                 },
                 "type": "object"
@@ -8138,7 +8443,7 @@
                     "street": {
                         "description": "Required for a courier method, none (`null` or no key) for a pickup point. Street and number, 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3",
+                        "example": "ul. Długa 5/3",
                         "nullable": true,
                         "maxLength": 100
                     },
@@ -8221,11 +8526,11 @@
                             "name": {
                                 "description": "The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.",
                                 "type": "string",
-                                "example": "Firma \u017b\u00f3\u0142w sp. z o.o.",
+                                "example": "Firma Żółw sp. z o.o.",
                                 "maxLength": 200
                             },
                             "nip": {
-                                "description": "The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
+                                "description": "The NIP of a company: 10 digits beginning with a tax office code (no 0 first, not 00 after it) with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.",
                                 "type": "string",
                                 "example": "526-025-02-74",
                                 "nullable": true
@@ -8233,7 +8538,7 @@
                             "street": {
                                 "description": "Street and number, by the rules of the shipping address.",
                                 "type": "string",
-                                "example": "ul. D\u0142uga 5/3",
+                                "example": "ul. Długa 5/3",
                                 "maxLength": 100
                             },
                             "postalCode": {
@@ -8277,7 +8582,8 @@
                         "default": null,
                         "enum": [
                             "withdrawal",
-                            "complaint"
+                            "complaint",
+                            null
                         ]
                     },
                     "reason": {
@@ -8294,13 +8600,14 @@
                             "defective",
                             "not_as_described",
                             "wrong_item",
-                            "other"
+                            "other",
+                            null
                         ]
                     },
                     "description": {
                         "description": "What happened, in lines (only a line feed among the control characters), at most 2000 characters once trimmed; required, at least 10 characters, for a complaint.",
                         "type": "string",
-                        "example": "Ekran nie w\u0142\u0105cza si\u0119 po tygodniu u\u017cywania.",
+                        "example": "Ekran nie włącza się po tygodniu używania.",
                         "nullable": true,
                         "default": null,
                         "maxLength": 2000
@@ -8378,17 +8685,6 @@
                 },
                 "type": "object"
             },
-            "ProductReviewsQuery": {
-                "properties": {
-                    "page": {
-                        "type": "integer",
-                        "default": 1,
-                        "maximum": 100,
-                        "minimum": 1
-                    }
-                },
-                "type": "object"
-            },
             "FromPromotionResponse": {
                 "description": "The promotion of the variant that gives the \"from\" price of a product.",
                 "required": [
@@ -8402,7 +8698,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "VariantOfferPromotionResponse": {
                 "description": "The promotion that gives the price of a variant now.",
@@ -8424,7 +8721,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "VariantOfferResponse": {
                 "description": "The offer of one variant of a product. Never the number of units.",
@@ -8490,7 +8788,8 @@
                         "type": "boolean"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductOfferResponse": {
                 "description": "The offer of a product of the list, computed by the API from its purchasable variants (a current price and an available unit). Never the number of units.",
@@ -8571,7 +8870,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "ProductOfferListResponse": {
                 "description": "One offer per requested product, in the order of the request; a repeated id answers once.",
@@ -8586,7 +8886,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CategoryRedirectResponse": {
                 "description": "The current address of the category an old address leads to.",
@@ -8600,7 +8901,8 @@
                         "example": "turystyka/biwak/namioty"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "CategoryNode": {
                 "required": [
@@ -8630,7 +8932,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "BannerImageResponse": {
                 "description": "The photo of a banner in one size (`banner` on the home page, `thumbnail` in the panel) with signed URLs of its variants.",
@@ -8675,12 +8978,14 @@
                                         "format": "uri"
                                     }
                                 },
-                                "type": "object"
+                                "type": "object",
+                                "additionalProperties": false
                             }
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "HomeBannerResponse": {
                 "description": "A banner of the home page, as the store shows it.",
@@ -8705,7 +9010,7 @@
                     },
                     "title": {
                         "type": "string",
-                        "example": "Sprz\u0119t na ka\u017cd\u0105 wypraw\u0119"
+                        "example": "Sprzęt na każdą wyprawę"
                     },
                     "text": {
                         "type": "string",
@@ -8720,14 +9025,15 @@
                     "linkLabel": {
                         "description": "The label of the button; null without a link.",
                         "type": "string",
-                        "example": "Zobacz ofert\u0119",
+                        "example": "Zobacz ofertę",
                         "nullable": true
                     },
                     "image": {
                         "$ref": "#/components/schemas/BannerImageResponse"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "HomeSectionPublicResponse": {
                 "description": "A section of the home page, as the store shows it: a section of promotions carries its products, the products of the other kinds are read from the catalog endpoints by the store.",
@@ -8755,7 +9061,7 @@
                     },
                     "title": {
                         "type": "string",
-                        "example": "Nowo\u015bci"
+                        "example": "Nowości"
                     },
                     "categoryId": {
                         "description": "The category of a `category` section; null for the other kinds.",
@@ -8772,7 +9078,8 @@
                         "nullable": true
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "HomeResponse": {
                 "description": "What the home page of the store shows from the content: the banners in the window of their display, the active sections and the featured categories, each in its order.",
@@ -8803,7 +9110,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "InfoPageSectionResponse": {
                 "description": "A section of an information page.",
@@ -8821,7 +9129,8 @@
                         "type": "string"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PublicPageResponse": {
                 "description": "An information page of the store.",
@@ -8857,7 +9166,8 @@
                         "example": "2026-12-11T12:00:00Z"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "AddressResponse": {
                 "description": "A saved address of the customer.",
@@ -8887,7 +9197,7 @@
                     },
                     "street": {
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3"
+                        "example": "ul. Długa 5/3"
                     },
                     "postalCode": {
                         "type": "string",
@@ -8906,7 +9216,8 @@
                         "type": "boolean"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "AddressBookResponse": {
                 "description": "The saved addresses of the customer, the default first, then the oldest first; at most 20.",
@@ -8921,7 +9232,8 @@
                         }
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "MeResponse": {
                 "description": "The customer identified by the access token.",
@@ -8946,7 +9258,8 @@
                         "example": "Jan Kowalski"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "WishlistResponse": {
                 "description": "The favourite products of the customer, the newest first; at most 500.",
@@ -8963,7 +9276,8 @@
                         "maxItems": 500
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "PickupPointResponse": {
                 "description": "A pickup point.",
@@ -8991,7 +9305,7 @@
                     },
                     "street": {
                         "type": "string",
-                        "example": "ul. D\u0142uga 5"
+                        "example": "ul. Długa 5"
                     },
                     "postalCode": {
                         "type": "string",
@@ -9003,10 +9317,11 @@
                     },
                     "openingHours": {
                         "type": "string",
-                        "example": "ca\u0142odobowo"
+                        "example": "całodobowo"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             },
             "BillingDetailsResponse": {
                 "description": "The remembered billing details of the customer, which the checkout fills its other billing details with.",
@@ -9030,7 +9345,7 @@
                     },
                     "name": {
                         "type": "string",
-                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o."
+                        "example": "Firma Żółw sp. z o.o."
                     },
                     "nip": {
                         "description": "Ten digits for a company, null for a person.",
@@ -9040,7 +9355,7 @@
                     },
                     "street": {
                         "type": "string",
-                        "example": "ul. D\u0142uga 5/3"
+                        "example": "ul. Długa 5/3"
                     },
                     "postalCode": {
                         "type": "string",
@@ -9056,7 +9371,8 @@
                         "example": "PL"
                     }
                 },
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false
             }
         },
         "securitySchemes": {

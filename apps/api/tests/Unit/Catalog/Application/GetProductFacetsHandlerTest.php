@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application;
 
 use App\Catalog\Application\Query\CategoryFacet;
+use App\Catalog\Application\Query\CategoryTreeCache;
 use App\Catalog\Application\Query\GetProductFacets;
 use App\Catalog\Application\Query\GetProductFacetsHandler;
 use App\Catalog\Application\Query\ListingCategories;
@@ -20,6 +21,7 @@ use App\Catalog\Domain\Category\CategoryName;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
+use App\Tests\Support\InMemory\InMemoryCategoryTreeVersion;
 use PHPUnit\Framework\TestCase;
 
 final class GetProductFacetsHandlerTest extends TestCase
@@ -126,13 +128,14 @@ final class GetProductFacetsHandlerTest extends TestCase
         $options = [new OptionFacet('Kolor', [new OptionValue('czarne', 3), new OptionValue('biały', 0)])];
         $brands = [new OptionValue('Nike', 2), new OptionValue('Adidas', 0)];
         $parameters = [new OptionFacet('Materiał', [new OptionValue('skóra', 2)])];
-        $search = new FakeProductSearch([], 3, new SearchFacets([], $options, new PriceRange(9900, 24900), 2, $brands, $parameters));
+        $search = new FakeProductSearch([], 3, new SearchFacets([], $options, new PriceRange(9900, 24900), 2, $brands, $parameters, 3, 3));
 
         $facets = $this->handle($search, new GetProductFacets(null));
 
         self::assertSame($options, $facets->options);
         self::assertEquals(new PriceRange(9900, 24900), $facets->price);
         self::assertSame(2, $facets->availableCount);
+        self::assertSame([3, 3], [$facets->total, $facets->reachable]);
         self::assertSame($brands, $facets->brands);
         self::assertEquals([new ParameterFacet('Materiał', [new OptionValue('skóra', 2)])], $facets->parameters);
     }
@@ -149,6 +152,6 @@ final class GetProductFacetsHandlerTest extends TestCase
         $categories->save($running);
         $categories->save(Category::createChild(CategoryId::fromString(self::GRANDCHILD), CategoryName::of('Górskie'), new CategorySlug('gorskie'), $trekking));
 
-        return (new GetProductFacetsHandler($search, new ListingCategories($categories)))($query);
+        return (new GetProductFacetsHandler($search, new ListingCategories(new CategoryTreeCache($categories, new InMemoryCategoryTreeVersion()))))($query);
     }
 }

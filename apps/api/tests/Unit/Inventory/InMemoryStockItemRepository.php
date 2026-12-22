@@ -78,7 +78,14 @@ final class InMemoryStockItemRepository implements StockItemRepository
         return $this->found($ids, false);
     }
 
-    public function save(StockItem $item): void
+    public function save(StockItem ...$items): void
+    {
+        foreach ($items as $item) {
+            $this->saveOne($item);
+        }
+    }
+
+    private function saveOne(StockItem $item): void
     {
         $movements = $item->releaseMovements();
         if ([] === $movements) {

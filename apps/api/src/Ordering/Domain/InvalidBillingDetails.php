@@ -47,6 +47,11 @@ final class InvalidBillingDetails extends \DomainException implements InvalidInp
         return new self('nip', 'NIP musi mieć 10 cyfr.');
     }
 
+    public static function nipTaxOfficeCode(): self
+    {
+        return new self('nip', 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.');
+    }
+
     public static function nipChecksum(): self
     {
         return new self('nip', 'NIP ma niepoprawną sumę kontrolną.');

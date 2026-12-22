@@ -14,6 +14,7 @@ use App\Cart\Application\ProductData;
 use App\Cart\Domain\CartId;
 use App\Cart\Domain\CartLine;
 use App\Cart\Domain\Currency;
+use App\Cart\Domain\ProductOffer;
 use App\Cart\Domain\Purchasability;
 
 /**
@@ -35,28 +36,79 @@ final readonly class CartViewBuilder
      */
     public function build(?CartId $id, array $lines, ProductData $data, ?string $discountCode = null): CartView
     {
-        $states = [];
         $purchasable = [];
-        $itemCount = 0;
-        foreach ($lines as $line) {
-            $variantId = $line->variantId();
-            $quantity = $line->quantity()->value();
-            $state = null === $data->summary($variantId)
-                ? CartLineState::UnavailableProduct
-                : match ($data->offerFor($variantId)->purchasability($quantity)) {
-                    Purchasability::NoPrice => CartLineState::NoPrice,
-                    Purchasability::OutOfStock => CartLineState::OutOfStock,
-                    Purchasability::InsufficientStock => CartLineState::InsufficientStock,
-                    Purchasability::Purchasable => CartLineState::Purchasable,
-                };
+        foreach (self::states($lines, $data) as $index => $state) {
             if (CartLineState::Purchasable === $state) {
-                $purchasable[] = new CartQuoteLine($variantId, $quantity);
+                $purchasable[] = new CartQuoteLine($lines[$index]->variantId(), $lines[$index]->quantity()->value());
             }
-            $states[] = $state;
-            $itemCount += $quantity;
         }
         $methods = [] === $purchasable ? [] : $this->delivery->methods();
         $quote = [] === $purchasable ? null : $this->quote->quote($purchasable, $discountCode, $methods);
+
+        return $this->view($id, $lines, $data, $quote, $methods);
+    }
+
+    /**
+     * The view of a cart that is only read, with one question to Pricing: the lines of known variants with enough
+     * available units (purchasable once they have a price, by ProductOffer) are quoted, the other lines are priced only.
+     * A quoted line without an effective price is left out of the quote and has no price, so the states and the
+     * totals are those of build() with the prices of the same read.
+     *
+     * @param list<CartLine> $lines        in the order they were added
+     * @param ProductData    $data         without prices (ProductDataLoader::loadWithoutPrices())
+     * @param string|null    $discountCode the code of the preview, as typed
+     */
+    public function read(?CartId $id, array $lines, ProductData $data, ?string $discountCode = null): CartView
+    {
+        if ([] === $lines) {
+            return $this->view($id, $lines, $data, null, []);
+        }
+        $quoted = [];
+        $pricedOnly = [];
+        foreach ($lines as $line) {
+            $variantId = $line->variantId();
+            $quantity = $line->quantity()->value();
+            if (null !== $data->summary($variantId) && Purchasability::Purchasable === new ProductOffer(true, $data->available($variantId))->purchasability($quantity)) {
+                $quoted[] = new CartQuoteLine($variantId, $quantity);
+            } else {
+                $pricedOnly[] = $variantId;
+            }
+        }
+        $methods = [] === $quoted ? [] : $this->delivery->methods();
+        $quote = $this->quote->quote($quoted, [] === $quoted ? null : $discountCode, $methods, $pricedOnly);
+        $prices = $quote->pricedOnly;
+        foreach ($quote->lines as $variantId => $line) {
+            $prices[$variantId] = $line->unitGross;
+        }
+
+        return $this->view($id, $lines, $data->withPrices($prices), [] === $quoted ? null : $quote, $methods);
+    }
+
+    /**
+     * @param list<CartLine> $lines
+     *
+     * @return list<CartLineState>
+     */
+    private static function states(array $lines, ProductData $data): array
+    {
+        return array_map(static fn (CartLine $line): CartLineState => null === $data->summary($line->variantId())
+            ? CartLineState::UnavailableProduct
+            : match ($data->offerFor($line->variantId())->purchasability($line->quantity()->value())) {
+                Purchasability::NoPrice => CartLineState::NoPrice,
+                Purchasability::OutOfStock => CartLineState::OutOfStock,
+                Purchasability::InsufficientStock => CartLineState::InsufficientStock,
+                Purchasability::Purchasable => CartLineState::Purchasable,
+            }, $lines);
+    }
+
+    /**
+     * @param list<CartLine>           $lines
+     * @param list<CartDeliveryOption> $methods
+     */
+    private function view(?CartId $id, array $lines, ProductData $data, ?CartQuoteResult $quote, array $methods): CartView
+    {
+        $states = self::states($lines, $data);
+        $itemCount = array_sum(array_map(static fn (CartLine $line): int => $line->quantity()->value(), $lines));
 
         $views = [];
         $excluded = false;

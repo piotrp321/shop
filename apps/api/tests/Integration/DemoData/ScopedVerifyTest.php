@@ -9,7 +9,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 
 /**
- * demo-data:verify --scoped (W13 after a measurement of docs/features/performance-program/plan.md): only what changed
+ * demo-data:verify --scoped (W13 after a measurement of docs/features/performance-program/spec.md): only what changed
  * after the last verification, relying on the record of a full one, and the orders that are neither of the generator nor
  * of the load scenario named in the violation.
  */
@@ -104,6 +104,21 @@ final class ScopedVerifyTest extends KernelTestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringContainsString('A paid order has no succeeded payment of its total: '.$number, $this->display($tester));
+    }
+
+    public function testItListsAnOrderPaidASecondTimeAfterTheVerification(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'paid' ORDER BY number LIMIT 1"));
+        $this->fullVerification();
+        // A second succeeded payment without a mark for a refund, made now.
+        $this->connection()->executeStatement("INSERT INTO payment_payment (id, order_id, provider, amount, currency, status, idempotency_key, request_fingerprint, created_at, completed_at, executed_at)
+             SELECT gen_random_uuid(), o.id, 'demo-card', o.total_gross, 'PLN', 'succeeded', 'second-'||o.id::text, repeat('0', 64), clock_timestamp(), clock_timestamp(), clock_timestamp() FROM ordering_order o WHERE o.number = ?", [$number]);
+
+        $tester = $this->scoped();
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('An order has two or more succeeded payments without a mark for a refund (paid twice): '.$number, $this->display($tester));
     }
 
     public function testItListsAVariantWithAMovementAfterTheVerificationThatIsNotItsStock(): void

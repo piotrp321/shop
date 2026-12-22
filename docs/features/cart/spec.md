@@ -140,7 +140,8 @@ Stałe domeny (jedyne miejsce tych reguł): `MAX_LINES = 50`, `MAX_QUANTITY = 99
 ### Widok koszyka (`CartView`)
 
 Budowany w warstwie aplikacji z koszyka i portów (`ProductCatalog`, `CartPrices`, `StockAvailability`), po jednym
-wywołaniu każdego portu dla wszystkich linii (`ProductDataLoader`; bez linii porty nie są wołane). Sumy i mapowanie
+wywołaniu każdego portu dla wszystkich linii (`ProductDataLoader`; bez linii porty nie są wołane). Odczyt koszyka
+(`GetCart`) nie woła `CartPrices`: ceny wszystkich linii daje ta sama wycena `CartQuote` (niżej). Sumy i mapowanie
 stanów linii są w jednej klasie (`CartViewBuilder`), testowanej jednostkowo. Sama reguła zakupu (cena, potem stan) jest
 tylko w `ProductOffer::purchasability` (`ProductData::offerFor`); widok rozstrzyga wyłącznie `unavailable_product`.
 Linia ma `variantId` i `product {productId, name, variantLabel, image}` z `GetVariantSummaries` (etykieta wariantu pusta
@@ -156,12 +157,18 @@ Stan linii, w kolejności priorytetu:
 | `insufficient_stock` | `quantity > available` |
 | `purchasable` | pozostałe |
 
-- Kupowalność (cena, potem stan) ustala `ProductOffer::purchasability()` z cenami z `CartPrices`. Linie `purchasable`
-  wycenia jedną wyceną port `CartQuote` (Pricing `QuoteBasket`, D9 w `docs/features/discount-codes/spec.md`) z kodem
-  odczytu: to dwa odczyty cen na widok (świadomie: kupowalność zależy od stanu, a rabat od zbioru linii kupowalnych);
-  na granicy promocji mogą się różnić, ale zamówienie bierze wycenę z chwili złożenia.
-- `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices` (gdy
-  jest). `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
+- Kupowalność (cena, potem stan) ustala `ProductOffer::purchasability()`. Linie `purchasable` wycenia jedną wyceną port
+  `CartQuote` (Pricing `QuoteBasket`, D9 w `docs/features/discount-codes/spec.md`) z kodem odczytu. Widok po zmianie
+  (dodanie, zmiana ilości, usunięcie, scalenie) bierze ceny do kupowalności z `CartPrices`: to dwa odczyty cen (domena
+  potrzebuje ceny przed zmianą, wycena dotyczy koszyka po niej); na granicy promocji mogą się różnić, ale zamówienie
+  bierze wycenę z chwili złożenia. Odczyt koszyka (`GetCart`, `CartViewBuilder::read()`) pyta Pricing raz: do wyceny
+  idą linie znanych wariantów z wystarczającym stanem (kupowalne, jeśli mają cenę: `ProductOffer` z ceną), pozostałe
+  linie jako warianty „tylko do wyceny” (`pricedOnly`); linia wyceny bez ceny skutecznej wypada z wyceny i ma stan
+  `no_price`, więc stany i sumy są te same co przy dwóch odczytach. Bez takiej linii wycena dostaje tylko warianty do
+  wyceny, bez kodu i bez metod dostawy (decyzja właściciela 2026-12-19, wariant A epiku POSTGRES-PERFORMANCE: kontrakt
+  Pricing rozszerzony minimalnie, wycena i reguły R10/R11 zostają w Pricing; komendy bez zmian).
+- `unitPrice`: dla `purchasable` cena skuteczna jednostkowa z wyceny, dla pozostałych cena brutto z `CartPrices`
+  (w `GetCart` cena skuteczna z `pricedOnly` tej samej wyceny), gdy jest. `lineTotal` = wartość linii przed kodem z wyceny (`grossBeforeDiscount`, cena jednostkowa × ilość) tylko dla
   `purchasable`; widok nie pokazuje rabatu linii, więc linie i wiersz kodu sumują się do `totals.gross`.
 - `cartPromotion {name, kind: percent|amount, value, amountGross} | null` (zastosowany rabat koszykowy) i `freeDelivery
   {name, kind: free_delivery, value: null, amountGross: null} | null` (promocja darmowej dostawy, którą wygrała
@@ -196,11 +203,17 @@ Kafelek produktu na liście sklepu pokazuje cenę „od” i dostępność produ
 oraz pozwala wybrać wariant (decyzje D6–D8 i E1–E3 w `docs/features/variants/spec.md`). Liczy to Cart, bo tu jest reguła
 zakupu i porty do Catalog, Pricing i Inventory.
 
-- Zapytanie `GetProductOffers(productIds, withLowestPriorPrice)` (1–48 id; inaczej `InvalidProductOffersQuery`,
-  `InvalidInput`) w `Cart_Application`: warianty z `ProductCatalog::variantsOf` (Catalog `ListProductVariants`), ceny
-  skuteczne z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą) i stany z poziomem z `StockAvailability`
-  (Inventory `GetStockLevels`), po jednym wywołaniu każdego portu dla wszystkich wariantów strony (bez wariantów ceny
-  i stany nie są pytane). Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
+- Zapytanie `GetProductOffers(productIds, withLowestPriorPrice)` (1–1000 id, `MAX_BATCH_PRODUCTS`; inaczej
+  `InvalidProductOffersQuery`, `InvalidInput`; endpoint sklepu przyjmuje najwyżej 48, `MAX_PRODUCTS`) w
+  `Cart_Application`: warianty z `ProductCatalog::variantsOf` (Catalog `ListProductVariants`), ceny skuteczne
+  z `CartPrices` (Pricing `GetCurrentPrices` z tą samą flagą i produktem każdego wariantu z `variantsOf`, żeby Pricing
+  czytał kategorie promocji po produktach, bez ponownego odczytu wariantów) i stany z poziomem z `StockAvailability` (Inventory
+  `GetStockLevels`). Każdy port dostaje najwyżej tyle, ile przyjmuje zapytanie, które woła (100 produktów, 4800
+  wariantów; stałe portów pilnuje `CartPortLimitsTest`), więc strona sklepu to jedno wywołanie każdego portu, a paczka
+  indeksu 500 produktów kilka wywołań `variantsOf` i zwykle po jednym cen i stanów (bez wariantów ceny i stany nie są
+  pytane). Ceny i stany idą grupami całych produktów (do 4800 wariantów): produkt nigdy nie jest dzielony między dwa
+  wywołania, bo każde czyta własną chwilę (zegar promocji, stan), a cena „od” i dostępność produktu muszą pochodzić
+  z jednej. Odczyt bez blokad. Flaga `withLowestPriorPrice` (cena Omnibus w promocjach) jest `true` dla
   endpointu ofert i `false` w `QueryBusProductOfferFacts` (indeks wyszukiwania dostaje cenę skuteczną bez Omnibusa;
   mapowanie indeksu bez zmian).
 - Wariant jest możliwy do kupienia, gdy `ProductOffer::purchasability(1)` = `Purchasable` (aktualna cena i
@@ -346,8 +359,8 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 |---|---|---|
 | `ProductCatalog::summaries(variantIds)` → `VariantSummary {variantId, productId, name, label, image}` | `QueryBusProductCatalog` | Catalog `GetVariantSummaries` |
 | `ProductCatalog::variantsOf(productIds)` → `ProductVariants {productId, variantAxes, variants: [{variantId, label}]}` | `QueryBusProductCatalog` | Catalog `ListProductVariants` |
-| `CartPrices::current(variantIds, withLowestPriorPrice = false)` → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
-| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie)}` (1–50 linii `purchasable`) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
+| `CartPrices::current(variantIds, withLowestPriorPrice = false, products = [])` (`products`: produkt wariantu po id wariantu, gdy wołający go ma) → `CartPrice {variantId, gross: Money, regularGross: Money, promotion: VariantPromotion {endsAt, lowestPriorGross: Money\|null}\|null}` | `QueryBusCartPrices` | Pricing `GetCurrentPrices` |
+| `CartQuote::quote(lines {variantId, quantity}, discountCode, methods, pricedOnly)` → `CartQuoteResult {lines: {unitGross, grossBeforeDiscount} po wariancie, subtotalGross, discountGross, gross, discount, cartPromotion, freeDelivery, deliveries (koszt i brakująca kwota po metodzie), pricedOnly: cena brutto po wariancie}` (0–50 linii do wyceny i pozostałe linie koszyka `pricedOnly`, razem 1–50; bez linii nic nie jest wyceniane) | `QueryBusCartQuote` | Pricing `QuoteBasket` |
 | `CartDelivery::methods()` → `list<CartDeliveryOption {methodId, name, description, kind, priceGross, freeFromGross}>` (aktywne metody po pozycji, bez szablonu linku śledzenia; koszt liczy `CartQuote`) | `QueryBusCartDelivery` | Delivery `QuoteDelivery` |
 | `StockAvailability::of(variantIds)` → `VariantAvailability {variantId, available, level}` | `QueryBusStockAvailability` | Inventory `GetStockLevels` |
 | `CartReader::find(id)`, `findForCustomer(customerId)` | `DbalCartReader` | odczyt DBAL |
@@ -386,7 +399,7 @@ Gość (bez tokena; token wysłany mimo to i niepoprawny daje 401, a gdy nie da 
 
 | Endpoint | Sukces | Błędy |
 |---|---|---|
-| `POST /api/v1/guest-carts` | 201 `CartView` (pusty), nagłówek `Location`; ciało nie jest czytane | 429 limit zakładania koszyków z adresu (`guest_cart_create`) |
+| `POST /api/v1/guest-carts`, ciało nieobowiązkowe: `{variantId: uuid, quantity: int}` jak przy dodaniu | 201 `CartView`, nagłówek `Location`: bez ciała pusty koszyk, z ciałem koszyk z tą jedną linią (założony i zapisany jednym zapisem) | z ciałem jak przy dodaniu: 400, 404 wariant, 409, 415, 422 (odrzucona linia nie zostawia koszyka); 429 limit zakładania koszyków z adresu (`guest_cart_create`), jedyny, który liczy pierwszą linię (nie liczy się do `guest_cart_write`) |
 | `GET /api/v1/guest-carts/{cartId}?discountCode=` | 200 `CartView` (z podglądem kodu) | 400 (kod nie jest tekstem, nie jest UTF-8 albo ma ponad 64 znaki), 404; 429 limit podglądów kodu z adresu (`discount_preview`, tylko odczyt z `discountCode` innym niż pusty napis) |
 | `GET /api/v1/guest-carts/{cartId}/summary` | 200 `{itemCount}` | 404 |
 | `POST /api/v1/guest-carts/{cartId}/items`, body `{variantId: uuid, quantity: int}` | 200 `CartView` | 400 treść nie jest poprawnym JSON-em; 404 koszyk albo wariant; 409 `CartLineQuantityLimit`, `CartLineLimit`, `ProductNotPurchasable`, `InsufficientStock`; 415 treść inna niż JSON; 422 (z `violations`, komunikaty w punkcie „Komunikaty 422” niżej); 429 limit zmian koszyków gościa z adresu (`guest_cart_write`, wspólny dla dodania, zmiany i usunięcia) |
@@ -477,6 +490,16 @@ zwracana.
   odnawiane przy każdym udanym zapisie. Podpis nie szyfruje wartości: identyfikator jest czytelny dla każdego, kto ma
   ciasteczko (np. w narzędziach przeglądarki). Podpis odrzuca wartości, których nie wydał sklep, zanim trafią do API,
   a `HttpOnly` chroni przed odczytem z JavaScriptu. Ważność koszyka rozstrzyga API (`expires_at`).
+- Ciasteczko `store_present` (znacznik obecności): wartość `1`, bez `HttpOnly` (czyta je skrypt nagłówka), `SameSite=Lax`,
+  `Path=/`, `Secure` jak wyżej, `Max-Age` 30 dni. Niczego nie autoryzuje i nie niesie danych: mówi tylko, że przeglądarka
+  może mieć koszyk albo sesję, więc nagłówek ma zapytać o `/api/cart/summary`. Ustawia je `/auth/callback` po zalogowaniu
+  i BFF koszyka przy każdej odpowiedzi (poza 503), która widzi sesję albo koszyk; odnawia je każdy `summary`. Usuwa je
+  `summary` albo komenda koszyka, która nie widzi ani sesji, ani ciasteczka koszyka (po wylogowaniu, złożeniu zamówienia
+  i końcu sesji znacznik zostaje do następnego `summary`, który go zdejmuje: kosztuje to jedno żądanie więcej). Brak
+  znacznika przy istniejącym koszyku albo sesji (ciasteczka sprzed wdrożenia znacznika, ręcznie usunięte ciasteczko)
+  naprawia pierwsze żądanie koszyka (BFF ustawia znacznik, nagłówek pokaże właściwy stan przy następnym załadowaniu
+  strony); do tego czasu nagłówek pokazuje stan gościa. To znane ograniczenie, bo nagłówek bez znacznika nie wysyła
+  żądania i przeglądarka nie może sprawdzić ciasteczek `HttpOnly`.
 - Ciasteczko `store_cart_notice`: znacznik `merge_truncated`, podpisane, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure`
   jak wyżej, `Max-Age` 5 minut.
 - Route handlery w `app/api/cart/` (odpowiedzi `Cache-Control: private, no-store`), owinięte w `withCartDeps`
@@ -510,8 +533,9 @@ zwracana.
      zostawia ciasteczko, trafia do logu (`logFailure`) i operacja idzie dalej na koszyku klienta; 401 scalenia kończy
      sesję (jak 401 każdego wywołania API), ciasteczko zostaje. Koszyk gościa, który zniknął (wygasły, scalony), załatwia
      samo scalenie: odpowiada `nothing_to_merge` albo `already_merged` i ciasteczko jest czyszczone.
-  2. Bez sesji: koszyk gościa z `store_cart`. Pierwsze dodanie bez ciasteczka: `POST /guest-carts`, ustawienie
-     `store_cart`, potem dodanie. Odczyt i usunięcie bez ciasteczka: pusty koszyk bez wywołania API (`summary`:
+  2. Bez sesji: koszyk gościa z `store_cart`. Pierwsze dodanie bez ciasteczka: jedno `POST /guest-carts` z linią
+     w ciele (koszyk powstaje razem z linią, odmowa 404, 409 albo 422 nie zostawia koszyka ani ciasteczka), ustawienie
+     `store_cart`. Odczyt i usunięcie bez ciasteczka: pusty koszyk bez wywołania API (`summary`:
      `itemCount = 0`, `notice = null`); zmiana ilości bez ciasteczka: 404 „Tej pozycji nie ma w koszyku.”.
   3. `store_cart` bez poprawnego podpisu albo z podpisaną wartością, która nie jest UUID: ciasteczko usuwane, jak brak
      ciasteczka (przy sesji bez scalania).
@@ -564,12 +588,16 @@ zwracana.
   `aria-disabled` (nie `disabled`, więc fokus zostaje na nim, na karcie produktu też), także gdy wybór zmieni się w jego
   trakcie; komunikat „Dodano do koszyka” dotyczy tylko wariantu, dla którego powstał. HTML
   katalogu nie zależy od sesji.
-- `HeaderSession` w nagłówku czyta `/api/cart/summary`; `CartLink` to link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
+- `HeaderSession` w nagłówku czyta `/api/cart/summary` tylko, gdy jest ciasteczko `store_present`; bez niego (gość bez
+  koszyka i sesji) nie wysyła żądania i pokazuje licznik 0 oraz brak sesji, tak jak odpowiedź `summary` dla gościa;
+  `CartLink` to link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
   błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `HeaderSession` podaje komponentowi konta
   w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
   pochodzi z `GET /auth/session`.
-- Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
+- Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Powłoka
+  (HTML) jest taka sama dla każdego, więc trzyma ją Varnish (`docs/features/frontend-cache/spec.md`, F1); strona czeka na
+  drzewo kategorii jak strona katalogu i nie czyta ciasteczek ani nagłówków. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;
   wartość niebędąca liczbą całkowitą 1–99 albo bez zmiany wraca do bieżącej ilości bez żądania; liczba całkowita ponad 99
@@ -742,7 +770,7 @@ Każda linia z etykietą ma „Usuń”; zmniejszenie ilości jest zawsze możli
   ceny, brak wariantów możliwych do kupienia (`fromGross = null`, `out_of_stock`), najlepszy poziom, `fromPromotion`
   wariantu ceny „od” (także remis cen i tańszy wariant w promocji, którego nie da się kupić).
 - `GetProductOffersHandler`: oferta na każde żądane id w kolejności żądania, produkt nieznany, jedno wywołanie
-  każdego portu, 0, 49 i niepoprawne id, wariant w promocji (`regularGross`, `promotion`, `fromPromotion`) i flaga
+  każdego portu, 0, 1001 i niepoprawne id, podział wywołań portów według ich limitów, wariant w promocji (`regularGross`, `promotion`, `fromPromotion`) i flaga
   `withLowestPriorPrice` przekazana do `CartPrices`; `QueryBusProductOfferFacts` pyta bez flagi.
 
 ### Integracyjne (PostgreSQL)
@@ -757,8 +785,10 @@ W `apps/api/tests/Integration`:
   Omnibus tylko z flagą; wycena `QueryBusCartQuote` z kodem zastosowanym, odrzuconym i pustym, linia bez ceny pominięta)
   i Inventory na wariantach.
 - `Cart/ProductOfferFactsTest`: fakty indeksu z ceną skuteczną wariantu w promocji, bez zapytań Omnibusa.
-- `Cart/GetProductOffersTest`: 48 produktów po 100 wariantów z wariantem w promocji to sześć zapytań (warianty, ceny,
-  promocje aktywne, historia i promocje okna Omnibusa, stany).
+- `Cart/GetProductOffersTest`: 48 produktów po 100 wariantów z wariantem w promocji to osiem zapytań (warianty, ceny,
+  promocje aktywne wariantów i kategorii, historia i promocje okna Omnibusa wariantów i kategorii, stany); aktywna
+  promocja kategorii nadrzędnej (kategoria główna i dodatkowa produktu) daje cenę, cenę Omnibus z wcześniejszej promocji
+  tej kategorii i stany bez odczytu wariantów z Catalog poza `variantsOf`, ze stałą liczbą zapytań.
 - `Cart/MergeGuestCartTest`: wymuszony błąd w trakcie scalenia wycofuje całość (gość `open`, klient bez zmian, także
   przy pierwszym scaleniu klienta bez koszyka); **scalenie z wygasłym koszykiem klienta zapisanym w bazie: stare linie
   usunięte, zapisane tylko linie gościa, `expires_at` odnowione**.
@@ -816,6 +846,11 @@ Zakazane (brak reguły, Deptrac zgłasza błąd): `Catalog_*`, `Pricing_*`, `Inv
 
 ### Vitest (`apps/store`)
 
+- Znacznik `store_present` (`app/api/cart/presence.test.ts`, `app/auth/callback/route.test.ts`): ustawienie przy pierwszym dodaniu, przy
+  zalogowaniu i przy sesji bez znacznika, odnowienie przez `summary`, usunięcie przez `summary` bez koszyka i sesji,
+  przy zniszczonym albo sfałszowanym `store_cart`, po scaleniu przy zalogowaniu (zostaje: sesja), po 503 bez zmiany,
+  po wylogowaniu i 401 (zostaje do następnego `summary`), drugie okno z ciasteczkiem; `HeaderSession` bez znacznika
+  nie wysyła żądań.
 - BFF (`app/api/cart/**/route.test.ts`, `routes-unavailable.test.ts`, `src/cart/cookies.test.ts`): brak ciasteczka, gość, sesja, scalenie przed operacją (sukces usuwa `store_cart`, błąd go zostawia,
   `truncated` ustawia `store_cart_notice`), niepoprawny podpis, 404 gościa z jednym ponowieniem, 401 i 503 sesji,
   403 przy złym `Origin` i `Content-Type`, `no-store`, jednorazowy `notice`.

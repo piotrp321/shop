@@ -37,7 +37,9 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
 - Domena Pricing ma własne value objecty (`VariantId`, `TaxClass` jako kod tekstowy; `ProductId` w liście cen
   panelu, w porcie `ProductDirectory::taxClassOf` (`ProductTaxClass`) i w `RepriceProductPrices`) i nie importuje kodu Catalog. Adapter mapuje kod klasy z Catalog na `TaxClass`
   Pricing. Klasa podatkowa wariantu to klasa jego produktu.
-- Odczyt cen (`GetCurrentPrices`) czyta wyłącznie tabele Pricing (ceny, promocje, historia), bez odczytu z Catalog.
+- Odczyt cen (`GetCurrentPrices`) czyta tabele Pricing (ceny, promocje, historia), a z Catalog (port
+  `CatalogCategories`) tylko kategorie produktów, gdy działa promocja kategorii: po produktach (`GetProductCategories`),
+  gdy wołający poda produkt każdego wariantu w `productIds`, inaczej po wariantach (`GetVariantCategories`).
 - Każdy zapis zmiany ceny (panel, seed, przeliczenie po zmianie klasy) publikuje `VariantPriceChanged {variantId, source,
   occurredAt}`: `DoctrineVariantPriceRepository::save` wpisuje je do outboxu w transakcji zapisu ceny i historii, więc
   zapis odrzucony albo wycofany nie zostawia zdarzenia. Konsument `RefreshProductOnPriceChange` (`Pricing_Infrastructure`, transport `events`, handler
@@ -46,9 +48,9 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
   `seed` i `tax_reconciliation` (brutto, historia i oferta się nie zmieniają, a cache i indeks nie zawierają stawki ani
   netto) potwierdza bez unieważnienia i bez reindeksacji.
 - Granice okresów promocji publikują `PromotionPricesChanged {productId, source, occurredAt}`, jedno na produkt
-  promocji (niżej, „Granice promocji”). Konsumenci w `Pricing_Infrastructure` (transport `events`):
-  `ReindexProductOnPromotionChange` (reindeksacja produktu) i `InvalidateStorefrontOnPromotionChange` (unieważnienie
-  cache sklepu produktu); źródło `seed` potwierdzają bez skutku.
+  promocji (niżej, „Granice promocji”). Konsument w `Pricing_Infrastructure` (transport `events`):
+  `ReindexProductOnPromotionChange`, handler wsadowy (do 100 zdarzeń), reindeksuje produkty wsadu i unieważnia ich
+  cache sklepu; źródło `seed` potwierdza bez skutku.
 - Konsument `RepriceOnTaxClassChange` (`Pricing_Infrastructure`, transport `events`) przelicza ceny po zmianie klasy
   podatkowej produktu, a `ReconcileClassOnPriceChange` (ten sam transport, `VariantPriceChanged`) sprawdza klasę ceny po
   jej zatwierdzeniu (niżej, „Przeliczenie przy zmianie klasy”). Poza tym integracje w modularnym monolicie są synchroniczne.
@@ -251,10 +253,13 @@ Reguły i decyzje: `docs/features/discount-codes/spec.md` („Wycena koszyka i r
   `gmp_div_qr`), wyniki w `int`. Linia po rabacie `L_i = g_i − d_i`, netto i VAT z `PriceBreakdown::ofLineGross`;
   bez kodu `d_i = 0` i netto liczone z brutto linii, nie jako netto jednostkowe × ilość. Sumy (`net`, `vat`, `gross`)
   to sumy linii. `BasketQuote::withUnknownCode(lines, prices)`: kod nieznany, odrzucenie `invalid`.
-- `QuoteBasket(lines {variantId, quantity}, discountCode | null)` (`query.bus`): najpierw sprawdza zapytanie (1–50
-  linii, UUID, ilość 1–99, różne warianty, kod do 64 znaków; inaczej `InvalidBasketQuery`, `InvalidInput`), potem
-  czyta ceny skuteczne przez `CurrentEffectivePrices` (ten sam odczyt co `GetCurrentPrices`, bez Omnibusa: ceny
-  i promocje aktywne o `now` z zegara), kod przez `findByCode` i liczbę aktywnych użyć tylko dla kodu z limitem
+- `QuoteBasket(lines {variantId, quantity}, discountCode | null, deliveryOptions, pricedOnly)` (`query.bus`): najpierw
+  sprawdza zapytanie (0–50 linii i warianty „tylko do wyceny” `pricedOnly`, razem 1–50, UUID, ilość 1–99, każdy
+  wariant raz, kod do 64 znaków; inaczej `InvalidBasketQuery`, `InvalidInput`), potem czyta ceny skuteczne linii
+  i wariantów `pricedOnly` jednym odczytem `CurrentEffectivePrices` (ten sam odczyt co `GetCurrentPrices`, bez
+  Omnibusa: ceny i promocje aktywne o `now` z zegara). Warianty `pricedOnly` dostają tylko cenę skuteczną brutto
+  (`pricedOnly` wyniku, po wariancie, bez wariantów bez ceny skutecznej) i nie wchodzą do sum ani do bazy rabatów;
+  bez linii nic nie jest wyceniane (bez odczytu promocji koszykowych i kodu, sumy 0). Potem kod przez `findByCode` i liczbę aktywnych użyć tylko dla kodu z limitem
   (indeks częściowy). Kod pusty albo z samych białych znaków Unicode to brak kodu; tekst, który nie jest kodem (zły
   format, znak sterujący, bajty spoza UTF-8) albo którego nikt nie ma, to kod nieznany (`invalid`), nie błąd zapytania.
   Wynik `QuotedBasket {lines, subtotalGross, discountGross, net, vat, gross, currency, discount {codeId, code, kind,
@@ -333,11 +338,18 @@ Pricing:
     (`PriceModifiedConcurrently`, `Conflict`). Wersję sprawdza handler, a przy zapisie dodatkowo `#[Version]` i PK,
     więc równoległe zapisy tej samej wersji lub dwa równoległe pierwsze zapisy kończą się jednym sukcesem i 409.
   - Istniejąca cena: `changeGross` z bieżącą stawką klasy ceny (zapis naprawia też nieaktualną stawkę, jednym wpisem).
-- `GetCurrentPrices(variantIds, withLowestPriorPrice = false)` (1–4800 id, czyli 48 produktów po 100 wariantów)
+- `GetCurrentPrices(variantIds, withLowestPriorPrice = false, productIds = [])` (1–4800 id, czyli 48 produktów po 100
+  wariantów; `productIds` to opcjonalna mapa id wariantu → id produktu, najwyżej 4800 wpisów, zły UUID w kluczu albo
+  wartości daje `InvalidCurrentPricesQuery`)
   - Zapytanie o ceny `WHERE variant_id = ANY(:ids)` i, gdy jest aktualna cena, zapytanie o promocje aktywne teraz
     (`ActivePromotions`, zegar `Clock`); oba w `CurrentEffectivePrices`, wspólnym z `QuoteBasket`. Z flagą `withLowestPriorPrice` i wariantem w promocji jeszcze dwa zapytania
     (`OmnibusHistory`: historia i promocje okien); bez flagi żadnego z nich. Flagę podaje tylko oferta listy dla
     endpointu sklepu; koszyk, zamówienie i indeks wyszukiwania jej nie podają.
+  - `productIds` podaje oferta listy (Cart ma produkty wariantów z Catalog `ListProductVariants`). Gdy mapa obejmuje
+    każdy wariant żądania, kategorie promocji kategorii są czytane po produktach (`GetProductCategories`: klucz główny
+    `catalog_product` i indeks `product_id` w `catalog_product_category`) zamiast po wariantach, a cena Omnibus bierze
+    produkty z mapy i nie czyta kategorii wariantów wcale; mapa bez któregoś wariantu jest pomijana (odczyt po
+    wariantach). Wynik jest ten sam: produkt wariantu się nie zmienia.
   - Zwraca `PriceSnapshot {variantId, taxClass, vatRateBp, net, vat, gross, currency, version, regularGross,
     promotion}` wyłącznie dla wariantów z ceną skuteczną (`EffectivePrice`), w kolejności żądania (powtórzone id raz).
     `net`, `vat` i `gross` to cena skuteczna (w promocji: promocyjna), `regularGross` cena katalogowa brutto, `version`

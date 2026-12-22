@@ -38,6 +38,10 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
     private const string PRODUCT_CATEGORY = 'Version20261129130000DropCatalogProductPostgresListIndexes';
     private const string ORDER_SEARCH_BIGRAMS = 'Version20261129100100IndexOrderSearchBigrams';
     private const string CUSTOMER_SEARCH_BIGRAMS = 'Version20261129100200IndexCustomerSearchBigrams';
+    private const string OFFER_PRODUCTS = 'Version20261221070000IndexCatalogProductOfferColumns';
+    private const string OFFER_VARIANTS = 'Version20261221070100IndexCatalogProductVariantOfferColumns';
+    private const string OFFER_STOCK = 'Version20261221070200IndexInventoryStockItemRead';
+    private const string OFFER_PRICES = 'Version20261221070300IndexPricingVariantPriceRead';
 
     private Connection $connection;
     private string $migrationClass = '';
@@ -100,6 +104,30 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
             'ordering_order',
             ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower(number || E'\\x1f' || email || E'\\x1f' || full_name)))"],
             ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower((((((number)::text || '\x1f'::text) || (email)::text) || '\x1f'::text) || (full_name)::text))))"],
+        ];
+        yield 'the covering index of the products of the offers' => [
+            self::OFFER_PRODUCTS,
+            'catalog_product',
+            ['catalog_product_offer_idx' => '(id) INCLUDE (primary_category_id, variant_axes, tax_class, status)'],
+            ['catalog_product_offer_idx' => 'USING btree (id) INCLUDE (primary_category_id, variant_axes, tax_class, status)'],
+        ];
+        yield 'the covering index of the variants of the offers' => [
+            self::OFFER_VARIANTS,
+            'catalog_product_variant',
+            ['catalog_product_variant_offer_idx' => '(product_id, "position") INCLUDE (id, option_values, sku)'],
+            ['catalog_product_variant_offer_idx' => 'USING btree (product_id, "position") INCLUDE (id, option_values, sku)'],
+        ];
+        yield 'the covering index of the stock of the offers' => [
+            self::OFFER_STOCK,
+            'inventory_stock_item',
+            ['inventory_stock_item_read_idx' => '(variant_id) INCLUDE (physical, reserved, version, updated_at)'],
+            ['inventory_stock_item_read_idx' => 'USING btree (variant_id) INCLUDE (physical, reserved, version, updated_at)'],
+        ];
+        yield 'the covering index of the prices of the offers' => [
+            self::OFFER_PRICES,
+            'pricing_variant_price',
+            ['pricing_variant_price_read_idx' => '(variant_id) INCLUDE (currency, gross_amount, net_amount, vat_amount, vat_rate_bp, tax_class, version, updated_at)'],
+            ['pricing_variant_price_read_idx' => 'USING btree (variant_id) INCLUDE (currency, gross_amount, net_amount, vat_amount, vat_rate_bp, tax_class, version, updated_at)'],
         ];
         yield 'the customer indexes of the bigrams of the search by fragment' => [
             self::CUSTOMER_SEARCH_BIGRAMS,

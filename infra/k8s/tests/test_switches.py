@@ -56,7 +56,7 @@ def flows(public, standard):
 
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
-        # Both Deployments of the store image: `/api/site`, which reads them, is served by store-checkout (overload-protection R6).
+        # Both Deployments of the store image: both render them into the HTML of their pages.
         for case, (demo, accounts, _, _) in SWITCHES.items():
             for deployment in STORE_DEPLOYMENTS:
                 env = env_of(containers(by_logical(case, "Deployment")[deployment])[0])

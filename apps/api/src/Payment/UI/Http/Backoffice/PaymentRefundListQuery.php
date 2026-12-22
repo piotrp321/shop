@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Payment\UI\Http\Backoffice;
 
 use App\Payment\Application\Query\ListPaymentRefunds;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -24,7 +23,6 @@ final class PaymentRefundListQuery
 
     public function __construct(
         // A string checked by validateState; `pending` when not given.
-        #[OA\Property(type: 'string', enum: self::STATES, default: 'pending')]
         public readonly mixed $state = 'pending',
         #[Assert\Length(min: 1, max: self::MAX_CURSOR_LENGTH)]
         public readonly ?string $after = null,

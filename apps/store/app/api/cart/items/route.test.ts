@@ -5,7 +5,6 @@ import { getCartDeps } from "@/cart/deps";
 import {
   cartRequest,
   cartTestDeps,
-  emptyView,
   GUEST_CART_ID,
   isCleared,
   mergeAnswer,
@@ -33,11 +32,10 @@ beforeEach(() => {
 
 const BODY = { variantId: VARIANT_ID, quantity: 1 };
 const GUEST_ITEMS = `/api/v1/guest-carts/${GUEST_CART_ID}/items`;
-const NEW_GUEST_ITEMS = `/api/v1/guest-carts/${NEW_GUEST_CART_ID}/items`;
 const GUEST_SUMMARY = `/api/v1/guest-carts/${GUEST_CART_ID}/summary`;
 
 const add = (options: Parameters<typeof cartRequest>[2] = { body: BODY }) => POST(cartRequest("POST", "/api/cart/items", options));
-const createsGuestCart = () => setup.answer("POST", "/api/v1/guest-carts", () => Response.json(emptyView(NEW_GUEST_CART_ID), { status: 201 }));
+const createsGuestCart = () => setup.answer("POST", "/api/v1/guest-carts", () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID), { status: 201 }));
 
 describe("POST /api/cart/items: request checks", () => {
   it("accepts application/json with a charset", async () => {
@@ -63,15 +61,14 @@ describe("POST /api/cart/items: request checks", () => {
 });
 
 describe("POST /api/cart/items as a guest", () => {
-  it("creates the guest cart on the first add and sets the signed cookie", async () => {
+  it("creates the guest cart with its first line in one request and sets the signed cookie", async () => {
     createsGuestCart();
-    setup.answer("POST", NEW_GUEST_ITEMS, () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID)));
     const response = await add();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(viewWithOneLine(NEW_GUEST_CART_ID));
-    expect(setup.calls.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /api/v1/guest-carts", `POST ${NEW_GUEST_ITEMS}`]);
-    expect(setup.calls[1].body).toEqual(BODY);
+    expect(setup.calls.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /api/v1/guest-carts"]);
+    expect(setup.calls[0].body).toEqual(BODY);
     expect(setup.calls.every((call) => call.authorization === null)).toBe(true);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
 
@@ -84,13 +81,18 @@ describe("POST /api/cart/items as a guest", () => {
     expect(cookie).not.toContain("Secure");
   });
 
-  it("keeps the cookie of a cart that was created even when the add is refused", async () => {
-    createsGuestCart();
-    setup.answer("POST", NEW_GUEST_ITEMS, () => problem(409, "Ten produkt jest chwilowo niedostępny w sprzedaży."));
+  it.each([
+    [404, "Produkt nie jest już dostępny."],
+    [409, "Ten produkt jest chwilowo niedostępny w sprzedaży."],
+    [422, "Quantity must be between 1 and 99."],
+  ])("makes no cart and sets no cookie when the API refuses the first line with %s", async (status, detail) => {
+    setup.answer("POST", "/api/v1/guest-carts", () => problem(status, detail));
     const response = await add();
 
-    expect(response.status).toBe(409);
-    expect(setCookie(response, CART_COOKIE)).toContain(signValue(NEW_GUEST_CART_ID, testConfig.sessionSecret));
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ detail });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(setup.calls).toHaveLength(1);
   });
 
   it("adds to the cart of the cookie and renews the cookie", async () => {
@@ -106,11 +108,10 @@ describe("POST /api/cart/items as a guest", () => {
 
   it("clears a forged cookie and starts a new cart", async () => {
     createsGuestCart();
-    setup.answer("POST", NEW_GUEST_ITEMS, () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID)));
     const response = await add({ body: BODY, cookie: `${CART_COOKIE}=${GUEST_CART_ID}.forged` });
 
     expect(response.status).toBe(200);
-    expect(setup.calls.map((call) => call.path)).toEqual(["/api/v1/guest-carts", NEW_GUEST_ITEMS]);
+    expect(setup.calls.map((call) => call.path)).toEqual(["/api/v1/guest-carts"]);
     expect(setCookie(response, CART_COOKIE)).toContain(signValue(NEW_GUEST_CART_ID, testConfig.sessionSecret));
   });
 
@@ -118,7 +119,6 @@ describe("POST /api/cart/items as a guest", () => {
     setup.answer("POST", GUEST_ITEMS, () => problem(404, "Koszyk nie jest już dostępny."));
     setup.answer("GET", GUEST_SUMMARY, () => problem(404, "Koszyk nie jest już dostępny."));
     createsGuestCart();
-    setup.answer("POST", NEW_GUEST_ITEMS, () => Response.json(viewWithOneLine(NEW_GUEST_CART_ID)));
     const response = await add({ body: BODY, cookie: signedCartCookie(GUEST_CART_ID) });
 
     expect(response.status).toBe(200);
@@ -126,7 +126,6 @@ describe("POST /api/cart/items as a guest", () => {
       `POST ${GUEST_ITEMS}`,
       `GET ${GUEST_SUMMARY}`,
       "POST /api/v1/guest-carts",
-      `POST ${NEW_GUEST_ITEMS}`,
     ]);
     const cookies = response.headers.getSetCookie().filter((cookie) => cookie.startsWith(`${CART_COOKIE}=`));
     expect(cookies).toHaveLength(1);
@@ -136,13 +135,12 @@ describe("POST /api/cart/items as a guest", () => {
   it("does not retry more than once", async () => {
     setup.answer("POST", GUEST_ITEMS, () => problem(404, "Koszyk nie jest już dostępny."));
     setup.answer("GET", GUEST_SUMMARY, () => problem(404));
-    createsGuestCart();
-    setup.answer("POST", NEW_GUEST_ITEMS, () => problem(404, "Produkt nie jest już dostępny."));
+    setup.answer("POST", "/api/v1/guest-carts", () => problem(404, "Produkt nie jest już dostępny."));
     const response = await add({ body: BODY, cookie: signedCartCookie(GUEST_CART_ID) });
 
     expect(response.status).toBe(404);
     expect((await response.json()).detail).toBe("Produkt nie jest już dostępny.");
-    expect(setup.calls).toHaveLength(4);
+    expect(setup.calls).toHaveLength(3);
   });
 
   it("passes a 404 of the product through and keeps the cookie when the cart exists", async () => {

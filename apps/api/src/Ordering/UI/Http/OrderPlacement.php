@@ -108,7 +108,7 @@ final readonly class OrderPlacement
     }
 
     /**
-     * The OrderView schema of the specification (nelmio_api_doc.yaml), `placedAt` and `paymentDeadline` in RFC 3339
+     * The OrderView schema of openapi.json, `placedAt` and `paymentDeadline` in RFC 3339
      * and UTC; `accessToken` only for a guest (null for a customer).
      *
      * @return array<string, mixed>

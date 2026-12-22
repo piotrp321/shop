@@ -1,5 +1,5 @@
 {{- /*
-The diagnostic API (docs/features/performance-program/plan.md, "Proces"): the image profiler of the same revision (the code of
+The diagnostic API (docs/features/performance-program/spec.md, "Proces"): the image profiler of the same revision (the code of
 api with the Symfony Profiler and SPX, APP_ENV=profiler) on the databases and services of the shop, for single requests that
 someone profiles on demand. It serves no traffic of the shop: no Service, no Ingress, and no row of network-policies.yaml lets a pod
 in (the node is let in always), so the API, the Symfony Profiler and SPX answer only the pod itself, /health aside (DIAGNOSTIC_FROM in Caddy, the address check of
@@ -20,8 +20,6 @@ env:
   # A kernel per request (values.yaml, api.phpMode): SPX profiles a whole script, in the worker mode hundreds of requests.
   - name: API_PHP_MODE
     value: classic
-  - name: PROFILER_DIR
-    value: /var/profiler/symfony
   # The Symfony Profiler answers only the pod itself (a port-forward), apps/api/docker/frankenphp/Caddyfile.
   - name: DIAGNOSTIC_FROM
     value: "127.0.0.1/8 ::1"

@@ -228,7 +228,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<returnId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
+| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak o warianty `GetVariants`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<returnId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
 
 ### Migracja i wdrożenie (D4)
 
@@ -369,7 +369,7 @@ Zmiana dodaje wymagane pole do żądań API panelu, więc w tym samym zadaniu zm
 - okna stanów w `apps/admin/src/inventory`;
 - okno zwrotu zamówienia.
 
-Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) idą w tym samym commicie co zmiana API.
+Zmiana dokumentu OpenAPI i klienci TS (`make api-client`) idą w tym samym commicie co zmiana API.
 
 ## Testy
 

@@ -219,10 +219,15 @@ final class DbalProductSearchSourceTest extends KernelTestCase
             ['id' => '10000000-0000-4000-8000-000000000002', 'values' => ['czarne', '42']],
             ['id' => '10000000-0000-4000-8000-000000000001', 'values' => ['Białe', '43']],
         ], $snapshot->variants);
-        // Every category of the product and every ancestor once; a sibling that is neither is not there.
+        // Every category of the product and every ancestor once, in the order of their paths (the collation of the
+        // column); a sibling that is neither is not there.
         $names = $snapshot->categoryNames;
         sort($names);
         self::assertSame(['Biegowe', 'Buty', 'Odzież', 'Sport', 'Wyprzedaż'], $names);
+        self::assertSame(
+            $this->connection->fetchFirstColumn('SELECT name FROM catalog_category WHERE name IN (?, ?, ?, ?, ?) ORDER BY path', $names),
+            $snapshot->categoryNames,
+        );
         self::assertEquals($snapshot, $this->source->find($product->id()->toString()));
     }
 
@@ -358,8 +363,9 @@ final class DbalProductSearchSourceTest extends KernelTestCase
             $after = [] === $page ? null : $page[array_key_last($page)]->id;
         } while (null !== $after);
 
-        // Pages of 2, 2, 1 products (the products and the list of filterable parameters) and the final empty page.
-        self::assertSame([2, 2, 2, 1], $perPage);
+        // Pages of 2, 2, 1 products (the products, the names of the categories on their paths and the list of
+        // filterable parameters) and the final empty page.
+        self::assertSame([3, 3, 3, 1], $perPage);
     }
 
     public function testFindReadsTheSameSnapshotAsThePageWithoutItsNeighbours(): void
@@ -406,7 +412,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->find('abc');
     }
 
-    public function testFindIssuesTheStatementOfTheProductAndTheOneOfTheFilterableParameters(): void
+    public function testFindIssuesTheStatementsOfTheProductTheCategoryNamesAndTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -415,7 +421,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->find($id);
 
-        self::assertSame(2, $counter->count() - $before);
+        self::assertSame(3, $counter->count() - $before);
     }
 
     public function testFindManyReadsTheSameSnapshotsAsThePageInIdOrder(): void
@@ -462,7 +468,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $this->source->findMany([$id, "abc') OR (1=1"]);
     }
 
-    public function testFindManyIssuesTheStatementOfTheProductsAndTheOneOfTheFilterableParameters(): void
+    public function testFindManyIssuesTheStatementsOfTheProductsTheCategoryNamesAndTheFilterableParameters(): void
     {
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
@@ -471,7 +477,7 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         $before = $counter->count();
         $this->source->findMany($ids);
 
-        self::assertSame(2, $counter->count() - $before);
+        self::assertSame(3, $counter->count() - $before);
     }
 
     public function testIdsAfterPagesThroughTheSameIdsAsThePage(): void

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Catalog\Application;
 use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
+use App\Catalog\Application\Query\CategoryTreeCache;
 use App\Catalog\Application\Query\ListingCategories;
 use App\Catalog\Application\Query\ListProducts;
 use App\Catalog\Application\Query\ListProductsHandler;
@@ -22,6 +23,7 @@ use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlug;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
+use App\Tests\Support\InMemory\InMemoryCategoryTreeVersion;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -90,6 +92,18 @@ final class ListProductsHandlerTest extends TestCase
         self::assertSame(self::CATEGORY, $search->lastCriteria->categoryId);
         self::assertSame(3, $search->lastCriteria->page);
         self::assertSame(2, $search->lastCriteria->perPage);
+    }
+
+    public function testAPageReadWithoutTheCountHasNeitherTheTotalNorThePageCount(): void
+    {
+        $search = new FakeProductSearch([self::document('Buty')], 412);
+
+        $page = $this->handle($search, new ListProducts(self::CATEGORY, 3, 2, count: false));
+
+        self::assertNull($page->total);
+        self::assertNull($page->pageCount);
+        self::assertSame(['id-Buty'], array_map(static fn (ProductListItem $item): string => $item->id, $page->items));
+        self::assertFalse($search->lastCriteria?->count);
     }
 
     /**
@@ -163,7 +177,7 @@ final class ListProductsHandlerTest extends TestCase
             {
                 return \sprintf('https://img.test/%s/%d/%s', $format->value, $width, $imageKey);
             }
-        }), new ListingCategories($categories)))($query);
+        }), new ListingCategories(new CategoryTreeCache($categories, new InMemoryCategoryTreeVersion()))))($query);
     }
 
     private static function document(string $name): ProductDocument

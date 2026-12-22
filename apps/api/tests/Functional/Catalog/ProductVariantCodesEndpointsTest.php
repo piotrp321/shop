@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Application\Event\ProductChanged;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\InputConformance\InputValues;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Event\OnFlushEventArgs;
@@ -37,6 +38,8 @@ final class ProductVariantCodesEndpointsTest extends WebTestCase
      */
     private static function rows(string $firstSku = ' but-m ', string $secondSku = "\u{00A0}BUT-L\u{200B}"): array
     {
+        ApiContract::acceptNonCanonicalInput('the codes are sent between white space the API trims');
+
         return [
             ['variantId' => null, 'values' => ['M'], 'sku' => $firstSku, 'ean' => "\u{3000}5901234123457 "],
             ['variantId' => null, 'values' => ['L'], 'sku' => $secondSku, 'ean' => '2000000000008'],

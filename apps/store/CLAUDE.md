@@ -26,6 +26,9 @@ blokuje ESLint.
   drzewo stron katalogu czyta `loadCategoryTreeForRequest()` (ścisły), a łagodny `loadMenuCategories()` tylko layout.
 - HTML strony katalogu nie zależy od sesji, nagłówków ani parametrów spoza listy F2 specyfikacji: klucz Varnisha to
   znormalizowany adres. Nowy parametr listingu dopisz do listy w VCL (`infra/varnish/default.vcl`) i do jej testu VTC.
+- Powłoka `/cart` jest też stroną Varnisha (`X-Shop-Page: cart`): czeka na `loadCategoryTreeForRequest()` jak strona
+  katalogu i nie czyta ciasteczek ani nagłówków; pozycje, liczniki i sesję czyta przeglądarka z BFF. Dane zależne od
+  klienta w jej renderze (także w `CartPage` po stronie serwera) psują cache dla wszystkich.
 - Adresy katalogu składają wyłącznie funkcje `src/catalog/catalog-href.ts` (rozbiór ścieżki też tam); nowa trasa
   w korzeniu `app/` to slug zarezerwowany: dopisz ją do `CategorySlug::RESERVED_AT_ROOT` w API i do wyjątków listingu
   w VCL.
@@ -58,6 +61,9 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
   nic nie jest wbudowane w obraz poza `NEXT_DEPLOYMENT_ID` (rewizja, `deploymentId` Next, podaje `deploy.yml`). Build
   nie woła API.
 - `compress: false`: kompresuje Cloudflare (`docs/adr/k3s-argo-cd.md`).
+- Limit sterty Node (`--max-old-space-size`) ustawia wyłącznie chart (`NODE_OPTIONS` Deploymentu `store`,
+  `docs/features/overload-protection/spec.md`); obraz i compose go nie ustawiają. Pomiar CPU renderu wiarygodny jest
+  tylko w kontenerze obrazu `prod` z `--memory=1536m` i tą opcją.
 - Mapy źródeł Sentry nigdy nie zostają w obrazie (skill `store-sentry`).
 
 ## Struktura i dane
@@ -70,9 +76,12 @@ HTML strony. Nie dodawaj dyrektywy skryptów ani nonce. Nagłówki nie zmieniaj�
 - `src/site.ts` (`STORE_NAME`) jest jedynym miejscem nazwy sklepu; nie wpisuj jej w komponentach ani metadanych.
 - Domyślnie Server Components; Client Component tylko tam, gdzie potrzebna jest interakcja.
 - HTML katalogu nie zależy od sesji: to, co zależy od zalogowania, ładuje Client Component w przeglądarce. Nowa rzecz
-  nagłówka zależna od sesji dochodzi do istniejącego żądania `/api/cart/summary`, nie do osobnego.
+  nagłówka zależna od sesji dochodzi do istniejącego żądania `/api/cart/summary`, nie do osobnego, i nie powstaje
+  bez znacznika obecności (`store_present`, niżej): gość bez koszyka i sesji nie wysyła żadnego żądania nagłówka.
 - Serwer woła API pod dwoma adresami: `API_CATALOG_URL` (Varnish; odczyty katalogu, brak zmiennej to błąd, bez obejścia
-  na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish).
+  na adres bezpośredni) i `API_INTERNAL_URL` (koszyk, kasa, konto, bezpośrednio, nigdy przez Varnish). Klient odczytów
+  katalogu to `createCatalogClient` (limit czasu i `Accept-Encoding: identity`): Varnish trzyma jedną kopię gzip
+  i rozpakowuje ją przy dostawie, więc sklep nie dekompresuje JSON-a.
 - Jedno wejście to jedno żądanie na endpoint: loadery owinięte w `React.cache` (skill `store-caching`).
 - Treść z panelu (`src/content/`, `GET /api/v1/content/…` przez `API_CATALOG_URL`; Varnish jej nie trzyma): odczyt
   ścisły jak w katalogu, strony informacyjne czytane przy każdym żądaniu. Tekst treści to czysty tekst: wyłącznie
@@ -101,8 +110,16 @@ Skill `store-bff`: wczytaj przed zmianą koszyka, kasy, logowania albo konta. Za
 - Fokus po odrzuceniu zamówienia: na komunikat (`role="alert"`, `tabIndex={-1}`), po 422 na pierwsze błędne pole.
 - `GET /auth/login` ma limit `STORE_LOGIN_RATE_LIMIT` (`docs/features/hardening/spec.md`, D4 i D5).
 - Token dostępu zamówienia gościa jest tylko we fragmencie adresu (`#`), nigdy w ścieżce ani zapytaniu.
-- Przełączniki wdrożenia (`GET /api/site`) czyta tylko przeglądarka (`SiteSwitchesProvider`); nie czytaj ich na
-  serwerze, żeby HTML był taki sam w każdym wdrożeniu.
+- Przełączniki wdrożenia (`readSiteSwitches`, `src/site-switches.ts`) czyta layout przy żądaniu i wpisuje do HTML
+  (`SiteSwitchesProvider`); przeglądarka nie robi osobnego żądania. HTML jest taki sam dla każdego klienta, a zmianę
+  zmiennych wprowadza purge `pages` po wdrożeniu (Job `purge-caches`). Nie czytaj w layoucie niczego, co zależy od
+  klienta.
+- Znacznik obecności `store_present` (`src/auth/presence.ts`, `src/lib/presence-marker.ts`): ciasteczko bez treści
+  (`1`), czytelne dla skryptu, ustawiane i czyszczone razem z ciasteczkami koszyka i sesji w BFF. Bez niego
+  `HeaderSession` nie woła `/api/cart/summary` (licznik 0, brak sesji, jak odpowiedź dla gościa). Niczego nie autoryzuje:
+  brakujący znacznik przy istniejącym koszyku albo sesji jest błędem (ukryty koszyk), więc BFF ustawia go przy każdej
+  odpowiedzi, która widzi koszyk albo sesję, a usuwa go tylko odczyt `summary` albo komenda koszyka, która nie widzi
+  żadnego z nich. Zalegający znacznik kosztuje jedno żądanie więcej, nie błąd.
 - Front niczego nie liczy i nie porównuje z zegarem przeglądarki; godziny formatuje jawnie w `Europe/Warsaw`.
 
 ## Sentry

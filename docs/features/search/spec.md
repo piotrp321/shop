@@ -4,7 +4,7 @@ Punkt 4 „Zakresu MVP” z `docs/vision.md`: wyszukiwarka i listing kategorii z
 dla wielu działów, breadcrumby i SEO listingu.
 
 Issues: #94. Model indeksu i zapytań: PERF-2 etap B programu wydajności
-(`docs/features/performance-program/plan.md`, decyzje właściciela z 2026-11-26; pomiary modelu:
+(`docs/features/performance-program/spec.md`, decyzje właściciela z 2026-11-26; pomiary modelu:
 `docs/reports/perf-2-search-model-2026-11-25.md`), decyzje M1–M8.
 Zakres: `apps/api/src/Catalog`, `infra/k8s/charts/shop`, `infra/k8s/environments`, `infra/k8s/README.md`, `load`, `apps/api/src/Cart/Infrastructure`, `apps/api/src/Pricing/Infrastructure`, `apps/api/src/Inventory/Infrastructure`, `apps/api/tests`, `apps/api/config`, `apps/api/fixtures/catalog.yaml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/store/src/catalog`, `apps/store/src/components/ui`, `apps/store/app`, `infra/docker-compose.yml`, `infra/elasticsearch`, `Makefile`, `.github/workflows/ci.yml`, `e2e/tests/catalog.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/cart-variants.spec.ts`, `e2e/tests/product-page.spec.ts`, `e2e/tests/search.spec.ts`, `e2e/tests/listing-filters.spec.ts`, `e2e/tests/site-header.spec.ts`, `e2e/support`, `docs/vision.md`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-page-metadata/spec.md`, `docs/features/catalog-unknown-category/spec.md`, `docs/features/product-page/spec.md`, `docs/features/variants/spec.md`
 
@@ -52,13 +52,13 @@ Poza zakresem:
 | A1 | Ceny i dostępność w indeksie: Catalog dostaje port `ProductOfferFacts`, którego adapter jest w `Cart_Infrastructure` i woła Cart `GetProductOffers` (ta sama reguła „możliwy do kupienia” i cena „od” co na kafelku). Catalog nie zależy od Pricing, Inventory ani Cart. |
 | A2 | Polska analiza tekstu przez oficjalną wtyczkę Elasticsearch `analysis-stempel`: własny obraz `infra/elasticsearch/Dockerfile` (`FROM` oficjalnego obrazu + instalacja wtyczki). |
 | A3 | Kategoria dostaje slug w domenie Catalog (`CategorySlug`, unikalny wśród rodzeństwa); ścieżkę slugów liczy odczyt drzewa, bez kolumny w bazie. Nazwa osi wariantu nie może zawierać `:` (reguła `VariantAxes`, potrzebna formatowi filtra). |
-| M1 | Model R: warunki i fasety liczone z pól produktu (tokeny), `nested` jednego poziomu tylko tam, gdzie cena musi należeć do tego samego wariantu co opcja. Równoważność z warunkiem „ten sam wariant” (S2) wynika z dwóch reguł domeny: wariant ma najwyżej 2 osie (`VariantAxes::MAX_AXES`), a krotki opcji wariantów jednego produktu są unikalne (`ProductVariants`, `DuplicateVariantValues`). Budowa dokumentu odrzuca produkt, który ich nie spełnia (`SearchIndexError`), zamiast liczyć go błędnie. |
+| M1 | Model R: warunki i fasety liczone z pól produktu (tokeny), `nested` jednego poziomu tylko tam, gdzie cena musi należeć do tego samego wariantu co opcja. Równoważność z warunkiem „ten sam wariant” (S2) wynika z dwóch reguł domeny: wariant ma najwyżej 2 osie (`VariantAxes::MAX_AXES`), a krotki opcji wariantów jednego produktu są unikalne (`ProductVariants`, `DuplicateVariantValues`). Budowa dokumentu odrzuca produkt, który ich nie spełnia (`SearchIndexError`), zamiast liczyć go błędnie. Fasety osi i wartości przy oknie ceny z tokenów produktu (tabela „Jak liczone”) wymagają jeszcze dwóch niezmienników: wszystkie warianty produktu mają te same osie (`ProductDocumentBuilder` zapisuje każdemu jedną listę osi produktu) i wariant bez ceny nie jest kupowalny (tokeny `buy_*`, `buy_prices` i `variants.gross` widzą te same warianty: `ProductFacetTokens` nie liczy wariantu bez ceny jako kupowalnego). |
 | M2 | Listing to dwa żądania API pobierane przez sklep równolegle (`docs/features/search-completeness/spec.md`, D1): strona (`GET /api/v1/products`: jedno `_msearch` z wyszukiwaniem strony i wyszukiwaniem liczby wyników `size: 0`) i fasety (`GET /api/v1/product-facets`: jedno `_msearch` z grupami agregacji pogrupowanymi według zestawu warunków, każda grupa `size: 0` z warunkami w `query`, i zakresem cen bez warunków opcji dwoma wyszukiwaniami „top 1”; z frazą jedno wyszukiwanie faset `size: 0` z grupami jako agregacjami). Fraza bez dokładnego trafienia daje w każdym z nich drugie takie żądanie z literówkami („Zapytanie”), tą samą regułą. Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (503 albo 500), nigdy częściowe fasety. |
-| M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
+| M3 | Indeks ma zawsze 4 shardy: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej). Zapytania dają na nich wynik jednego indeksu: dokładne fasety i marki (`shard_size` 10 000 każdego `terms`) i ranking „Trafność” z globalnych statystyk słów (`dfs_query_then_fetch`); uzasadnienie i pomiar w „Ryzyka i ograniczenia”. Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
 | M6 | Wyszukiwania faset i zakresu cen listingu korzystają z natywnego request cache Elasticsearcha (`request_cache: true` w nagłówku wyszukiwania `_msearch`; unieważniany przy odświeżeniu); strona z trafieniami ma `request_cache: false` (wpis głębokiej strony ma setki KB i wypycha fasety, a powtórzenie tej samej strony przed odświeżeniem obsługuje Varnish); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
-| M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy aktywnym przebiegu przebudowy, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian, a przy indeksie przebiegu innej wersji (wdrożenie niezgodne w trakcie przebudowy) odmawia (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
+| M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z inną liczbą shardów niż definicja wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy aktywnym przebiegu przebudowy, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian, a przy indeksie przebiegu innej wersji (wdrożenie niezgodne w trakcie przebudowy) odmawia (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
 | M8 | Wymagania W8 i W9 bez zmian. Etap B nie buduje materializowanych faset; gdy pomiar na worf.pl pokaże, że model ich nie spełnia, etap kończy się raportem z wariantami i decyzją właściciela. |
 | M9 | Sklep czyta wyłącznie przez alias `<alias>-published` (filtr `term` `status: published`, ten sam indeks co `<alias>`) i tylko wyszukiwaniem (`_msearch`, `_search`, `_count`): Elasticsearch nakłada filtr aliasu na każde wyszukiwanie, a odczyt po identyfikatorze (GET, `mget`) by go ominął. Nowy indeks aliasu ma oba aliasy od początku, `setup` dodaje brakujący alias opublikowany do indeksu aliasu, a przebudowa (synchroniczna i `--async`) przepina oba w jednym żądaniu `_aliases`. Czytelnicy, którzy muszą widzieć szkice (przebudowa poddrzewa kategorii, liczba dokumentów, zapisy), zostają na `<alias>`. Warunek `status: published` w zapytaniu zostaje. Test `ElasticsearchClientUsersTest` wymienia klasy z klientem Elasticsearcha (`docs/features/admin-queries/spec.md`, D13). |
 
@@ -164,7 +164,7 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   `ProductFacts {fromGross: ?int, variants: array<variantId, VariantFacts {gross: ?int, purchasable: bool}>}`. Produkt nieobecny
   w wyniku: brak cen i nic do kupienia; wariant Catalog nieobecny w faktach: bez ceny, niemożliwy do kupienia.
 - Adapter w `Cart_Infrastructure` woła Cart `GetProductOffers` na `query.bus` paczkami po
-  `GetProductOffers::MAX_PRODUCTS` (48). Deptrac: `Cart_Infrastructure`, `Pricing_Infrastructure`
+  `GetProductOffers::MAX_BATCH_PRODUCTS` (1000), więc paczka indeksu to jedno zapytanie. Deptrac: `Cart_Infrastructure`, `Pricing_Infrastructure`
   i `Inventory_Infrastructure` mogą zależeć od `Catalog_Application`; Catalog nie importuje Cart, Pricing ani Inventory
   w żadnej warstwie. W czasie działania powstaje cykl wywołań
   Catalog → Cart → Catalog przez szyny (świadomie przyjęty kompromis).
@@ -278,7 +278,9 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po nim. Wariant nieznany
   Catalogowi albo „brak produktu”: zdarzenie obsłużone. Błąd przejściowy (ES, oferta) → ponowienie całego wsadu,
   trwały → do `failed` tylko zdarzenia zawodzącego produktu. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak
-  samo, ale `productId` jest w zdarzeniu, bez `GetVariant`, a unieważnia osobny konsument.
+  samo, ale `productId` jest w zdarzeniu, bez `GetVariants` (zdarzenie z niepoprawnym id idzie samo do `failed`).
+- `Review_Infrastructure`: `RefreshProductOnRatingChange` na `ProductRatingChanged` tak samo wsadowo, z `productId`
+  ze zdarzenia.
 - `Inventory_Infrastructure`: `RefreshProductOnStockLevelChange` na `StockLevelChanged`, tak samo wsadowo, ale
   reindeksuje tylko produkty z wariantem, który przeszedł z albo do `out_of_stock` (unieważnia wszystkie dotknięte): dokument niesie tylko to, czy wariant można kupić, więc przejście
   `in_stock`↔`low_stock` tylko unieważnia cache. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
@@ -340,7 +342,7 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 - Warunek wariantu jest w `query` żądania wyników (bez agregacji w tym żądaniu), więc `post_filter` nie jest
   potrzebny. Listing bez frazy: każda grupa faset ma własny zestaw warunków w swoim `query` (M2). Listing z frazą:
   po stronie jedno wyszukiwanie faset `size: 0` z samą frazą (i kategorią) w `query`, a każda grupa faset, zakres
-  ceny i `total` (warunki strony) to jego agregacje `filter`; zapas z literówkami to drugie takie `_msearch`. Warunek
+  ceny i `total` (warunki strony) to jego agregacje `filter` (`total` to liczba produktów grupy faset o warunkach strony, gdy taka jest); zapas z literówkami to drugie takie `_msearch`. Warunek
   wariantu jest w `filter`, więc nie zmienia oceny trafności ani kolejności strony. Powód podziału: wyszukiwanie
   z agregacjami i stroną naraz ocenia każde trafienie frazy, a wyszukiwanie `size: 0` tylko je filtruje; strona bez
   liczenia ocenia tylko trafienia, które mogą wejść na stronę, a wyszukiwanie faset nie zależy od strony ani sortu,
@@ -353,14 +355,16 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   potem `name.sort`, `id`. Remis rozstrzyga para `id_hi`, `id_lo` (ta sama kolejność
   co `id`, a porównanie liczb zamiast tekstu jest tańsze; raport
   `docs/reports/es-listing-stage-2-2026-12-03.md`). Indeks poprzedniej definicji (bez tych pól, do przebudowy po
-  wdrożeniu) sortuje je jako brakujące (`unmapped_type: long`), więc remis rozstrzyga numer dokumentu w shardzie: przy
-  jednym shardzie, bez replik i bez zapisów (stary indeks `strict` odrzuca każdy dokument z nowymi polami) kolejność
+  wdrożeniu) sortuje je jako brakujące (`unmapped_type: long`), więc remis rozstrzyga shard i numer dokumentu w shardzie: przy
+  stałych shardach, bez replik i bez zapisów (stary indeks `strict` odrzuca każdy dokument z nowymi polami) kolejność
   jest stała między stronami. Kolejność remisów zmienia się raz przy wdrożeniu i raz przy przepięciu aliasu. Klucz `id`
   za parą tego nie zmienia, a kosztuje: Lucene kopiuje wartość każdego klucza dla każdego kandydata (pomiar w raporcie).
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
   `ProductPage` ma `pageCount`, liczbę stron osiągalnych w oknie (`ceil(min(total, okno) / perPage)`, 0 bez wyników);
-  okno zna tylko adapter wyszukiwarki (`maxResultWindow`). Sklep nie liczy stron z `total`: pokazuje „Strona X
-  z `pageCount`”, „Następna” tylko przed stroną `pageCount`, „Poprzednia” ze strony za końcem prowadzi do `pageCount`,
+  okno zna tylko adapter wyszukiwarki (`maxResultWindow`). Sklep czyta listę bez liczby wyników (`count=false`,
+  `total` i `pageCount` to `null`) i bierze `total` oraz `reachable` z faset tego samego listingu, a liczbę stron
+  dzieli z `reachable` przez `perPage` (zaokrąglenie w górę, jak w API); pokazuje „Strona X
+  z liczby stron”, „Następna” tylko przed stroną `pageCount`, „Poprzednia” ze strony za końcem prowadzi do `pageCount`,
   a licznik produktów pokazuje `total`. Odpowiedź bez liczbowego `pageCount` daje listing bez paginacji.
   `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
   (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
@@ -382,15 +386,16 @@ sortowania, więc trafiają do natywnego request cache (M6) także między stron
 | bez osi i ceny (z dostępnością albo bez) | jedno `terms` po `facets` (z dostępnością: `buy_facets`): kategorie (`#`), osie (`@`), wartości i `availableCount` (`$`) naraz |
 | jedna wartość jednej osi, bez ceny | `terms` po `pair_any` (`pair_buy`) z prefiksem `x␞`: osie (`@`) i wartości innych osi wariantów z tą wartością |
 | dwie osie bez ceny | wartości osi wybranych z `pair_*`; innych osi nie ma (wariant ma najwyżej 2) |
-| oś wybrana bez ceny i bez innej osi | to samo wyszukiwanie co faseta listingu bez osi (ten sam wpis cache) |
-| cena, kilka wartości jednej osi przy osiach bez wyboru | `nested` na `variants` zawężone polami produktu, `terms` na `variants.axes` i `variants.options` z `reverse_nested` (produkt raz) |
+| oś wybrana bez ceny i bez innej osi | `terms` po `facets` bez marek i parametrów (te liczy grupa z pełnymi warunkami strony) |
+| cena bez osi wybranej, osie bez wyboru | jedno `terms` po `buy_facets` (wzorzec osi i opcji naraz) w grupie `range` na `buy_prices`, bez korekty dla produktów, których każda cena kupowalna mieści się w oknie; dla produktów z ceną kupowalną poza oknem („partial”: `buy_prices` poniżej minimum albo powyżej maksimum) tokeny opcji tych produktów (`terms` po `buy_facets`) odejmuje, a opcje ich wariantów w oknie dolicza `nested` z `reverse_nested`. Liczby są te, które daje samo `nested` (wzór: model w testach); koszt `nested` rośnie z liczbą wariantów trafień i dominował czas wyszukiwania na dużym zbiorze (1,4 mln trafień: ok. 70% czasu żądania), więc dotyczy tylko „partial” |
+| kilka wartości jednej osi przy osiach bez wyboru, cena z osią wybraną | `nested` na `variants` zawężone polami produktu, `terms` na `variants.axes` i `variants.options` z `reverse_nested` (produkt raz) |
 | `categories` przy warunkach osi albo ceny | `filters` po `category_ancestor_ids` (jeden `term` na kategorię fasety) w grupie z pełnym warunkiem wariantu |
 | `availableCount` przy warunkach osi albo ceny | liczba trafień wyszukiwania z warunkiem wariantu i dostępnością (`size: 0`, dokładny `total`); przy `available` albo cenie równa `total` |
 | `price` bez warunków osi | dwa wyszukiwania „top 1” sortowane po `from_gross` rosnąco i `max_gross` malejąco wśród produktów z `purchasable` |
 | `price` z warunkami osi | `nested` (cena i opcja w tym samym wariancie), `min` i `max` z `variants.gross` |
 
 - `terms` po polach tokenów i po `variants.axes` i `variants.options` zwracają wszystkie kubełki, gdy jest ich do
-  10 000 (`size` 10 000 daje każdemu shardowi `shard_size` większy od liczby tokenów, więc liczby są dokładne). Limity 10 osi i 30 wartości stosuje API przy budowie odpowiedzi,
+  10 000 (`size` 10 000 daje każdemu shardowi `shard_size` większy od liczby tokenów, więc liczby są dokładne). Każdy `terms` o mniejszym `size` (marki, przepełnienie faset) ma `shard_size` 10 000, więc każdy shard oddaje wszystkie swoje kubełki, dopóki różnych tokenów jest mniej (na danych demo 312 marek i 1514 tokenów `attrs`). Limity 10 osi i 30 wartości stosuje API przy budowie odpowiedzi,
   z tą samą kolejnością: liczba produktów malejąco, potem nazwa.
 - Grupa z większą liczbą różnych tokenów (`sum_other_doc_count` > 0) nie kończy się błędem ani uciętymi fasetami.
   API liczy ją dokładnie dalszymi wyszukiwaniami z warunkami tej grupy, tymi samymi regułami co pierwszy przebieg
@@ -446,6 +451,29 @@ i `product-<id>` produktów strony). Varnish trzyma odpowiedź listy po pełnym 
 
 OpenAPI (`openapi.json`) opisuje parametry, fasety i błędy; klient sklepu jest z niego wygenerowany. Test
 funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
+
+### Grupy statystyk
+
+Każde wyszukiwanie API w Elasticsearchu (`_search` i każda część `_msearch`) ma w treści pole `stats` z jedną nazwą grupy, więc
+natywne `GET products*/_stats/search?groups=*` podaje liczbę i czas zapytań według rodzaju. Nazwy są stałym, małym zbiorem
+w jednym miejscu (`SearchStatsGroup`), bez wartości zależnych od danych (frazy, kategorii, identyfikatorów), bo każda nowa
+nazwa to nowy wpis statystyk węzła na zawsze.
+
+| Grupa | Zapytania |
+|---|---|
+| `store-page` | strona listingu: trafienia (`GET /api/v1/products`) |
+| `store-count` | wyszukiwanie liczące wyniki strony listingu (bez `count=false`; z frazą także rozstrzygnięcie literówek pustej strony) |
+| `store-facets` | fasety listingu z zakresem cen i ich dodatkowe przebiegi dla osi z nadmiarem wartości (`GET /api/v1/product-facets`) |
+| `store-suggestions` | podpowiedzi wyszukiwarki |
+| `store-similar` | podobne produkty strony produktu (odczyt produktu i wyszukiwanie podobnych) |
+| `panel-products` | lista produktów panelu |
+| `panel-export` | odczyt punktu w czasie przy eksporcie produktów |
+| `index-status` | odczyt wersji produktu w indeksie (stan indeksowania) |
+| `subtree` | identyfikatory produktów poddrzewa kategorii (przebudowa poddrzewa) |
+
+`_count` i zapis dokumentów nie mają grupy (`_stats/search` ich nie liczy). Test `SearchStatsGroupTest` na indeksie testowym
+sprawdza, że każda operacja trafia tylko do swojej grupy. Czyta je koszt jednostkowy programu wydajności
+(`load/README.md`, „Koszt jednostkowy”).
 
 ## Sklep (`apps/store`)
 
@@ -557,14 +585,14 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   `worker-indexing`; rozmiar paczki `SEARCH_INDEX_BATCH_SIZE` (domyślnie 500, `1..5000`) dla obu trybów. Działanie,
   przebieg i błędy: `docs/features/async-indexing/spec.md`. `make seed` zostaje synchroniczny; `bin/generate-demo`
   i `make -C infra/k8s reindex` wołają `--async --wait`.
-- Liczba shardów nie jest konfiguracją (M3): każdy nowy indeks ma jeden, z stałej `ProductIndexDefinition::SHARDS`. Compose
+- Liczba shardów nie jest konfiguracją (M3): każdy nowy indeks ma 4, z stałej `ProductIndexDefinition::SHARDS`. Compose
   i chart nie mają zmiennej ani wartości na shardy (schemat chartu odrzuca `elasticsearch.shards`).
   Indeks, który istnieje, zachowuje swoją liczbę shardów (hash definicji jej nie obejmuje). `catalog:search-index:setup` nie
-  zmienia ani nie przepina aliasu na inny indeks, ale indeks aliasu z więcej niż jednym shardem (np. 4 shardy na worf.pl
+  zmienia ani nie przepina aliasu na inny indeks, ale indeks aliasu z inną liczbą shardów (np. 1 shard na worf.pl
   przed przebudową) zgłasza tak samo jak indeks innej definicji: ostrzeżenie z instrukcją `catalog:reindex` i powodzenie
-  komendy, więc nie blokuje wdrożenia (M7). Nowy indeks z przebudowy ma zawsze jeden shard, więc przebudowa jest jedyną
-  drogą, którą alias przechodzi na indeks o innej liczbie shardów, i zawsze na jeden; `make -C infra/k8s reindex` uznaje
-  przebieg za udany tylko przy nowym indeksie o jednym shardzie. Równoległe przeszukiwanie segmentów jednego shardu
+  komendy, więc nie blokuje wdrożenia (M7). Nowy indeks z przebudowy ma zawsze 4 shardy, więc przebudowa jest jedyną
+  drogą, którą alias przechodzi na indeks o innej liczbie shardów, i zawsze na 4; `make -C infra/k8s reindex` uznaje
+  przebieg za udany tylko przy nowym indeksie o 4 shardach. Równoległe przeszukiwanie segmentów shardu
   (domyślne w ES 9) zostaje włączone.
 - `SEARCH_REFRESH_INTERVAL` (parametr `app.search.refresh_interval`, M4): w compose z `.env` worktree (bez niej `1s`),
   w chartcie z `elasticsearch.refreshInterval` (domyślnie `1s`, w `prod` `5s` z komentarzem o warunkowej decyzji
@@ -583,11 +611,11 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 - Przebudowa indeksu na klastrze: `make -C infra/k8s reindex`, tylko po zgodzie użytkownika
   w rozmowie, która nazywa operację i host. Cel odmawia bez zmian, gdy w przestrzeni nazw działa Job (poza Jobami
   CronJobów `order-expiry` i `sitemap-generate`) albo gdy nie da się odczytać indeksu aliasu `products`;
-  wypisuje bieżący indeks (z jego shardami) i jeden shard nowego. Potem
+  wypisuje bieżący indeks (z jego shardami) i 4 shardy nowego. Potem
   sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
-  czeka na niego i sprawdza, że alias wskazuje nowy indeks o jednym shardzie. Sklep działa w trakcie
+  czeka na niego i sprawdza, że alias wskazuje nowy indeks o 4 shardach. Sklep działa w trakcie
   na starym indeksie; nieudany przebieg zostawia alias bez zmian. Wdrożenie zgodne w trakcie przebudowy przechodzi: Job `migrate`
   (`catalog:search-index:setup`) przy przebiegu na indeksie tej samej definicji i wersji formatu i aliasie na jednym indeksie
   kończy się sukcesem bez zmian; wdrożenie niezgodne odmawia (`docs/features/async-indexing/spec.md`, kryterium 9). Zmiany zapisane w trakcie przebudowy trafiają do nowego indeksu („Zapisy
@@ -655,9 +683,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 11. Zapis wykonany w trakcie przebudowy jest w nowym indeksie po przepięciu aliasu (W19a), także gdy paczka
     przebudowy dostaje pozycję przestarzałą albo przejściowo odrzuconą i gdy przepięcie z usunięciem starego indeksu
     wypada między odczytem bazy a `_bulk`; źródło rozwiązywania aliasów w `_bulk` jest wpisane w specyfikacji.
-12. Zmiana `SEARCH_REFRESH_INTERVAL` działa na istniejącym indeksie po `setup`, bez przebudowy; indeks ma 1 shard
+12. Zmiana `SEARCH_REFRESH_INTERVAL` działa na istniejącym indeksie po `setup`, bez przebudowy; indeks ma 4 shardy
     i sortowanie po `sort_path`.
-13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` („Kryteria dodatkowe”, model wyszukiwania)
+13. Kryteria pomiarowe etapu B z `docs/features/performance-program/spec.md` („Kryteria dodatkowe”, model wyszukiwania)
     zmierzone na worf.pl przy 10 mln produktów, wartościach pamięci z PERF-1 i `refresh_interval` 5 s; wynik w raporcie
     w `docs/reports/` z porównaniem do linii bazowej PERF-0. Niespełnione W8 albo W9 kończą etap raportem z wariantami
     i decyzją właściciela, bez obniżania wymagań i bez liczników faset (M8).
@@ -841,18 +869,25 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   filtr `published` (bez niego pokazałoby szkice; pilnują tego testy listy i faset oraz filtr aliasu `<alias>-published`, M9).
 - Wersja dokumentu z zegara: przy kilku workerach na różnych hostach przesunięcie zegarów może przepuścić starszy
   odczyt; skutek naprawia następna zmiana albo przebudowa.
-- Indeks ma jeden shard (M3) i jest to niezmiennik, który pilnuje kod (stała w definicji), nie konfiguracja. Pierwszy przebieg
-  faset (`terms` z `size` 10 000) jest dokładny także przy kilku shardach, dopóki różnych tokenów jest mniej niż 10 000
-  (każdy shard oddaje wszystkie kubełki). Dokładność tracą ścieżka przepełnienia, której `terms` o rozmiarze 10 i 30 oddają
-  z każdego shardu tylko `shard_size` kubełków (przybliżenie liczb i wyboru osi i wartości), oraz kolejność „Trafność”,
-  która zależy od statystyk słów każdego shardu. Do tego shardy na jednym węźle kosztowały w etapie A 1,6–1,75 razy
-  więcej CPU niż jeden, a na modelu R (10 mln, 83 listingi) 2 i 4 shardy kosztowały 8–14% i 17–29% więcej CPU bez
-  wyższej przepustowości przy 8 żądaniach naraz (`docs/reports/es-listing-stage-2-2026-12-03.md`). Przejście worf.pl z 4 shardów na 1 może więc zmienić kolejność wyników frazy; liczby trafień
-  i fasety się nie zmieniają.
-- Powrót do wielu shardów to nowa decyzja właściciela, nie zmiana wartości. Jej warunki: więcej niż jeden węzeł
-  Elasticsearch i zmierzona potrzeba równoległości ponad równoległe przeszukiwanie segmentów jednego shardu; wtedy
-  trzeba też zapewnić dokładne fasety w ścieżce przepełnienia (`shard_size` nie mniejszy od liczby tokenów w tej ścieżce
-  albo inne dokładne liczenie), porównać ranking „Trafność” z jednym shardem i wykonać nowy pomiar (kryteria 10 i 13).
+- Indeks ma 4 shardy (M3) i jest to niezmiennik, który pilnuje kod (stała w definicji), nie konfiguracja. Cztery
+  shardy przeszukują jeden indeks równolegle na węźle 8 vCPU worf.pl: przy nasyconym węźle dały wyższą przepustowość
+  i niższe mediany niż jeden shard we wszystkich parach pomiaru (raport `docs/reports/perf-root-cause-2026-12-22.md`). Wynik jednego indeksu zachowują dwa
+  ustawienia zapytań: `shard_size` 10 000 każdego `terms` o mniejszym `size` (bez niego liczby i wybór marek różniły
+  się w 3 z 6 ciężkich zapytań, z nim są równe jednemu shardowi) i `search_type: dfs_query_then_fetch` stron
+  i podpowiedzi sortowanych `_score` (bez niego statystyki słów każdego shardu zmieniały ranking: na 889 frazach
+  z modelu ruchu średnio tylko 24,5% wspólnych pozycji top 24 z jednym shardem; z nim ranking jest identyczny).
+  Koszt na worf.pl (889 fraz, 3 rundy, 4 i 8 żądań naraz): `dfs` dodaje 2–4% CPU Elasticsearcha na zapytanie wobec
+  zwykłego rankingu 4 shardów, a przy 8 żądaniach naraz 4 shardy z `dfs` mają o 8% wyższą przepustowość i niższą
+  medianę niż jeden shard. `shard_size` marek na najcięższej grupie faset (1,4 mln trafień) to do +10–16% czasu,
+  na pozostałych w granicach szumu. Fraza bez `_score` (inne sortowanie) i lista podobnych (`constant_score`) idą
+  bez `dfs`. Nowy `terms` albo nowe zapytanie punktowane `_score` dostaje te same ustawienia; testy porównują wynik
+  z modelem jednego indeksu.
+- Granica tej równości: wyszukiwanie z literówkami (`fuzziness` `AUTO`, `max_expansions` 20) wybiera rozwinięcia słowa
+  w każdym shardzie osobno, a `dfs` wyrównuje tylko statystyki. Zbiór trafień jest równy jednemu indeksowi, dopóki
+  słowo ma najwyżej 20 kandydatów w odległości edycyjnej; przy większej liczbie każdy shard bierze swoje 20, więc trafień
+  może być więcej. Na danych demo 481 słów z fraz z literówką modelu ruchu ma najwyżej 5 kandydatów (mediana 1).
+  Podpowiedzi tej granicy nie mają: ostatnie słowo to jeden term pola prefiksów (`index_prefixes`), bez rozwijania.
+- Request cache jest per shard: odpowiedź listingu zajmuje 4 wpisy, a trafienie liczy się na każdym shardzie.
 - Produkt ma najwyżej 100 wariantów, czyli do 100 obiektów zagnieżdżonych, daleko od limitu
   `index.mapping.nested_objects.limit` (10 000).
 - Obraz Elasticsearch budowany lokalnie pobiera wtyczkę z sieci przy pierwszym buildzie.

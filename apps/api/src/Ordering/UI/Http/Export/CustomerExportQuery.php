@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http\Export;
 
-use App\Ordering\Application\Query\BackofficeCustomerSearchTerm;
 use App\Ordering\UI\Http\BackofficeCustomerListQuery;
-use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -18,7 +16,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final readonly class CustomerExportQuery
 {
     public function __construct(
-        #[OA\Property(type: 'string', nullable: true, minLength: 3, maxLength: BackofficeCustomerSearchTerm::MAX_LENGTH)]
         public mixed $q = null,
     ) {
     }

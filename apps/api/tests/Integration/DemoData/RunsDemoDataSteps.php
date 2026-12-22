@@ -48,13 +48,14 @@ trait RunsDemoDataSteps
     }
 
     /**
-     * demo-data:verify on the data of the steps of the database.
+     * demo-data:verify on the data of the steps of the database. The steps do not write the search index, so its check is
+     * left out unless the test asks for it (`--index-sample`).
      *
      * @param array<string, mixed> $input
      */
     private function verify(array $input = []): CommandTester
     {
-        return $this->step('demo-data:verify', $input);
+        return $this->step('demo-data:verify', $input + ['--index-sample' => 0]);
     }
 
     private function catalogSteps(): void
@@ -130,6 +131,17 @@ trait RunsDemoDataSteps
         return Sql::string($value);
     }
 
+    /** The rows the planner expects in a table (the estimate of EXPLAIN, from the statistics in pg_class). */
+    private function estimatedRows(string $table): int
+    {
+        $plan = json_decode(Sql::string($this->connection()->fetchOne('EXPLAIN (FORMAT JSON) SELECT * FROM '.$table)), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($plan);
+        self::assertIsArray($plan[0] ?? null);
+        self::assertIsArray($plan[0]['Plan'] ?? null);
+
+        return Sql::int($plan[0]['Plan']['Plan Rows'] ?? null);
+    }
+
     private function connection(): Connection
     {
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
@@ -140,7 +152,7 @@ trait RunsDemoDataSteps
 
     private function emptyCatalog(): void
     {
-        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex, pricing_variant_price, pricing_price_history');
+        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex_batch, catalog_category_reindex, pricing_variant_price, pricing_price_history');
     }
 
     /**

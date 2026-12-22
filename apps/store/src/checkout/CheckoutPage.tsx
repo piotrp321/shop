@@ -220,7 +220,7 @@ const emptyBilling: Billing = { wanted: false, ...emptyBillingForm };
  */
 export function CheckoutPage({ providers, pendingOrderNumber }: { providers: PaymentProvider[] | null; pendingOrderNumber: string | null }) {
   const router = useRouter();
-  const { customerAccounts, loaded: switchesLoaded } = useSiteSwitches();
+  const { customerAccounts } = useSiteSwitches();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [form, setForm] = useState<Form>(emptyForm);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
@@ -972,7 +972,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
             deliveryMethodId={deliveryMethodId}
             deliveryError={deliveryError}
             summaryStatus={summaryStatus}
-            offersLogin={switchesLoaded && customerAccounts}
+            offersLogin={customerAccounts}
             onDeliveryChange={chooseDelivery}
             pendingOrderNumber={pendingOrderNumber}
             locked={locked}

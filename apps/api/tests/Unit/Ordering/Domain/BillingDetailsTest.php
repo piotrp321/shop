@@ -48,7 +48,9 @@ final class BillingDetailsTest extends TestCase
         yield 'NIP of nine digits' => ['company', 'Firma', '526025027', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP musi mieć 10 cyfr.'];
         yield 'NIP with a letter' => ['company', 'Firma', '526025027A', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP musi mieć 10 cyfr.'];
         yield 'NIP with a wrong checksum' => ['company', 'Firma', '5260250275', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP ma niepoprawną sumę kontrolną.'];
-        yield 'NIP of zeros' => ['company', 'Firma', '0000000000', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP ma niepoprawną sumę kontrolną.'];
+        yield 'NIP of zeros' => ['company', 'Firma', '0000000000', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'];
+        yield 'NIP with 00 after the first digit and the checksum (the KSeF refuses it)' => ['company', 'Firma', '700-743-56-73', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'];
+        yield 'NIP with a 0 first and the checksum' => ['company', 'Firma', '0123456789', 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.'];
         yield 'NIP with a control character' => ['company', 'Firma', "5260250274\u{0}", 'Długa 1', '00-950', 'Warszawa', 'nip', 'NIP musi mieć 10 cyfr.'];
         yield 'person with a NIP' => ['person', 'Anna Nowak', '5260250274', 'Długa 1', '00-950', 'Warszawa', 'nip', 'Osoba prywatna nie podaje NIP.'];
         yield 'no name' => ['company', " \u{A0} ", '5260250274', 'Długa 1', '00-950', 'Warszawa', 'name', 'Nazwa albo imię i nazwisko są wymagane.'];

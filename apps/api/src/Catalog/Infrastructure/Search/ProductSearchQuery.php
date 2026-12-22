@@ -39,7 +39,7 @@ final readonly class ProductSearchQuery
 {
     public const int MAX_AXES = 10;
     public const int MAX_VALUES_PER_AXIS = 30;
-    /** The brands of the brand facet; one shard counts the largest ones exactly. */
+    /** The brands of the brand facet, the largest ones counted exactly as every terms aggregation (see {@see SHARD_SIZE}). */
     public const int MAX_BRANDS = 20;
     /**
      * The aggregation of the search of the facets of a listing with a phrase and variant conditions that counts the
@@ -47,8 +47,16 @@ final readonly class ProductSearchQuery
      * matches without them (in the category), which is the total without variant conditions.
      */
     public const string TOTAL = 'total';
-    /** The size of a terms aggregation over the tokens: on one shard every bucket when there are at most this many. */
+    /** The size of a terms aggregation over the tokens: every bucket when there are at most this many. */
     public const int TERMS_SIZE = 10_000;
+    /**
+     * The buckets every shard returns to a terms aggregation of a smaller size (the brands, the overflow path): with
+     * every bucket of each shard the counts and the choice of the largest are exact while a shard has at most this many
+     * different terms among the matches, as in the first pass (docs/features/search/spec.md, M3).
+     */
+    private const int SHARD_SIZE = self::TERMS_SIZE;
+    /** The search type that scores with the term statistics of every shard (a first round trip collects them). */
+    public const string GLOBAL_SCORES = 'dfs_query_then_fetch';
 
     private const string VARIANTS = 'variants';
     /** Most products first (the reverse_nested count, not the nested documents), then by key. */
@@ -85,6 +93,25 @@ final readonly class ProductSearchQuery
         return null !== $this->criteria->phrase;
     }
 
+    /**
+     * The position of the group of a listing with a phrase whose products are the total of the listing (it has the
+     * conditions of the page, so the search of the facets has no aggregation {@see TOTAL}), or null.
+     */
+    public function totalGroup(): ?int
+    {
+        if (!$this->facetsInOneSearch()) {
+            return null;
+        }
+        $all = $this->allFilters();
+        foreach ($this->groups as $index => $group) {
+            if (null === $group->withoutParameter && !$group->withoutBrand && $this->groupFilters($group) === $all) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     public static function groupName(int $group): string
     {
         return 'g'.$group;
@@ -101,7 +128,16 @@ final readonly class ProductSearchQuery
      */
     public function pageSearches(int $from, int $size): array
     {
-        $all = $this->allFilters();
+        return [...$this->pageOnly($from, $size), ...$this->countSearches()];
+    }
+
+    /**
+     * The page without the counting search: the store takes the total of the listing from its facets.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}>
+     */
+    public function pageOnly(int $from, int $size): array
+    {
         // The page does not count: the exact total makes Elasticsearch visit, score and sort every match, while a
         // search of size 0 counts them without scoring.
         $page = [
@@ -114,13 +150,30 @@ final readonly class ProductSearchQuery
         // (hundreds of kilobytes on a far page) and the same listing again is answered by Varnish, so it would only
         // push out the facets, which every page and sort of the listing shares.
         $pageHeader = ['request_cache' => false];
+        // The relevance of a phrase is scored with the statistics of the words in the whole index, not in each shard, so
+        // the order is the order of one index (M3); every other sort or a listing without a phrase does not score.
+        if (null !== $this->criteria->phrase && ProductSort::Relevance === $this->criteria->sort()) {
+            $pageHeader['search_type'] = self::GLOBAL_SCORES;
+        }
 
-        $count = ['query' => $this->query(null === $this->criteria->phrase ? $all : []), 'size' => 0, 'track_total_hits' => true];
+        return [[$pageHeader, ['query' => $this->query($this->allFilters()), ...$page]]];
+    }
+
+    /**
+     * The search of size 0 that counts: the total without a phrase, with one the products it matches in the category
+     * and (when there are other conditions) the aggregation {@see TOTAL}. In its own group of statistics.
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}>
+     */
+    public function countSearches(): array
+    {
+        $all = $this->allFilters();
+        $count = ['query' => $this->query(null === $this->criteria->phrase ? $all : []), 'size' => 0, 'track_total_hits' => true, 'stats' => [SearchStatsGroup::StoreCount->value]];
         if (null !== $this->criteria->phrase && [] !== $all) {
             $count['aggs'] = [self::TOTAL => ['filter' => self::filterOf($all)]];
         }
 
-        return [[$pageHeader, ['query' => $this->query($all), ...$page]], [[], $count]];
+        return [[[], $count]];
     }
 
     /**
@@ -145,7 +198,8 @@ final readonly class ProductSearchQuery
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
             }
-            if ([] !== $all) {
+            // A group with the conditions of the page counts the total itself.
+            if ([] !== $all && null === $this->totalGroup()) {
                 $aggregations[self::TOTAL] = ['filter' => self::filterOf($all)];
             }
             $searches[] = [[], ['query' => $this->query([]), 'size' => 0, 'track_total_hits' => true, ...self::aggs($aggregations)]];
@@ -301,9 +355,8 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Adds what a group counts to the group of the same conditions. The brands and the parameters never join a group of
-     * tokens: the search of the tokens stays the same body as without them, so it shares its entry of the request cache
-     * with the same search of other listings (the axis alone of a listing with one option is the listing without it).
+     * Adds what a group counts to the group of the same conditions: the tokens, the brands and the parameters of the same
+     * conditions are one search, so the matches are visited once, not once per search.
      *
      * @param array<string, FacetGroup> $groups
      */
@@ -316,7 +369,7 @@ final readonly class ProductSearchQuery
             sort($values, \SORT_STRING);
 
             return [$option[0], $values];
-        }, $sorted), $group->buyable, $group->priced, $group->withoutBrand, $group->withoutParameter, $group->brands || $group->parameters], \JSON_THROW_ON_ERROR);
+        }, $sorted), $group->buyable, $group->priced, $group->withoutBrand, $group->withoutParameter], \JSON_THROW_ON_ERROR);
 
         $groups[$key] = isset($groups[$key]) ? $groups[$key]->with($group) : $group;
     }
@@ -357,8 +410,8 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * The aggregations of a group in the first multi search. The group without conditions is always the same request
-     * (whatever it counts in this listing), so the listings share its entry of the request cache.
+     * The aggregations of a group in the first multi search: what the group counts in this listing (the tokens, the
+     * brands and the parameters of its conditions).
      *
      * @return array<string, mixed>
      */
@@ -379,7 +432,7 @@ final readonly class ProductSearchQuery
         $aggregations = [];
         $brands = $this->criteria->brands;
         if ($group->brands) {
-            $aggregations['brands'] = ['terms' => ['field' => 'brand', 'size' => self::MAX_BRANDS, 'order' => self::BY_COUNT]];
+            $aggregations['brands'] = ['terms' => ['field' => 'brand', 'size' => self::MAX_BRANDS, 'shard_size' => self::SHARD_SIZE, 'order' => self::BY_COUNT]];
             if ([] !== $brands) {
                 $aggregations['chosen_brands'] = self::terms('brand', \count($brands), $brands);
             }
@@ -417,7 +470,9 @@ final readonly class ProductSearchQuery
             [$axis, [$value]] = $group->options[0];
             $aggregations['pairs'] = ['terms' => ['field' => self::pairField($group), 'include' => ProductFacetTokens::pairPartnersPattern($axis, $value), 'size' => $this->termsSize, 'order' => self::BY_COUNT]];
         }
-        if (FacetGroup::NESTED === $group->kind && $group->countsValues()) {
+        if ($group->countsFreeAxesInPriceRange()) {
+            $aggregations += $this->priceRangeAggregations($group);
+        } elseif (FacetGroup::NESTED === $group->kind && $group->countsValues()) {
             if ($group->freeAxes) {
                 $matching['axes'] = self::nestedTerms(self::VARIANTS.'.axes', $this->termsSize, exclude: $group->excluded);
             }
@@ -444,6 +499,41 @@ final readonly class ProductSearchQuery
         }
 
         return $aggregations;
+    }
+
+    /**
+     * The axes and the values of the products with a buyable variant in the price range, without an option selected.
+     *
+     * The nested variants cost a lot on a large set (every variant of every match, with a join to its product), and
+     * the tokens of `buy_facets` give the same numbers for a product whose every buyable price is in the range: its
+     * buyable variants are exactly the variants in the range. Only a product with a buyable price outside the range
+     * ("partial") can have a token of a variant outside it. So: one pass over the tokens of every product of the group
+     * (the axes and the options), the options of the partial products by their tokens (to take away) and by their
+     * variants in the range (to put back). Every variant of a product has every axis of the product, so the axes need
+     * no correction.
+     *
+     * @return array<string, mixed>
+     */
+    private function priceRangeAggregations(FacetGroup $group): array
+    {
+        $outside = [];
+        if (null !== $this->criteria->priceMin) {
+            $outside[] = ['range' => ['buy_prices' => ['lt' => $this->criteria->priceMin]]];
+        }
+        if (null !== $this->criteria->priceMax) {
+            $outside[] = ['range' => ['buy_prices' => ['gt' => $this->criteria->priceMax]]];
+        }
+
+        return [
+            'tokens' => ['terms' => ['field' => 'buy_facets', 'include' => ProductFacetTokens::axesAndOptionsPattern(), 'size' => $this->termsSize, 'order' => self::BY_COUNT]],
+            'partial' => [
+                'filter' => ['bool' => ['should' => $outside, 'minimum_should_match' => 1]],
+                'aggs' => [
+                    'tokens' => ['terms' => ['field' => 'buy_facets', 'include' => ProductFacetTokens::optionsPattern(), 'size' => $this->termsSize, 'order' => self::BY_COUNT]],
+                    self::VARIANTS => $this->nestedAggregation($group, ['options' => self::nestedTerms(self::VARIANTS.'.options', $this->termsSize)]),
+                ],
+            ],
+        ];
     }
 
     /**
@@ -789,7 +879,7 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * A terms aggregation over tokens, most products first, then by token.
+     * A terms aggregation over tokens, most products first, then by token, exact on every shard.
      *
      * @param string|list<string> $include a regular expression or the exact tokens
      *
@@ -797,11 +887,11 @@ final readonly class ProductSearchQuery
      */
     private static function terms(string $field, int $size, string|array $include): array
     {
-        return ['terms' => ['field' => $field, 'include' => $include, 'size' => $size, 'order' => self::BY_COUNT]];
+        return ['terms' => ['field' => $field, 'include' => $include, 'size' => $size, 'shard_size' => max($size, self::SHARD_SIZE), 'order' => self::BY_COUNT]];
     }
 
     /**
-     * A terms aggregation over the nested variants, counted and ordered by products.
+     * A terms aggregation over the nested variants, counted and ordered by products, exact on every shard.
      *
      * @param string|list<string>|null $include a regular expression or the exact terms
      * @param list<string>             $exclude
@@ -810,7 +900,7 @@ final readonly class ProductSearchQuery
      */
     private static function nestedTerms(string $field, int $size, string|array|null $include = null, array $exclude = []): array
     {
-        $terms = ['field' => $field, 'size' => $size, 'order' => self::BY_PRODUCTS];
+        $terms = ['field' => $field, 'size' => $size, 'shard_size' => max($size, self::SHARD_SIZE), 'order' => self::BY_PRODUCTS];
         if (null !== $include) {
             $terms['include'] = $include;
         }

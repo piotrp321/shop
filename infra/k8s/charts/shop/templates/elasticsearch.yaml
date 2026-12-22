@@ -17,6 +17,8 @@ env:
     value: "false"
   - name: ES_JAVA_OPTS
     value: {{ .Values.elasticsearch.javaOpts | quote }}
+  - name: indices.queries.cache.size
+    value: {{ .Values.elasticsearch.queryCacheSize | quote }}
   {{- include "shop.secretEnv" (dict "root" . "set" "elasticsearch") | nindent 2 }}
 ports:
   - name: http

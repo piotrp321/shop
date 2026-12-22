@@ -2,11 +2,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadSiteSwitches } from "@/api/client";
 import { startBrowserSentry } from "@/observability/lazy";
+import type { SiteSwitches } from "@/site-switches";
 import { DemoNotice, SiteSwitchesProvider, useSiteSwitches } from "./SiteSwitches";
 
-vi.mock("@/api/client", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/client")>()), loadSiteSwitches: vi.fn() }));
 vi.mock("@/observability/lazy", () => ({ startBrowserSentry: vi.fn(async () => {}) }));
 
 const NOTICE = "Sklep demonstracyjny: płatności i zamówienia są symulowane, nic nie zostanie wysłane ani pobrane.";
@@ -30,7 +29,6 @@ class FakeResizeObserver {
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  vi.mocked(loadSiteSwitches).mockReset();
   vi.mocked(startBrowserSentry).mockClear();
 });
 
@@ -42,31 +40,31 @@ afterEach(() => {
 });
 
 function Probe() {
-  const { customerAccounts, loaded } = useSiteSwitches();
-  return <p data-testid="probe">{`${loaded}:${customerAccounts}`}</p>;
+  const { customerAccounts } = useSiteSwitches();
+  return <p data-testid="probe">{`${customerAccounts}`}</p>;
 }
 
-const page = () => (
-  <SiteSwitchesProvider>
+const SWITCHES: SiteSwitches = { demoNotice: false, customerAccounts: true, sentry: null };
+
+const page = (switches: Partial<SiteSwitches> = {}) => (
+  <SiteSwitchesProvider switches={{ ...SWITCHES, ...switches }}>
     <DemoNotice />
     <Probe />
   </SiteSwitchesProvider>
 );
 
 describe("DemoNotice", () => {
-  it("shows the demo bar with the exact text when the store is a demo", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: true });
-    render(page());
+  it("shows the demo bar with the exact text when the store is a demo", () => {
+    render(page({ demoNotice: true }));
 
-    expect((await screen.findByText(NOTICE)).textContent).toBe(NOTICE);
+    expect(screen.getByText(NOTICE).textContent).toBe(NOTICE);
   });
 
-  it("publishes its height for the room at the end of the page and the scroll padding, follows a resize, and removes it", async () => {
+  it("publishes its height for the room at the end of the page and the scroll padding, follows a resize, and removes it", () => {
     let height = 48;
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: true });
-    const { unmount } = render(page());
-    await screen.findByRole("note");
+    const { unmount } = render(page({ demoNotice: true }));
+    screen.getByRole("note");
 
     expect(document.documentElement.style.getPropertyValue(HEIGHT_PROPERTY)).toBe("48px");
     height = 72;
@@ -76,63 +74,47 @@ describe("DemoNotice", () => {
     expect(document.documentElement.style.getPropertyValue(HEIGHT_PROPERTY)).toBe("");
   });
 
-  it("publishes no height when there is no bar", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
+  it("publishes no height and shows no bar when the store is not a demo", () => {
     render(page());
 
-    await screen.findByText("true:true");
+    expect(screen.queryByText(NOTICE)).toBeNull();
     expect(document.documentElement.style.getPropertyValue(HEIGHT_PROPERTY)).toBe("");
   });
 
-  it("shows no bar when the store is not a demo", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true });
-    render(page());
-
-    await screen.findByText("true:true");
-    expect(screen.queryByText(NOTICE)).toBeNull();
-  });
-
-  it("renders no bar on the server, so the HTML of the pages does not depend on the switches", () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: false });
+  it("is in the HTML of the server, as the switches of the deployment are", () => {
+    expect(renderToStaticMarkup(page({ demoNotice: true }))).toContain(NOTICE);
     expect(renderToStaticMarkup(page())).not.toContain("Sklep demonstracyjny");
-    expect(loadSiteSwitches).not.toHaveBeenCalled();
   });
 });
 
 describe("SiteSwitchesProvider", () => {
-  it("reads the switches once for all the components under it", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: false });
-    render(page());
+  it("gives the switches to all the components under it", () => {
+    render(page({ demoNotice: true, customerAccounts: false }));
 
-    await screen.findByText("true:false");
+    expect(screen.getByTestId("probe").textContent).toBe("false");
     expect(screen.getByText(NOTICE)).toBeTruthy();
-    expect(loadSiteSwitches).toHaveBeenCalledTimes(1);
   });
 
-  it("is loaded with the default state, bar off and accounts on, when nothing is provided", () => {
+  it("gives the state of a store without the variables, bar off and accounts on, when nothing is provided", () => {
     render(<Probe />);
-    expect(screen.getByTestId("probe").textContent).toBe("true:true");
+    expect(screen.getByTestId("probe").textContent).toBe("true");
   });
 });
 
 describe("Sentry in the browser", () => {
   const sentry = { dsn: "https://public@o1.ingest.de.sentry.io/2", environment: "demo", release: "abc123" };
 
-  it("starts the SDK with the configuration of /api/site, once, after reading it", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: true, customerAccounts: true, sentry });
-    render(page());
+  it("starts the SDK with the configuration of the HTML, once", () => {
+    const { rerender } = render(page({ sentry }));
+    rerender(page({ sentry }));
 
-    await screen.findByText(NOTICE);
     expect(startBrowserSentry).toHaveBeenCalledTimes(1);
     expect(startBrowserSentry).toHaveBeenCalledWith(sentry);
   });
 
-  it("does not start the SDK without a configuration (no DSN or a failed read)", async () => {
-    vi.mocked(loadSiteSwitches).mockResolvedValue({ demoNotice: false, customerAccounts: true, sentry: null });
+  it("does not start the SDK without a configuration (no DSN)", () => {
     render(page());
 
-    await screen.findByText("true:true");
     expect(startBrowserSentry).not.toHaveBeenCalled();
   });
-
 });

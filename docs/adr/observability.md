@@ -85,7 +85,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O5, O6, O7), Sentry: `docs/fea
   własny Prometheus. SDK (`sentry-symfony`, `@sentry/nextjs`, `@sentry/vue`) włączają się tylko przy niepustym DSN, a ten
   podaje chart jako zmienną środowiska kontenera (`sentry.dsn.<aplikacja>`), więc jeden obraz działa z Sentry i bez niego,
   a środowisko bez DSN (profil `ci`, compose) nie wysyła niczego. Wersja zdarzeń to rewizja obrazu (`image.tag`), środowisko
-  to `sentry.environment` (`demo`), próbkowanie trace'ów `sentry.tracesSampleRate` (0 w `prod`: trace'y wyłączone, włączane na czas diagnozy).
+  to `sentry.environment` (`demo`), próbkowanie trace'ów `sentry.tracesSampleRate` (0 w `prod`: trace'y wyłączone, włączane na czas diagnozy
+  celem `make -C infra/k8s traces RATE=` do następnego wdrożenia).
 - **DSN jest wartością jawną** (trafia do przeglądarki), więc leży w `environments/prod/values.yaml` jako zwykła wartość, nie
   w Sealed Secrets, a schemat chartu sprawdza jego format. Sekretem jest tylko token wysyłki map źródeł (`SENTRY_AUTH_TOKEN`,
   sekret środowiska GitHub `sentry`: tylko `main`, bez zatwierdzenia; budowanie obrazów).

@@ -146,6 +146,25 @@ final readonly class DoctrineCategoryRepository implements CategoryRepository
         }
     }
 
+    public function existing(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $found = $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT id FROM catalog_category WHERE id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => '{'.implode(',', array_map(static fn (CategoryId $id): string => $id->toString(), $ids)).'}'],
+        );
+
+        $existing = [];
+        foreach ($found as $id) {
+            \assert(\is_string($id));
+            $existing[$id] = true;
+        }
+
+        return $existing;
+    }
+
     public function remove(Category $category): void
     {
         $record = $this->entityManager->find(CategoryRecord::class, $category->id()->toString());

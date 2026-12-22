@@ -1,6 +1,6 @@
 # PERF-3: odporność na przeciążenie i izolacja ścieżek
 
-Epik programu wydajności (`docs/features/performance-program/plan.md`).
+Epik programu wydajności (`docs/features/performance-program/spec.md`).
 
 **Cel:** przeciążenie albo awaria wyszukiwarki i ciężkie zapytania panelu nie zatrzymują koszyka, składania zamówień
 ani `/health`, a błąd wyszukiwarki nie daje HTTP 500 strony sklepu.
@@ -154,7 +154,7 @@ płatności demo.
   - To stan przejściowy, a nie docelowe zachowanie zdrowego sklepu. PERF-3 go dopuszcza, bo izolacja koszyka i kasy ma
     pierwszeństwo, a czekanie w wątkach PHP jej nie zachowuje (E10).
   - W8 bez obniżenia wymagań (100 pełnych odpowiedzi, najwolniejsza do 2 s) jest obowiązkowym kryterium akceptacji
-    PERF-5 (`docs/features/performance-program/plan.md`).
+    PERF-5 (`docs/features/performance-program/spec.md`).
   - Sposób spełnienia wybiera PERF-5 pomiarem. Same repliki API nie są założonym rozwiązaniem: każdy pod dzieli ten sam
     Elasticsearch i te same rdzenie serwera.
   - Kandydaci PERF-5: koszt zimnego listingu, liczba wątków i miejsc wobec CPU, HTML renderowany raz, repliki.
@@ -181,8 +181,8 @@ płatności demo.
 ### R2a. Limit czasu Redisa limiterów (D15)
 
 - Połączenie i odczyt Redisa limiterów (`rate_limiter.yaml`): limit 1 s → kandydat 50 ms. Pierwsze dodanie do
-  koszyka przez BFF to dwa wywołania API z limiterem (`apps/store/src/cart/api.ts`), więc przy 100 ms zawieszony Redis
-  dodałby około 200 ms, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
+  koszyka przez BFF to jedno wywołanie API z limiterem (`apps/store/src/cart/api.ts`), ale kolejne dodania to znowu
+  jedno, więc przy 100 ms zawieszony Redis dodałby około 100 ms do każdego, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
 - Za krótki limit wyłączałby limitery przy chwilowo wolnym Redisie bez awarii. Lokalnie najwolniejsze ze 106 tys.
   wywołań przy zdrowym ruchu z `BGSAVE` trwało 8,6 ms (E10), więc 50 ms ma ponad pięciokrotny zapas. K9 mierzy oba
   skutki w sieci klastra: rozkład według operacji i odsetek przepuszczeń bez awarii (wymagane: 0 przy 2 × K1).
@@ -229,10 +229,17 @@ płatności demo.
   zmiany kodu, i ta sama usługa
   w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
 - Do `store-checkout` idą:
-  - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
-  - `/_next/static` i `/api/site`, bo strony kasy są komponentami klienta bez `assetPrefix`, a `SiteSwitchesProvider`
-    czyta `/api/site` na każdej stronie. Bez tego martwy `store` zatrzymałby kasę mimo osobnego procesu.
+  - `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`; powłoka koszyka `/cart` nie,
+    bo jest stroną Varnisha (`docs/features/frontend-cache/spec.md`, F1): trafienie nie dotyka żadnego sklepu, a po jej
+    wygaśnięciu albo purge renderuje ją `store`, więc martwy `store` zatrzymuje `/cart` dopiero po wyczerpaniu grace
+    (1 h starej kopii), a BFF koszyka (`/api/cart`) działa dalej;
+  - `/_next/static`, bo strony kasy są komponentami klienta bez `assetPrefix`. Bez tego martwy `store` zatrzymałby
+    kasę mimo osobnego procesu.
+  - Przełączniki wdrożenia są w HTML każdej strony i kasy (każdy z dwóch serwerów czyta je ze swoich zmiennych), więc
+    martwy `store` nie dotyka przełączników kasy.
 - Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
+- Oba serwery Node mają `KEEP_ALIVE_TIMEOUT` 120 s (chart i compose), więcej niż bezczynność ich klientów (Traefik i k6 90 s,
+  Varnish 60 s), bo domyślne 5 s zrywało pojedyncze żądania (także POST koszyka) wysłane w połączenie, które serwer właśnie zamykał.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
   pliki są niezmienne i cache'owane przez przeglądarkę, a ich koszt mierzy K2.
@@ -249,22 +256,34 @@ płatności demo.
     pamięci węzła kubelet usuwałby najpierw sklep.
   - Request `store-checkout` pokrywa zmierzony szczyt. Limit to jego dwukrotność, bo OOM tego procesu zatrzymuje
     koszyk i kasę.
-  - Limit `store` zostaje 1 Gi: przeciążenie renderów i jego pamięć należą do PERF-5 (D16).
+  - Tabela wyżej to zmierzone wartości z R6; obecny limit `store` to 1,5 Gi (zob. niżej, `NODE_OPTIONS`). Przeciążenie
+    renderów i jego pamięć należą do PERF-5 (D16).
+  - `store` ma `NODE_OPTIONS=--max-old-space-size=2048` (`store.maxOldSpaceMiB` w chartcie; `store-checkout` bez niego). V8
+    wylicza limit starej przestrzeni z limitu pamięci kontenera (536 MB przy 1 Gi) i przy niskim limicie mniej rozszerza
+    stertę, więc GC (wątki `node-V8Worker`) zabiera 20–30% CPU renderu; 2048 MB daje zachowanie jak bez limitu. Koszt:
+    szczyt pamięci o ok. 110 MB pod obciążeniem (64 równoległe żądania: 540–575 → 656–685 MB). Przy przeciążeniu
+    (400 równoległych żądań na jeden pod) sterta rośnie do limitu kontenera, dlatego limit `store` to 1,5 Gi (request 512 Mi):
+    szczyt 881–1330 MiB bez zdarzeń `max` i OOM, czyli zapas co najmniej ok. 200 MiB (z limitem 1 Gi i bez flagi szczyt
+    783–935 MiB, zapas od ok. 90 MiB).
+    Limity nie wchodzą do budżetu węzła (`tests/budget.py` liczy requesty), więc budżet się nie zmienia; 4 repliki po
+    +512 Mi to +2 GiB limitów (nadmiar, który kontroluje Grafana: restarty, OOM kill, PSI pamięci).
+    `store-checkout` (512 Mi) przy tej wartości dochodziło do limitu, dlatego jej nie dostaje.
   - Budżet węzła mieści zmianę bez zmiany serwera. Test `tests/budget.py` (`make -C infra/k8s check`) liczy requesty
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
-  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i żądania każdej strony
-  (`/api/site`, który przeglądarka trzyma 5 minut, i `/api/cart/summary` z sesją konta), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Na worf.pl jedna replika
+  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i żądania nagłówka
+  (`/api/cart/summary` z sesją konta, tylko przeglądarki ze znacznikiem obecności; pomiar ok. 0,4–0,65 rdzenia pod ruchem mieszanym
+  powstał, gdy każda strona wołała jeszcze `/api/site` i summary). Na worf.pl jedna replika
   z wagą 200m przy nasyconym węźle przestawała odpowiadać sondzie gotowości na 100 s i wypadała z Service na połowę
   przebiegu (`docs/reports/perf-shop-worf-2026-12-05.md`); pętla zdarzeń jednej repliki nie obsłuży ruchu BFF całego
   sklepu na wolniejszych rdzeniach serwera, a dwie repliki podwajają jej wagę; Elasticsearch ma 1300m, poniżej zużycia, żeby fala wdrożenia mieściła się w budżecie węzła. Requesty CPU są wagami
   przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
   mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
 - **Unieważnienie.** API purguje Varnish (osobny port 8090, `docs/features/frontend-cache/spec.md`); sklep nie ma
-  własnego cache stron, więc repliki `store` i `store-checkout` niczego nie rewalidują. Strony `store-checkout` (w tym
-  `/cart` z menu z drzewa kategorii) są renderowane przy żądaniu i nie trafiają do cache.
+  własnego cache stron, więc repliki `store` i `store-checkout` niczego nie rewalidują. Strony `store-checkout` (kasa
+  i logowanie) są renderowane przy żądaniu i nie trafiają do cache; powłoka `/cart` jest w Varnishie.
 - **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
   `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
   z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.
@@ -426,4 +445,4 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
 - runbook `infra/k8s/README.md` (zapytania);
-- `docs/features/performance-program/plan.md` („Backlog”).
+- backlog programu wydajności (zgłoszenie #781).

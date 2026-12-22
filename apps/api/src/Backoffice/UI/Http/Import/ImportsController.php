@@ -26,11 +26,7 @@ use App\Backoffice\UI\Http\Export\TransferAccess;
 use App\Backoffice\UI\Http\Export\TransferTypeVoter;
 use App\Shared\Domain\Text;
 use App\Shared\Infrastructure\Http\ClientIp;
-use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -77,26 +73,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports', name: 'backoffice_create_import', methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'createImport',
-        summary: 'Start a CSV import',
-        description: 'Starts an import job, pending its file, and the upload of the file to the storage: the browser sends the parts to the addresses of '
-            .'`POST /imports/{id}/parts` and completes the upload with `POST /imports/{id}/complete`. A staff member has at most 2 jobs pending, '
-            .'validating or running; the file has a limit of size. Needs the import permission of the type.',
-        tags: ['Transfers'],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateImportRequest::class))),
-        responses: [
-            new OA\Response(response: 201, description: 'The job, pending its file.', content: new OA\JsonContent(ref: new Model(type: CreateImportResponse::class))),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not import this type (problem details).'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A key is missing or invalid, an unknown type (Polish `violations` at `type`, `fileName` or `size`), or a file over the limit (problem details).'),
-            new ProblemResponse(429, 'The staff member has 2 imports pending, validating or running already (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     #[IsGranted(TransferTypeVoter::IMPORT, subject: 'httpRequest')]
     public function create(
@@ -124,27 +100,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}/parts', name: 'backoffice_import_parts', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'issueImportPartUrls',
-        summary: 'Addresses of parts of the file of a CSV import',
-        description: 'Signed PUT addresses of the parts, valid for 60 seconds, each bound to the SHA-256 of the part\'s content, so the storage refuses '
-            .'another content. Ask again for a part whose address expired. Only for a job pending its file; its author or a staff member with `system.transfers.manage_all`.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ImportPartsRequest::class))),
-        responses: [
-            new OA\Response(response: 200, description: 'The addresses.', content: new OA\JsonContent(ref: new Model(type: ImportPartUrlsResponse::class))),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The file of the job was sent already, or the job ended (problem details).'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The list of parts is missing or invalid, or a number is past the parts of the file (Polish `violations` at `parts`).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function parts(string $id, #[RequiredKeysBody] ImportPartsRequest $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -160,28 +115,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}/complete', name: 'backoffice_complete_import', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'completeImport',
-        summary: 'Complete the upload of the file of a CSV import',
-        description: 'Completes the upload from the parts sent, compares the size of the file with the declared one and reads its header: a file '
-            .'refused for its size, encoding or header is removed, its job fails with the reason, and the answer is a 422 at `file`. An accepted file '
-            .'starts the validation. Its author or a staff member with `system.transfers.manage_all`.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CompleteImportRequest::class))),
-        responses: [
-            new OA\Response(response: 200, description: 'The job, validating.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The file of the job was sent already, or the job ended (problem details).'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The list of parts is invalid (`violations` at `parts`), a part did not arrive (problem details; send the file again), or the file is refused (a Polish `violations` entry at `file`; the job failed).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function complete(string $id, #[RequiredKeysBody] CompleteImportRequest $request, Request $httpRequest, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -195,27 +128,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports', name: 'backoffice_imports', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'listImports',
-        summary: 'CSV import jobs',
-        description: 'A page of the import jobs, the newest first: the staff member\'s own, and with `system.transfers.view_all` every staff member\'s, '
-            .'only of the types the staff member may import now. Page with the opaque `nextCursor` as `after`.',
-        tags: ['Transfers'],
-        parameters: [
-            new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `nextCursor` of the previous page.', schema: new OA\Schema(type: 'string', minLength: 1, maxLength: ExportListQuery::MAX_CURSOR_LENGTH)),
-            new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: ExportListQuery::MAX_PER_PAGE, default: ExportListQuery::DEFAULT_PER_PAGE)),
-            new OA\Parameter(name: 'author', in: 'query', required: false, description: 'With `system.transfers.view_all`, `mine` lists only their own jobs; `all` (the default) everyone\'s. Other staff members see only their own either way.', schema: new OA\Schema(type: 'string', enum: [ExportListQuery::MINE, ExportListQuery::ALL], default: ExportListQuery::ALL)),
-            new OA\Parameter(name: 'type', in: 'query', required: false, description: 'Only the jobs of this type (the `type` of a job); a type the staff member may not list gives an empty list.', schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'status', in: 'query', required: false, description: 'Only the jobs in this status.', schema: new OA\Schema(type: 'string', enum: ['pending', 'validating', 'awaiting_approval', 'running', 'completed', 'completed_with_errors', 'failed', 'cancelled'])),
-        ],
-        responses: [
-            new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: ImportListResponse::class))),
-            new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function list(
         #[CurrentUser] AuthenticatedStaffMember $staffMember,
@@ -238,20 +150,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}', name: 'backoffice_import', requirements: ['id' => self::UUID], methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'getImport',
-        summary: 'A CSV import job',
-        description: 'The job with the summary of its validation, and with `system.transfers.view_all` the operations on its files (the audit). Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 200, description: 'The job.', content: new OA\JsonContent(ref: new Model(type: ImportDetailsResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -259,22 +157,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}/approve', name: 'backoffice_approve_import', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'approveImport',
-        summary: 'Approve a validated CSV import',
-        description: 'Starts the execution of a job awaiting the approval: every row is checked again and applied, a row with an error goes to the report and does not stop the others. Its author or a staff member with `system.transfers.manage_all`, with the import permission of its type.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 200, description: 'The job, running.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The job does not await the approval (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function approve(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -285,22 +167,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}/cancel', name: 'backoffice_cancel_import', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'cancelImport',
-        summary: 'Cancel a CSV import job',
-        description: 'Cancels a job before its end: the upload is aborted, the validation or the execution stops before its next row. The rows applied stay. Its author or a staff member with `system.transfers.manage_all`.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 200, description: 'The job, cancelled.', content: new OA\JsonContent(ref: new Model(type: ImportResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The job ended already (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function cancel(string $id, Request $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -311,21 +177,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}/errors/download', name: 'backoffice_download_import_errors', requirements: ['id' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'downloadImportErrors',
-        summary: 'A signed address of the report of errors of a CSV import',
-        description: 'Records the download in the audit of the job and returns a GET address of the report valid for 60 seconds. Its author or a staff member with `system.transfers.view_all`, with the import permission of its type.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 200, description: 'The address.', content: new OA\JsonContent(ref: new Model(type: ImportReportResponse::class))),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The job has no report of errors (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function errors(string $id, Request $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
@@ -337,22 +188,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/{id}', name: 'backoffice_delete_import', requirements: ['id' => self::UUID], methods: ['DELETE'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Delete(
-        operationId: 'deleteImport',
-        summary: 'Delete a CSV import job',
-        description: 'Removes the job, its file, its report and its audit. A job pending, validating or running has to be cancelled first. Its author or a staff member with `system.transfers.manage_all`.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
-        responses: [
-            new OA\Response(response: 204, description: 'Removed.'),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'A job of another staff member, without `system.transfers.manage_all` (problem details).'),
-            new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
-            new ProblemResponse(409, 'The job is pending, validating or running: cancel it first (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function delete(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): Response
     {
@@ -363,21 +198,6 @@ final class ImportsController
     }
 
     #[Route('/api/v1/admin/imports/templates/{type}', name: 'backoffice_import_template', methods: ['GET'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Get(
-        operationId: 'getImportTemplate',
-        summary: 'The template of a CSV import',
-        description: 'A file with the header of the type and an example row, in the format of the imports. Needs the import permission of the type.',
-        tags: ['Transfers'],
-        parameters: [new OA\Parameter(name: 'type', in: 'path', required: true, schema: new OA\Schema(type: 'string'), example: 'prices')],
-        responses: [
-            new OA\Response(response: 200, description: 'The template, as an attachment.', content: new OA\MediaType(mediaType: 'text/csv', schema: new OA\Schema(type: 'string'))),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member may not import this type (problem details).'),
-            new ProblemResponse(404, 'No such type (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted('ROLE_STAFF')]
     public function template(string $type): Response
     {

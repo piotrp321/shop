@@ -59,6 +59,40 @@ final class ProductSearchFacetsTest extends TestCase
     }
 
     /**
+     * The windows of the price against the model of the spec: the axes and values of the variants in the window, from the
+     * tokens of the products less those of the variants outside it.
+     *
+     * @return iterable<string, array{int|null, int|null, string|null}>
+     */
+    public static function priceWindows(): iterable
+    {
+        foreach ([null, 'produkt'] as $phrase) {
+            $with = null === $phrase ? 'without a phrase' : 'with a phrase';
+            yield 'empty window, '.$with => [100, 200, $phrase];
+            yield 'whole range, '.$with => [1, 99_999, $phrase];
+            yield 'a price only, '.$with => [5000, 5000, $phrase];
+            yield 'products on both sides, '.$with => [4000, 6000, $phrase];
+            yield 'a minimum only, '.$with => [5100, null, $phrase];
+            yield 'a maximum only, '.$with => [null, 5000, $phrase];
+            yield 'most products partial, '.$with => [5000, 5300, $phrase];
+        }
+    }
+
+    #[DataProvider('priceWindows')]
+    public function testFacetsOfAPriceWindowEqualTheModelOfTheSpec(?int $min, ?int $max, ?string $phrase): void
+    {
+        $documents = FacetFixtures::priceEdges();
+        $this->index($documents);
+        $criteria = new ProductSearchCriteria(1, 24, phrase: $phrase, priceMin: $min, priceMax: $max);
+
+        $facets = $this->search($criteria)->facets;
+        $expected = FacetFixtures::expected($documents, $criteria);
+
+        self::assertSame($expected['options'], $this->shape($facets));
+        self::assertSame($expected['total'], $facets->total);
+    }
+
+    /**
      * @return iterable<string, array{ProductSearchCriteria}>
      */
     public static function criteriaOnTheValueAxis(): iterable

@@ -16,7 +16,9 @@ Z katalogu głównego: `make -C apps/api <cel>`.
   CI uruchamia suity `unit`, `integration`, `functional` w macierzy `checks-part` w `ci.yml`: nowa suita wymaga
   nowej części. Suity `demo-data*` biegną tylko na żądanie (`demo-data.yml`); standardowe CI uruchamia grupę
   `demo-data-smoke` (`test-demo-smoke`): test generatora łapiący błąd w PR dostaje tę grupę.
-- `init` (migracje dev, `catalog:search-index:setup`; woła go `make up`), `init-test`, `migrate`, `migration`, `openapi`.
+- `init` (migracje dev, `catalog:search-index:setup`; woła go `make up`), `init-test`, `migrate`, `migration`.
+- `openapi-lint` (w `check`) – Redocly CLI na obu dokumentach OpenAPI (`redocly.yaml`, wyjątki miejsc w
+  `.redocly.lint-ignore.yaml` z powodem).
 
 Dane demo:
 - `make seed` (główny `Makefile`) uruchamia `bin/seed-demo`: seedy `*:seed-demo` wszystkich modułów, potem
@@ -157,8 +159,15 @@ Po `composer require`, `update`, `recipes:update` usuń odtworzony `AGENTS.md` (
 Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień, trasy publicznej, wejścia, limitów.
 
 - REST, JSON, `/api/v1`. Wejście przez DTO z Validatorem. Złe parametry zapytania (`#[MapQueryString]`) to 400, zła
-  treść (`#[MapRequestPayload]`, tylko JSON, typy bez rzutowania) to 422; oba z listą `violations`. Każdy endpoint ma
-  opisane żądanie, odpowiedzi i błędy (Nelmio).
+  treść (`#[MapRequestPayload]`, tylko JSON, typy bez rzutowania) to 422; oba z listą `violations`.
+- Kontrakt to `openapi.json` i `openapi-admin.json`, edytowane ręcznie (`docs/features/api-contract/spec.md`): każdy
+  endpoint ma tam żądanie, odpowiedzi i błędy, a zmiana API zmienia dokument w tym samym commicie. Testy funkcjonalne
+  walidują każdą odpowiedź `/api/v1` i każde żądanie z odpowiedzią sukcesu z dokumentem (`tests/Support/Contract`);
+  po całej suicie `functional` każda operacja musi mieć test z odpowiedzią sukcesu. Test celowo wysyłający wejście
+  niekanoniczne (spacje na brzegach, NBSP) woła `ApiContract::acceptNonCanonicalInput('powód')`. Strażnicy
+  w `tests/Functional/Shared/Contract` (suita `unit`) porównują z dokumentem ograniczenia klas wejścia, `security`
+  z `access_control` i `#[IsGranted]` oraz zamknięcie obiektów odpowiedzi (`additionalProperties: false`, wyjątki
+  w specyfikacji). Nie wyłączaj walidacji odpowiedzi ani nie dopisuj pól do dokumentu „na zapas”.
 - Nowy parametr zapytania albo nagłówek (`Idempotency-Key`) dostaje wiersz w teście kontraktu wejścia
   (`tests/Functional/Shared/InputContract`, `*Cases.php`). Nowe pole tekstowe treści (`string` bez `enum` i formatu
   `uuid`, `date-time`, `date`, `binary`; `email` też; pole bez `type`, obiekt albo lista bez opisu składowych) albo

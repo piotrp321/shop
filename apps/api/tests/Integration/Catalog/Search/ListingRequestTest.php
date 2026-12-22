@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -64,29 +65,11 @@ final class ListingRequestTest extends TestCase
         [$lowest, $highest] = \array_slice($searches, -2);
         self::assertGreaterThan(2, \count($searches));
         self::assertSame(0, $facets['size']);
-        // Categories, axes, values and availability from one terms aggregation over the tokens; the brands and the
-        // parameters in a search of their own, so this one stays the same body as without them.
-        self::assertSame(['tokens'], array_keys(self::map($facets['aggs'])));
+        // Categories, axes, values and availability, the brands and the parameters of the same conditions: one search.
+        self::assertSame(['tokens', 'brands', 'attrs'], array_keys(self::map($facets['aggs'])));
         // The price range without options: the lowest "from" price and the highest price of a buyable product.
         self::assertSame([1, [['from_gross' => 'asc']]], [$lowest['size'], $lowest['sort']]);
         self::assertSame([1, [['max_gross' => 'desc']]], [$highest['size'], $highest['sort']]);
-    }
-
-    public function testTheFacetsOfASelectedAxisAloneAreTheSearchOfTheListingWithoutOptions(): void
-    {
-        $withoutOptions = $this->recording();
-        $this->search($withoutOptions)->facets(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
-        $withAnAxis = $this->recording();
-
-        $this->search($withAnAxis)->facets(new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
-
-        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $withAnAxis->paths());
-        [$searches] = $withAnAxis->multiSearches();
-        foreach ($searches as $facets) {
-            self::assertSame(0, $facets['size']);
-        }
-        // The same request, so the same entry of the request cache.
-        self::assertContains($withoutOptions->multiSearches()[0][0], $searches);
     }
 
     /**
@@ -131,7 +114,7 @@ final class ListingRequestTest extends TestCase
      * A search of size 0 (facets, counts) asks for the request cache of Elasticsearch: the same facets again (another
      * page, sort or visitor of the listing) are answered from it. The page of results does not: it differs with the
      * page and the sort, its entry is large, and the same listing again is answered by Varnish, so its entry would only
-     * push the facets out of the cache.
+     * push the facets out of the cache. Every shard answers from its own cache, so a cached search counts a hit per shard.
      */
     public function testARepeatedListingTakesAllButThePageFromTheRequestCache(): void
     {
@@ -153,7 +136,7 @@ final class ListingRequestTest extends TestCase
         foreach ($headers as $header) {
             self::assertTrue($header['request_cache']);
         }
-        self::assertSame(\count($headers) + 1, $this->requestCacheHits() - $hits);
+        self::assertSame((\count($headers) + 1) * ProductIndexDefinition::SHARDS, $this->requestCacheHits() - $hits);
     }
 
     /**
@@ -194,7 +177,7 @@ final class ListingRequestTest extends TestCase
 
         $this->search($this->recording())->search(new ProductSearchCriteria(2, 4, phrase: EdgeCaseCatalog::PHRASE, options: $options, sort: ProductSort::PriceDesc));
 
-        self::assertSame(1, $this->requestCacheHits() - $hits);
+        self::assertSame(ProductIndexDefinition::SHARDS, $this->requestCacheHits() - $hits);
     }
 
     public function testAPhraseWithExactMatchesIsNotSearchedWithTypos(): void
@@ -332,7 +315,7 @@ final class ListingRequestTest extends TestCase
      */
     private static function withoutParameters(SearchFacets $facets): SearchFacets
     {
-        return new SearchFacets($facets->categoryCounts, $facets->options, $facets->price, $facets->availableCount, $facets->brands);
+        return new SearchFacets($facets->categoryCounts, $facets->options, $facets->price, $facets->availableCount, $facets->brands, total: $facets->total, reachable: $facets->reachable);
     }
 
     private function requestCacheHits(): int

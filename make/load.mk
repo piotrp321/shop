@@ -1,12 +1,14 @@
-.PHONY: load-smoke load-cookies load-logic load-panel load-panel-check
+.PHONY: load-smoke load-cookies load-logic load-panel load-panel-check load-unit-cost load-unit-check
 
 CI_AFTER_E2E += load-smoke
 CI_AFTER_E2E += load-cookies
 CI_AFTER_E2E += load-logic
 CI_AFTER_E2E += load-panel-check
+CI_AFTER_E2E += load-unit-check
 TEST_TARGETS += load-cookies
 TEST_TARGETS += load-logic
 TEST_TARGETS += load-panel-check
+TEST_TARGETS += load-unit-check
 
 # The k6 scripts of load/ against the running stack (`make up` and `make seed` first): one user, one iteration of every
 # scenario, a guest checkout of one unit included, in a container on the network of the stack. Keeps the scripts working;
@@ -40,3 +42,17 @@ load-panel-check:
 load-logic:
 	sh load/test/write-state.sh
 	sh load/test/traffic.sh
+
+# The unit cost of every path of the shop (docs/features/performance-program/plan.md, "Koszt jednostkowy") on the running stack
+# (`make up`, the data loaded): each path alone at UNIT_RATE views per second, the counters of PostgreSQL, Elasticsearch, Redis,
+# Caddy, Varnish and the CPU of the containers before and after it, the table in UNIT_OUT/unit.md. It writes guest carts and orders
+# (the rows cart and checkout). The settings: load/README.md, "Koszt jednostkowy"; the cluster: make -C infra/k8s measure MEASURE_STAGES=unit.
+load-unit-cost:
+	UNIT_OUT="$(UNIT_OUT)" sh load/unit-cost.sh
+
+# The table of the unit cost (load/baseline.py unit) on counters written by hand, the settings refused by load/unit-cost.sh
+# and the backend cluster on a stub of docker: python3 and the shell, no stack (load/test/test_unit_cost.py); the list of addresses
+# and the report of baseline.py on a stub of the API (load/test/test_baseline.py).
+load-unit-check:
+	python3 -I load/test/test_unit_cost.py
+	python3 -I load/test/test_baseline.py

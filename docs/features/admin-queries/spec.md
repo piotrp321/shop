@@ -1,6 +1,6 @@
 # PERF-7. Zapytania panelu
 
-Epik programu wydajności ([`docs/features/performance-program/plan.md`](../performance-program/plan.md), PERF-7).
+Epik programu wydajności ([`docs/features/performance-program/spec.md`](../performance-program/spec.md), PERF-7).
 Cel: listy, wyszukiwanie i filtry panelu spełniają W7 i nie pogarszają sklepu przy 10 mln
 produktów, 1 mln klientów i 5 mln zamówień (profil `server`). Rodzaj: lista produktów panelu ze wspólnego indeksu
 wyszukiwania (niżej) oraz zapytania i indeksy PostgreSQL. Zakres funkcji i semantyka wyszukiwania bez zmian, bez nowych

@@ -525,7 +525,7 @@ ELASTICSEARCH_SERIES = {
     "elasticsearch_os_cpu_percent": NODES, "elasticsearch_thread_pool_active_count": POOLS * NODES,
     "elasticsearch_thread_pool_queue_count": POOLS * NODES, "elasticsearch_thread_pool_rejected_count": POOLS * NODES,
 }
-# The program of performance (docs/features/performance-program/plan.md): the two queues of RabbitMQ (events, indexing), Redis with its
+# The program of performance (docs/features/performance-program/spec.md): the two queues of RabbitMQ (events, indexing), Redis with its
 # one database, the API (one pod behind the Service; the requests by code and method: an estimate, 8 codes and 4 methods for 2 handlers)
 # and k6, whose series exist only during a run (an estimate of one run: 40 names of requests, 3 statuses, the trends as 5 stats).
 # The histogram of the API keeps only the outer handler of the server srv0, GET and POST and the codes 2xx (an estimate: 200, 201 and 204)

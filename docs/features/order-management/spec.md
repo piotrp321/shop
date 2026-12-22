@@ -4,7 +4,7 @@ Punkt 7 „Zakresu MVP” z `docs/vision.md` (zamówienia ze statusami: nowe →
 anulowanie i zwrot) i ścieżka E2E nr 2 (logowanie klienta przez Keycloak → historia zamówień).
 
 Issues: #92, #1212 (ORDER-PROCESS: anulowanie `new`, przyjęcie zwrotu na stan)
-Zakres: `apps/api/src/Ordering`, `apps/api/src/Payment/Infrastructure/Ordering`, `apps/api/tests/Unit/Ordering`, `apps/api/tests/Integration/Ordering`, `apps/api/tests/Functional/Ordering`, `apps/api/tests/Integration/Payment`, `apps/api/tests/Functional/Payment`, `apps/api/deptrac.yaml`, `apps/api/config/packages/nelmio_api_doc.yaml`, `apps/api/config/packages/test_messaging/messenger.yaml`, `apps/api/phpunit.dist.xml`, `infra/docker-compose.yml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/admin/src/orders`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `apps/admin/tests/router.test.ts`, `apps/store/src/account`, `apps/store/app/konto`, `apps/store/app/api/account`, `apps/store/src/api/client.ts`, `apps/store/src/api/client.test.ts`, `apps/store/src/checkout/PaymentConfirmation.tsx`, `apps/store/src/checkout/PaymentConfirmation.test.tsx`, `e2e/support`, `docs/vision.md`, `apps/api/CLAUDE.md`, `apps/admin/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/payment/spec.md`, `docs/features/checkout/spec.md`
+Zakres: `apps/api/src/Ordering`, `apps/api/src/Payment/Infrastructure/Ordering`, `apps/api/tests/Unit/Ordering`, `apps/api/tests/Integration/Ordering`, `apps/api/tests/Functional/Ordering`, `apps/api/tests/Integration/Payment`, `apps/api/tests/Functional/Payment`, `apps/api/deptrac.yaml`, `apps/api/config/packages/test_messaging/messenger.yaml`, `apps/api/phpunit.dist.xml`, `infra/docker-compose.yml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/admin/src/orders`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `apps/admin/tests/router.test.ts`, `apps/store/src/account`, `apps/store/app/konto`, `apps/store/app/api/account`, `apps/store/src/api/client.ts`, `apps/store/src/api/client.test.ts`, `apps/store/src/checkout/PaymentConfirmation.tsx`, `apps/store/src/checkout/PaymentConfirmation.test.tsx`, `e2e/support`, `docs/vision.md`, `apps/api/CLAUDE.md`, `apps/admin/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/payment/spec.md`, `docs/features/checkout/spec.md`
 
 **Zależność od PAYMENT (#91) i CHECKOUT (#90).** Zamówienie (`Order`, Ordering) ma statusy `new`, `paid`,
 `cancelled`, wersję (optimistic locking), rezerwację stanów o kluczu `orderId` i przejścia jako metody agregatu
@@ -344,7 +344,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `ReceiveStock::byStaff(variantId, quantity, "return:<returnId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
   username)`. Klucz przyjęcia ze zwrotu i wariantu wiąże ruch stanu ze zwrotem; przed drugim przyjęciem chronią
   blokada, wersja i reguła agregatu. Klucze z przedrostkiem `return:` zakłada tylko serwer (panel nie może go użyć,
-  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
+  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariants`, jeden odczyt) o każdy wariant
   z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
   ze wszystkimi takimi wariantami, a handler nazywa ich pozycje z kopii zamówienia (`Ordering_Application`, 422,
   „Tych produktów nie ma już w katalogu: Buty (42), Czapka. Przy tych pozycjach wpisz 0.”, nazwa i wariant albo sama
@@ -430,7 +430,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 ## API
 
 Błędy RFC 9457. Odpowiedzi `private, no-store` (`PrivateResponseCacheSubscriber`: każda odpowiedź pod `/api/v1` bez `public`). 409 panelu
-mają osobny schemat `BackofficeOrderConflictProblem` w obszarze `admin` (`nelmio_api_doc.yaml`) z `enum` typów
+mają osobny schemat `BackofficeOrderConflictProblem` w `openapi-admin.json` z `enum` typów
 `order-transition-not-allowed`, `refund-not-pending`, `return-not-restockable` i `about:blank` (konflikt wersji); `OrderConflictProblem`
 sklepu się nie zmienia.
 

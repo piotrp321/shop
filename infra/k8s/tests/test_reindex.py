@@ -2,8 +2,8 @@
 "Infrastruktura").
 
 elasticsearch.refreshInterval of the values is SEARCH_REFRESH_INTERVAL of every container that runs the code of the API (the
-helper shop.apiEnv), so the Deployment, the workers, the Jobs and the CronJobs set the same refresh interval. The index has one
-primary shard, set in the code of the API. The CronJob
+helper shop.apiEnv), so the Deployment, the workers, the Jobs and the CronJobs set the same refresh interval. The index has the primary
+shards set in the code of the API. The CronJob
 `reindex` is suspended in every profile: make -C infra/k8s reindex creates its Jobs, which run catalog:reindex with the image, the
 environment and the secrets of the deployed revision.
 
@@ -60,10 +60,10 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertEqual(["indexing-scale-back", "indexing-scale-up"], with_token, case)
 
     def test_the_rebuild_scales_worker_indexing_up_and_back_to_its_replicas_when_the_job_ends_or_fails(self):
-        # The owner's decision of 2026-12-07 (docs/features/async-indexing/spec.md, "Kolejki i workery"): 2 replicas of worker-indexing
+        # The owner's decision of 2026-12-20 (docs/features/async-indexing/spec.md, "Kolejki i workery"): 4 replicas of worker-indexing
         # on the server, up to workers.indexing.rebuildReplicas while a Job of make reindex runs. The sidecar is started first, so its
         # preStop scales back however the pod ends after the scale up (success, failure, activeDeadlineSeconds, a deleted Job).
-        for case, (replicas, rebuild) in {"prod": (2, 24), "ci": (1, 2), "load": (1, 2)}.items():
+        for case, (replicas, rebuild) in {"prod": (4, 24), "ci": (1, 2), "load": (1, 2)}.items():
             spec = pod_spec(cronjob(case))
             back, up = spec["initContainers"][:2]
             self.assertEqual("Always", back["restartPolicy"], case)

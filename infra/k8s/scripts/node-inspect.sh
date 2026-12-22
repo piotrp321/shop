@@ -1,5 +1,5 @@
 #!/bin/sh
-# The CPU and heap profiles of the Node of the shop on the cluster (docs/features/performance-program/plan.md, "Proces"):
+# The CPU and heap profiles of the Node of the shop on the cluster (docs/features/performance-program/spec.md, "Proces"):
 # make -C infra/k8s node-inspect APP=store|store-checkout [INSPECT_PORT=9229] opens the inspector of Node in the
 # running pod (SIGUSR1 to its process 1, node server.js: no restart, no change of the Deployment) and forwards 127.0.0.1:<port> of this
 # computer to it until Ctrl-C. Then chrome://inspect (Configure: 127.0.0.1:<port>) gives the Performance (CPU profile) and the Memory

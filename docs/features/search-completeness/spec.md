@@ -39,15 +39,23 @@ produktami albo fasetami.
 
 Parametry jak dotąd (`docs/features/search/spec.md`) oraz filtry marki i parametrów (niżej). Odpowiedź: `items`,
 `page`, `perPage`, `total`, `pageCount`; bez faset. Elasticsearch dostaje jedno `_msearch` z dwoma wyszukiwaniami:
-strona (Z1, `track_total_hits: false`, `request_cache: false`) i liczba wyników (`size: 0`, `track_total_hits: true`,
-te same warunki, request cache). Przy frazie zero dokładnych trafień uruchamia drugie `_msearch` z zapytaniem
-literówek (Z5). Cache Varnisha i tagi bez zmian (`public, max-age=60`, `catalog`, kategoria, `product-<id>`).
+strona (Z1, `track_total_hits: false`, `request_cache: false`, grupa `store-page`) i liczba wyników (`size: 0`,
+`track_total_hits: true`, te same warunki, request cache, grupa `store-count`). Przy frazie zero dokładnych trafień
+uruchamia drugie `_msearch` z zapytaniem literówek (Z5).
+
+Parametr `count=false` (jedyna dozwolona wartość) pomija liczbę wyników: `total` i `pageCount` są wtedy `null`,
+a `_msearch` ma tylko stronę. Liczbę tego samego zbioru niesie odpowiedź faset (`total`, `reachable`), więc sklep czyta
+ją raz. Przy frazie pusta strona nie rozstrzyga, czy fraza pasuje dokładnie (strona za końcem, warunki bez wyników),
+więc wtedy (bez literówek) idzie jeszcze wyszukiwanie liczące (`store-count`): zero dokładnych trafień przechodzi na
+literówki, jak z liczbą. Strona z trafieniami dowodzi dopasowania i niczego nie dolicza. Cache Varnisha i tagi bez zmian (`public, max-age=60`, `catalog`, kategoria, `product-<id>`).
 
 ### `GET /api/v1/product-facets` (fasety)
 
 Parametry: te same filtry co strona (`category`, `q`, `option`, `brand`, `parameter`, `priceMin`, `priceMax`,
 `available`), bez `page`, `perPage` i `sort`; nieznany klucz zapytania jest pomijany jak w liście. Odpowiedź: `categories`,
-`options`, `brands`, `parameters`, `price`, `availableCount` o znaczeniu z `docs/features/search/spec.md`, „Fasety”.
+`options`, `brands`, `parameters`, `price`, `availableCount` o znaczeniu z `docs/features/search/spec.md`, „Fasety”,
+oraz `total` (łączna liczba wyników tych samych warunków co lista, przy frazie po tej samej regule literówek) i `reachable`
+(ile z nich można przejrzeć: `min(total, okno wyników)`).
 Zapytanie to grupy faset Z2/Z7 w jednym `_msearch`, wszystkie `size: 0` i w request cache; przy frazie najpierw
 dokładnie, a przy zerze trafień literówki, tą samą regułą co strona, więc obie odpowiedzi opisują ten sam zbiór.
 Cache: `public, max-age=60`, tagi `catalog` i kategorii filtra; ścieżka w VCL API obok listy, unieważnia ją istniejące
@@ -72,12 +80,11 @@ czyszczenie katalogu (`StorefrontCatalogCache`). Klucz Varnisha to adres żądan
   i wartości zawsze są na liście. Kolejność niewybranych parametrów to liczba produktów z parametrem (suma wartości:
   produkt ma jedną wartość parametru danej nazwy), wybrane idą przed nimi. Nazwa z dwukropkiem nie trafia do faset
   (nie dałoby się jej odesłać w filtrze); panel takiej nie przyjmuje.
-- Grupy faset dochodzą do istniejącego planu grup (`FacetGroup`): grupa jest wyznaczona zbiorem warunków, ale marki
-  i parametry nigdy nie dołączają do grupy tokenów wariantów. Wyszukiwanie tokenów (kategorie, osie, wartości,
-  dostępność) ma więc tę samą treść co bez marek i parametrów i dzieli wpis request cache z tym samym wyszukiwaniem
-  innych listingów (faseta samej osi listingu z jedną opcją to listing bez niej). Marki i parametry pełnych warunków to
-  osobne wyszukiwanie `size: 0` w tym samym `_msearch` (ES wykonuje je równolegle). Grupa, która liczy tylko produkty,
-  marki albo wartości jednego parametru, nie agreguje tokenów.
+- Grupy faset dochodzą do istniejącego planu grup (`FacetGroup`): grupa jest wyznaczona zbiorem warunków, a tokeny
+  wariantów (kategorie, osie, wartości, dostępność), marki i parametry tych samych warunków to jedno wyszukiwanie
+  `size: 0`, żeby dopasowane dokumenty były przeglądane raz, nie raz na wyszukiwanie. Marki listingu z warunkiem marki
+  i wartości wybranego parametru liczą bez własnego warunku, więc są osobnymi grupami (osobnymi wyszukiwaniami w tym
+  samym `_msearch`). Grupa, która liczy tylko produkty, marki albo wartości jednego parametru, nie agreguje tokenów.
 - Przepełnienie (więcej niż 10 000 tokenów `attrs` w grupie): drugie wyszukiwanie liczy na nowo wartości
   10 pierwszych parametrów (wyrażenie `include` po nazwie) i tylko te trafiają do odpowiedzi; wybór i kolejność
   parametrów są wtedy przybliżone do 10 000 najczęstszych tokenów (ograniczenie zapisane w „Ryzykach”).
@@ -98,14 +105,16 @@ przedrostek), bez `fuzziness`, sort `_score`, remis `id_hi`, `id_lo`. Kategorie:
 pasuje, gdy każde słowo frazy jest przedrostkiem słowa jej nazwy po złożeniu polskich znaków i małych liter; kolejność
 drzewa. Niedostępny indeks to 503 (kategorie nie maskują awarii). Cache `public, max-age=60`, tag `catalog`.
 
-### `GET /api/v1/products/{id}/similar` (Z9, D6)
+### `GET /api/v1/products/{publicId}/similar` (Z9, D6)
 
-`id` to UUID produktu (strona produktu go ma; `public_id` nie jest wyszukiwalny w indeksie). Najwyżej 8 pozycji
+`publicId` to publiczny numer produktu, jak w `GET /api/v1/products/{publicId}`, więc strona produktu pyta o podobne
+równolegle z odczytem produktu. UUID daje jedno zapytanie PostgreSQL po unikalnym indeksie `public_id`, tylko dla
+produktu opublikowanego (`public_id` nie jest wyszukiwalny w indeksie). Najwyżej 8 pozycji
 listy (`items` jak w `GET /api/v1/products`). Dwa wyszukiwania na aliasie opublikowanych: dokument produktu po `ids`
 (marka, kategoria główna, cena „od”, tokeny `attrs` z doc values), potem Z9: opublikowane, możliwe do kupienia, ta
 sama kategoria główna, cena „od” 50–200% ceny produktu, bez niego samego; ranking `constant_score` (ta sama marka
 100, każdy wspólny token `attrs` 1), remis po id. Produkt nieopublikowany, nieznany albo bez ceny „od” daje pustą
-listę (bez odczytu bazy, nie 404); id spoza formatu UUID to 404 trasy. Cache `public, max-age=60`, tagi `catalog`
+listę (nie 404; numer nieznany albo szkicu bez wyszukiwania w indeksie); adres inny niż numer to 404 trasy. Cache `public, max-age=60`, tagi `catalog`
 i produktów z listy; HTML strony produktu żyje w Varnishu jak dotąd (D6: do 24 h, bez własnego unieważniania).
 
 ### Lista parametrów filtrowalnych w panelu
@@ -121,8 +130,9 @@ i produktów z listy; HTML strony produktu żyje w Varnishu jak dotąd (D6: do 2
 
 Zmiana w jednej transakcji `command.bus`: blokada listy (`LOCK TABLE … IN EXCLUSIVE MODE`, zmiany idą po kolei, limit
 trzyma się przy współbieżności), zapis listy, nowy przebieg reindeksu i jego pierwsza paczka na transporcie `jobs`.
-Przebieg to ten sam łańcuch co reindeks poddrzewa kategorii (`catalog_category_reindex` z kolumną `parameter_key`
-zamiast `category_id`, `ReindexCategoryBatchHandler`): paczka przechodzi do 5 000 produktów z bazy w kolejności id,
+Przebieg to wiersz tej samej tabeli co reindeks poddrzewa kategorii (`catalog_category_reindex` z kolumną `parameter_key`
+zamiast `category_id`, `ReindexCategoryBatchHandler`), ale zostaje szeregowym łańcuchem (reindeks poddrzewa rozsyła
+paczki na `indexing`, `docs/features/async-indexing/spec.md`, „Reindeks kategorii”): paczka przechodzi do 5 000 produktów z bazy w kolejności id,
 porównuje nazwy parametrów kluczem w PHP, przepisuje dokumenty najwyżej 500 produktów z parametrem
 (`ProductIndexing::reindexMany`, tyle co paczka poddrzewa; przegląd zatrzymuje się przed 501. trafieniem),
 zapisuje kursor (ostatni przejrzany id) i wysyła następną paczkę; pusta paczka kończy przebieg i czyści katalog

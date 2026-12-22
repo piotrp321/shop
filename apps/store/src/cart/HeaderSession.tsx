@@ -2,19 +2,25 @@
 
 import Link from "next/link";
 import { ShoppingCartIcon } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { HeaderAccount } from "@/account/header-account";
 import { subscribeToSession } from "@/account/session-events";
 import { type AccountSessionResult, type CartResult, type CartSummaryBody, loadAccountSession, loadCartSummary } from "@/api/client";
 import { subscribeToCartChanges } from "./events";
 import { startWishlist } from "@/wishlist/wishlist-store";
+import { hasPresenceMarker } from "@/lib/presence-marker";
 import { MERGE_TRUNCATED } from "./messages";
 
 const CartCount = createContext<number | null>(null);
 
+const GUEST_ACCOUNT: AccountSessionResult = { status: "ok", session: null };
+const subscribeToNothing = () => () => {};
+
 /**
  * What the header shows of the session, read once per page in the browser from `/api/cart/summary` (one request of the
- * header): the number of units of the cart for `CartLink`, the account for `AccountMenu` (`HeaderAccount`) and the notice
+ * header) when the presence marker says the browser may have a cart or a session; without it the header is the one of an
+ * empty cart and nobody signed in, and no request is sent (the cart and the session are `HttpOnly`, so only the marker
+ * tells the script; `src/lib/presence-marker.ts`): the number of units of the cart for `CartLink`, the account for `AccountMenu` (`HeaderAccount`) and the notice
  * of a guest cart that did not fit into the customer's at the login. The catalog HTML stays the same for everybody. The
  * number follows the cart through the change event; when it cannot be loaded it is hidden and the link stays. When the
  * summary has no account, the account is read from `/auth/session`. A session another part of the page read later
@@ -26,29 +32,36 @@ const CartCount = createContext<number | null>(null);
  * notice is the last element of the header in the document, as it is the last row on the screen and never covers the page.
  */
 export function HeaderSession({ children }: { children?: ReactNode }) {
-  const [itemCount, setItemCount] = useState<number | null>(null);
+  const [countRead, setItemCount] = useState<number | null>(null);
   const [notice, setNotice] = useState<CartSummaryBody["notice"]>(null);
-  const [account, setAccount] = useState<AccountSessionResult | null>(null);
+  const [readAccount, setAccount] = useState<AccountSessionResult | null>(null);
+  // Without the marker the header is what the summary of a guest without a cart says, from the first render in the browser
+  // (the server HTML and the hydration still show the header before anything is known).
+  const hasMarker = useSyncExternalStore(subscribeToNothing, () => hasPresenceMarker(document.cookie), () => null);
+  const itemCount = countRead ?? (hasMarker === false ? 0 : null);
+  const account = readAccount ?? (hasMarker === false ? GUEST_ACCOUNT : null);
 
   useEffect(() => {
     let active = true;
     // A change of the cart or a session announced while the summary was loading is newer than the summary.
     let changed = false;
     let announced = false;
-    void loadCartSummary().then((result) => {
-      if (!active) return;
-      const read = accountOf(result);
-      if (read) {
-        if (!announced) setAccount(read);
-      } else {
-        void loadAccountSession().then((session) => {
-          if (active && !announced) setAccount(session);
-        });
-      }
-      if (result.status !== "ok") return;
-      setNotice(result.data.notice);
-      if (!changed) setItemCount(result.data.itemCount);
-    });
+    if (hasPresenceMarker(document.cookie)) {
+      void loadCartSummary().then((result) => {
+        if (!active) return;
+        const read = accountOf(result);
+        if (read) {
+          if (!announced) setAccount(read);
+        } else {
+          void loadAccountSession().then((session) => {
+            if (active && !announced) setAccount(session);
+          });
+        }
+        if (result.status !== "ok") return;
+        setNotice(result.data.notice);
+        if (!changed) setItemCount(result.data.itemCount);
+      });
+    }
     const unsubscribe = subscribeToCartChanges((count) => {
       changed = true;
       setItemCount(count);

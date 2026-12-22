@@ -1,9 +1,10 @@
-// The one scenario of the shop (docs/features/performance-program/plan.md, "Scenariusz"): every path of the shop at once, each in a
+// The one scenario of the shop (docs/features/performance-program/spec.md, "Scenariusz"): every path of the shop at once, each in a
 // scenario of its own with an open-model executor (its own virtual users, so a slow path never holds back the rate of another one),
 // at a rate given by the requirements and the profile. Writes /out/shop.json (SHOP_RESULT) and, with the output
 // experimental-prometheus-rw, the same numbers to Grafana under the tag testid.
 //
-// Scenarios (SHOP_SCENARIOS, all by default) and their rate at the scale 1 (the required throughput, W9-W11):
+// Scenarios (SHOP_SCENARIOS, all by default) and their rate at the scale 1 (the required throughput, W9-W11) of the level SHOP_LEVEL
+// (`ambitious`, the default: the figures below; `basic`: browse 50, api_listing 15, checkout 5, writes 50 as in the spec):
 //   browse       150 pages/s of the store: listing 60% (category, search, half of it filtered), product page 30%, cart 10% (W10; W1, W3, W5)
 //   api_listing  30 cold listings/s of the API itself, not Varnish, from the mix of category, phrase, option, price, sort and page (W1, W9)
 //   checkout     20 guest orders/s through the BFF of the store (W6, W11), on variants no other scenario changes
@@ -28,10 +29,13 @@
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
 //   POOL_FILE                      the pool of the product pages and the search phrases written by load/pool.js (without it: the
 //                                  setup reads DISCOVER_PAGE_PRODUCTS (5000) of them, too few for TRAFFIC=realistic on a big catalog)
-//   LOAD_SEED (1), TRAFFIC (realistic), ZIPF_S (0.9), BOT_SHARE (0.3)   the draws and the model of the traffic (lib/random.js, lib/mix.js)
+//   LOAD_SEED (1), RUN_SEED (0), TRAFFIC (realistic), ZIPF_S (0.9), BOT_SHARE (0.3)   the draws and the model of the traffic (lib/random.js,
+//                                  lib/mix.js): LOAD_SEED is the state of the store (the pool and the ranking of the popularity), RUN_SEED only the
+//                                  draws of the iterations (another RUN_SEED is another sample on the same ranking; 0 is the draws as before it)
 //   WRITE_VARIANTS (default: 10 s of the highest write rate), FRESHNESS_VARIANTS (default: the probes of FRESHNESS_TIMEOUT_SECONDS + 10)
 //   WRITE_PRICE_SHARE (0.5)        the share of the price changes among the writes; the rest are receipts
 //   FRESHNESS_POLL_MS (1000), FRESHNESS_TIMEOUT_SECONDS (120)
+//   SHOP_LEVEL (ambitious)         the level of the goals whose rates the scale 1 means: ambitious or basic (see the scenarios above)
 //   SHOP_VUS_PER_RATE (2)          virtual users at most per iteration per second of a scenario (the budget of its response time, s):
 //                                  every VU holds the data of the setup (about 6 MB), so 4 filled the 3 Gi of the pod of the stage shop at
 //                                  nominal when the shop could not keep up; 2 s is still twice the p99 of every flow
@@ -54,7 +58,15 @@ import { iterationRandom, seeded, shuffled } from './lib/random.js';
 import { findSync } from './lib/variant-query.js';
 import { RESULT_WINDOW } from './lib/write-state.js';
 
-const REQUIRED = { browse: 150, api_listing: 30, checkout: 20, writes: 50 };
+const LEVELS = {
+  ambitious: { browse: 150, api_listing: 30, checkout: 20, writes: 50 },
+  basic: { browse: 50, api_listing: 15, checkout: 5, writes: 50 },
+};
+const level = text('SHOP_LEVEL', 'ambitious');
+if (!Object.prototype.hasOwnProperty.call(LEVELS, level)) {
+  throw new Error(`SHOP_LEVEL must be one of ${Object.keys(LEVELS).join(', ')}, got '${level}'`);
+}
+const REQUIRED = LEVELS[level];
 const PROFILES = ['nominal', 'capacity', 'overload', 'spike', 'soak'];
 const profile = text('SHOP_PROFILE', 'nominal');
 if (!PROFILES.includes(profile)) {
@@ -489,6 +501,7 @@ export function handleSummary(summary) {
   // With thresholds the trend exists also without a probe: its zeros are no measurement.
   const trend = summary.metrics.freshness_price && summary.metrics.freshness_price.values.count > 0 ? summary.metrics.freshness_price.values : {};
   const result = {
+    level,
     profile,
     seconds,
     plan: PLAN.parts.map(([scale, partSeconds]) => ({ scale, seconds: partSeconds, rates: Object.fromEntries(Object.entries(REQUIRED).map(([k, v]) => [k, Number((v * scale).toFixed(2))])) })),
@@ -515,13 +528,13 @@ export function handleSummary(summary) {
   const rows = [...Object.entries(result.scenarios).map(([name, f]) => [`scenario ${name}`, f]), ...Object.entries(result.flows).filter(([, f]) => f.requests > 0)];
   const stepRows = result.steps.map((s) => [`step ${s.step} (x${s.scale})`, s]);
   const verdict = !PLAN.thresholds
-    ? `verdict: no thresholds in this profile; dropped iterations ${Object.entries(result.scenarios).map(([n, f]) => `${n} ${f.dropped_iterations}`).join(', ')}`
+    ? `verdict: no thresholds in this profile (level ${level}); dropped iterations ${Object.entries(result.scenarios).map(([n, f]) => `${n} ${f.dropped_iterations}`).join(', ')}`
     : result.failed_thresholds.length === 0
-      ? 'verdict: every threshold held (the rate held, W1, W3, W5, W6, W16)'
-      : `verdict: FAILED ${result.failed_thresholds.join('; ')}`;
+      ? `verdict: every threshold held at the level ${level} (the rate held, W1, W3, W5, W6, W16)`
+      : `verdict: FAILED at the level ${level}: ${result.failed_thresholds.join('; ')}`;
   const limited = counter(summary, 'rate_limited_429');
   const report =
-    table(`Shop, profile ${profile}, ${seconds} s`, rows) +
+    table(`Shop, level ${level}, profile ${profile}, ${seconds} s`, rows) +
     (stepRows.length > 0 ? table('Steps', stepRows) : '') +
     `\nfreshness of the price: ${result.freshness.probes} probes, p50 ${result.freshness.p50_ms} ms, p95 ${result.freshness.p95_ms} ms, p99 ${result.freshness.p99_ms} ms, timeouts ${result.freshness.timeouts}, undecided ${result.freshness.undecided}` +
     `\norders placed ${result.orders_placed}, refused writes ${result.write_refusals}, rate limited (429) ${limited}\n${verdict}\n`;

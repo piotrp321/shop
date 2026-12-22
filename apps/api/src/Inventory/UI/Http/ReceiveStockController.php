@@ -11,11 +11,7 @@ use App\Inventory\Application\Command\ReceiveStockResult;
 use App\Inventory\Domain\Stock\InvalidReceiptKey;
 use App\Inventory\Domain\Stock\ReceiptKey;
 use App\Inventory\Domain\Warehouse\UnknownWarehouse;
-use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -46,40 +42,6 @@ final class ReceiveStockController
     }
 
     #[Route('/api/v1/admin/variants/{variantId}/stock/receipts', name: 'inventory_receive_stock', requirements: ['variantId' => self::UUID], methods: ['POST'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Post(
-        operationId: 'receiveStock',
-        summary: 'Receive stock of a product variant',
-        description: 'Adds delivered units to the physical stock. Requires the `inventory.stock.change` permission. The `Idempotency-Key` '
-            .'identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with '
-            .'the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. '
-            .'The history entry names the staff member of the token.',
-        tags: ['Inventory'],
-        parameters: [
-            new OA\Parameter(name: 'variantId', in: 'path', required: true, description: 'Variant id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-            new OA\Parameter(name: 'Idempotency-Key', in: 'header', required: true, description: 'Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a return of an order).', schema: new OA\Schema(type: 'string', maxLength: ReceiptKey::MAX_LENGTH, minLength: 1, pattern: '^[A-Za-z0-9._:-]{1,100}$')),
-        ],
-        responses: [
-            new OA\Response(
-                response: 201,
-                description: 'Received: the stock after the receipt.',
-                content: new OA\JsonContent(ref: new Model(type: StockStateResponse::class)),
-            ),
-            new OA\Response(
-                response: 200,
-                description: 'The receipt was received before with this key and the same content: nothing changed, the current stock.',
-                content: new OA\JsonContent(ref: new Model(type: StockStateResponse::class)),
-            ),
-            new ProblemResponse(400, 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).'),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `inventory.stock.change` permission (problem details).'),
-            new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The key was used for a receipt with other content or of another variant (problem details).'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::INVENTORY_STOCK_CHANGE)]
     public function __invoke(
         string $variantId,

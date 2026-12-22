@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Cart;
 
 use App\Tests\Integration\Cart\CartFixture;
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -32,6 +33,86 @@ final class GuestCartEndpointTest extends WebTestCase
         $this->assertNoStore();
         self::assertMatchesSchema('CartView', $cart);
         self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND owner_type = 'guest' AND status = 'open' AND expires_at > now() + interval '23 hours' AND expires_at <= now() + interval '1 day'", [$cart['id']]), 'an empty guest cart lives one day');
+    }
+
+    public function testCreateWithTheFirstLineMakesTheCartAndTheLineInOneStep(): void
+    {
+        $shoes = $this->variant(19_999, 10, 'Buty Puls');
+
+        $cart = $this->request('POST', '/api/v1/guest-carts', json_encode(['variantId' => strtoupper($shoes), 'quantity' => 2], \JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $this->assertNoStore();
+        self::assertMatchesSchema('CartView', $cart);
+        self::assertIsString($cart['id']);
+        self::assertSame('/api/v1/guest-carts/'.$cart['id'], $this->response()->headers->get('Location'));
+        self::assertSame([[$shoes, 2]], self::quantities($cart));
+        self::assertSame(['subtotalGross' => 39_998, 'discountGross' => 0, 'gross' => 39_998, 'currency' => 'PLN', 'itemCount' => 2], $cart['totals']);
+        self::assertSame([[$shoes, 2]], CartFixture::lines($this->connection, $cart['id']));
+        self::assertSame(1, $this->connection->fetchOne("SELECT COUNT(*) FROM cart_cart WHERE id = ? AND owner_type = 'guest' AND status = 'open' AND expires_at > now() + interval '29 days'", [$cart['id']]), 'a guest cart with a line lives 30 days');
+
+        $read = $this->request('GET', '/api/v1/guest-carts/'.$cart['id']);
+        self::assertSame($cart, $read, 'the cart of the answer is the cart that is stored');
+    }
+
+    /**
+     * @param callable(self): string $body
+     */
+    #[DataProvider('refusedFirstLines')]
+    public function testARefusedFirstLineMakesNoCart(callable $body, int $status, string $detail): void
+    {
+        $before = $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart');
+
+        $this->assertProblem($status, $detail, $this->request('POST', '/api/v1/guest-carts', $body($this)));
+
+        self::assertSame($before, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart'), 'no cart is left behind');
+    }
+
+    /**
+     * @return iterable<string, array{callable(self): string, int, string}>
+     */
+    public static function refusedFirstLines(): iterable
+    {
+        yield 'an unknown variant' => [static fn (self $t): string => json_encode(['variantId' => (string) Uuid::v7(), 'quantity' => 1], \JSON_THROW_ON_ERROR), 404, 'Produkt nie jest już dostępny.'];
+        yield 'a variant of a draft' => [static fn (self $t): string => json_encode(['variantId' => $t->draftVariant(1_000, 10), 'quantity' => 1], \JSON_THROW_ON_ERROR), 404, 'Produkt nie jest już dostępny.'];
+        yield 'a variant without a price' => [static fn (self $t): string => json_encode(['variantId' => $t->variant(null, 10), 'quantity' => 1], \JSON_THROW_ON_ERROR), 409, 'Ten produkt jest chwilowo niedostępny w sprzedaży.'];
+        yield 'a variant without stock' => [static fn (self $t): string => json_encode(['variantId' => $t->variant(1_000, 0), 'quantity' => 1], \JSON_THROW_ON_ERROR), 409, 'Ten produkt jest chwilowo niedostępny w sprzedaży.'];
+        yield 'more than the available units' => [static fn (self $t): string => json_encode(['variantId' => $t->variant(1_000, 3), 'quantity' => 4], \JSON_THROW_ON_ERROR), 409, 'Możesz kupić najwyżej 3 szt. tego produktu.'];
+    }
+
+    /**
+     * @param list<array{string, string}> $violations
+     */
+    #[DataProvider('invalidAddItemBodies')]
+    public function testAnInvalidFirstLineGivesPolishViolationsAndMakesNoCart(string $body, array $violations): void
+    {
+        $before = $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart');
+
+        $this->assertViolations($violations, $this->request('POST', '/api/v1/guest-carts', $body));
+
+        self::assertSame($before, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart'));
+    }
+
+    public function testACartWithoutAFirstLineIsCreatedWhateverTheContentTypeOfTheEmptyBody(): void
+    {
+        foreach (['application/json', 'application/x-www-form-urlencoded', 'text/plain'] as $contentType) {
+            $view = $this->request('POST', '/api/v1/guest-carts', '', contentType: $contentType);
+            self::assertResponseStatusCodeSame(201, $contentType);
+            self::assertSame([], $view['lines']);
+        }
+    }
+
+    public function testAFirstLineThatIsNotJsonIsRefusedAndMakesNoCart(): void
+    {
+        $before = $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart');
+
+        $this->request('POST', '/api/v1/guest-carts', '{"variantId":', contentType: 'application/json');
+        self::assertResponseStatusCodeSame(400);
+        ApiContract::acceptNonCanonicalInput('a body that is not JSON is refused');
+        $this->request('POST', '/api/v1/guest-carts', 'variantId=1', contentType: 'application/x-www-form-urlencoded');
+        self::assertResponseStatusCodeSame(415);
+
+        self::assertSame($before, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_cart'));
     }
 
     public function testAGuestAddsChangesAndRemovesItems(): void

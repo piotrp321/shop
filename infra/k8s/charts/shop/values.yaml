@@ -220,8 +220,10 @@ storage:
 
 elasticsearch:
   javaOpts: -Xms1g -Xmx1g
-  # There is no value for the primary shards: a product index has exactly one, set in the code of the API (ProductIndexDefinition),
-  # because the facets of the search model are exact only on one shard (docs/features/search/spec.md, M3 and "Infrastruktura").
+  # indices.queries.cache.size (a node setting, a percentage of the heap or a size): the default of Elasticsearch.
+  queryCacheSize: 10%
+  # There is no value for the primary shards: a product index has the number set in the code of the API (ProductIndexDefinition),
+  # which its queries depend on (docs/features/search/spec.md, M3 and "Infrastruktura").
   # The refresh interval of the product index (SEARCH_REFRESH_INTERVAL of the API: a whole number with ms or s). A change reaches
   # the index of the cluster with the next deployment (catalog:search-index:setup of the Job migrate), without a rebuild.
   refreshInterval: 1s
@@ -321,6 +323,10 @@ redis:
 # The replicas of the Deployment store (the catalog), behind Varnish.
 store:
   replicas: 1
+  # --max-old-space-size of the Node.js process of `store` in MiB (NODE_OPTIONS; 0: the default of V8, 536 MB at a limit of 1 GiB).
+  # Above the memory limit on purpose: the heap is far smaller, and V8 grows it by a lower factor the lower this limit is, so 2 GiB
+  # saves 20-30% of the CPU of a render. The price is the peak memory under load, which is why the memory limit of `store` is 1536Mi.
+  maxOldSpaceMiB: 2048
 
 # The replicas of the Deployment store-checkout (the BFF: cart, checkout, login, the three requests of every page and the JS chunks). A replica
 # answers on one event loop, so the replicas set how many event loops take the BFF traffic and the CPU request (resources) its share
@@ -337,9 +343,11 @@ varnish:
   # The cache of the store pages (gzip, tens of KB each), of the catalog reads of the API and of the files of the sitemap served from
   # Garage. At 10 million products the sitemap is about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every
   # one of them is cached; they live 1 hour, and the whole is purged by the tag `sitemap` after each run of sitemap-generate. A full cache
-  # evicts the least recently used objects (an evicted page is rendered again). The limit of the container (resources.varnish) holds
-  # this size plus 64 MiB of overhead (tests/budget.py).
-  size: 512M
+  # evicts the least recently used objects (an evicted page is rendered again). Measured on worf.pl at 22.5 pages/s (2026-12-21): a full
+  # 1G held 90 thousand objects and filled with about 36 MB/min of new content (measured), which is about 28 minutes of inflow at 22.5 pages/s and about 4 minutes at 150 pages/s (240 MB/min, calculated, not measured), so 2G. The container (resources.varnish)
+  # holds this size plus the overhead of the objects, the threads, the VCL and the allocator: 128 MiB and half of the size (tests/budget.py),
+  # and its usage stays within 85% of the limit.
+  size: 2G
 
 keycloak:
   javaHeap: -Xms256m -Xmx768m
@@ -383,11 +391,11 @@ resources:
   workerScheduled: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerJobs: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
   workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } }
-  store: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
+  store: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1536Mi } }
   storeCheckout: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
   admin: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
   imgproxy: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 768Mi } }
-  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 768Mi } }
+  varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 3840Mi } }
   # varnish-otel, the sidecar of the counters of Varnish (about 10 MiB, measured without traffic).
   varnishMetrics: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 64Mi } }
   # The Jobs and the CronJobs that change data or run the code of the api on many rows.

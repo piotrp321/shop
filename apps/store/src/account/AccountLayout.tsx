@@ -25,14 +25,13 @@ const PAGES: { href: string; label: string; icon: LucideIcon }[] = [
 /**
  * The account pages as the account of the template (`demo-megastore-1-account`): the head „Moje konto”, the menu of the
  * account in a panel to the left (a scrolling row below `lg`) and the page to its right, under its own h2. A deployment
- * without customer accounts answers these addresses with the 404 view and never reads the account (#848); until the
- * switches are read the page waits, so it does not send a visitor to the login first.
+ * without customer accounts answers these addresses with the 404 view and never reads the account (#848).
  */
 export function AccountLayout({ children }: { children: ReactNode }) {
-  const { customerAccounts, loaded } = useSiteSwitches();
+  const { customerAccounts } = useSiteSwitches();
   const pathname = usePathname();
 
-  if (loaded && !customerAccounts) {
+  if (!customerAccounts) {
     return <NotFoundView />;
   }
 
@@ -75,7 +74,7 @@ export function AccountLayout({ children }: { children: ReactNode }) {
           </Panel>
         </aside>
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-9">
-          {loaded ? children : <p className="text-muted-foreground">Wczytywanie…</p>}
+          {children}
         </div>
       </ScreenBody>
     </ScreenMain>

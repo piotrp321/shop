@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Customer;
 
+use App\Tests\Support\Contract\ApiContract;
 use App\Tests\Support\Security\TestTokenFactory;
 use Jose\Component\Core\JWK;
 use Jose\Component\Core\Util\RSAKey;
@@ -123,6 +124,9 @@ final class MeEndpointTest extends WebTestCase
     #[DataProvider('authorizationHeaders')]
     public function testAuthorizationHeaderSyntaxIsMatchedAsTheExtractorDefines(string $header, int $status): void
     {
+        if ('Bearer %s' !== $header) {
+            ApiContract::acceptNonCanonicalInput('the header separates the scheme and the token otherwise than RFC 6750 does');
+        }
         $client = static::createClient();
         $client->request('GET', '/api/v1/me', server: ['HTTP_AUTHORIZATION' => \sprintf($header, TestTokenFactory::customer())]);
 

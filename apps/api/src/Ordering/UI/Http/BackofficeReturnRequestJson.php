@@ -13,7 +13,7 @@ use App\Ordering\Application\View\ReturnRequestView;
 use App\Shared\UI\Http\BoundedCountResponse;
 
 /**
- * The bodies of the request endpoints of the panel, in the schemas of nelmio_api_doc.yaml (area `admin`):
+ * The bodies of the request endpoints of the panel, in the schemas of openapi-admin.json:
  * BackofficeReturnRequest, BackofficeReturnRequestList and the requests of BackofficeOrder. Moments in RFC 3339 and
  * UTC.
  */

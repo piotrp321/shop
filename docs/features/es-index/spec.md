@@ -20,7 +20,7 @@ Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 P
 | 2 | #1213 z SEARCH-FACETS | tylko warstwa zapytań, API i interfejs na gotowym indeksie; na koniec ten sam profil pomiarowy |
 | 3 | #1363 | na gotowym indeksie; pomiar świeżości indeksu przy masowej zmianie cen i wydajności równoczesnego wyszukiwania |
 | 4 | #773 | na nowym serwerze, niezależnie od indeksu |
-| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max (zasada 3 planu PERF), na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
+| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max, na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
 
 Zasady planu:
 
@@ -46,7 +46,7 @@ Brzmienie decyzji pochodzi z rozmowy z 2026-12-12.
 
 ## Dokument (wersja 7)
 
-`ProductIndexDefinition`, `dynamic: strict`, 1 shard (niezmiennik M3 z `docs/features/search/spec.md`), indeks
+`ProductIndexDefinition`, `dynamic: strict`, 4 shardy (niezmiennik M3 z `docs/features/search/spec.md`), indeks
 posortowany po `sort_path`. Kolumna „Epik” podaje, kto pola potrzebuje; „jest” oznacza pole dokumentu w wersji 5,
 które zostaje bez zmian.
 
@@ -148,8 +148,8 @@ Obserwacje z kodu (`develop`, 2026-12-12):
 
 - Każdy zapis to cały dokument z bieżącego stanu: migawka Catalog (DBAL), fakty oferty z Cart (`GetProductOffers`,
   paczki po 48: cena skuteczna z promocją i dostępność) i oceny. Ten sam tor mają przebudowa (`ProductBatchIndexer`),
-  zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, partie
-  po 500 w szeregowym łańcuchu `jobs`), zmiana promocji wariantów (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
+  zmiana ceny i stanu (`ProductIndexing::reindexEach`, wsad do 100 zdarzeń), reindeks kategorii (`reindexMany`, paczki
+  po 500 z kroków po 5000 produktów, zapisywane równolegle przez `worker-indexing`), zmiana promocji wariantów (`reindex`, jedno zdarzenie `PromotionPricesChanged` na
   produkt, bez wsadu, z osobnym unieważnieniem cache na produkt) i zmiana promocji kategorii (przebieg `price_refresh`
   przebudowy kategorii: kroki na `jobs` czytają z indeksu po 5000 id poddrzewa i rozsyłają je paczkami po 500 jako
   `IndexDocuments` typu `product-refresh` na transport `indexing`; konsument woła `reindexMany` i `invalidateProducts`).
@@ -160,7 +160,7 @@ Obserwacje z kodu (`develop`, 2026-12-12):
 - Cache sklepu (`docs/features/frontend-cache/spec.md`, F8–F11): ścieżki zmiany produktu wołają po zapisie do indeksu
   `StorefrontCatalogCache::invalidateProducts()`, które od razu unieważnia stronę produktu (drugi PURGE po 30 s),
   a kategorie produktu i ich przodków dopisuje do okna `ListingPurges` (jeden PURGE listingów na 30 s, drugi po
-  kolejnych 30 s). Łańcuch reindeksu kategorii nie unieważnia po produkcie: kończy się jednym `invalidateCatalog()`
+  kolejnych 30 s). Reindeks kategorii nie unieważnia po produkcie: kończy się jednym `invalidateCatalog()`
   (cały cache API i HTML). Wyszukiwarka i `/` nie mają unieważniania zdarzeniem (TTL 30 s i `max-age=60` listy API).
   Strona produktu i listing kategorii żyją w Varnishu 24 h.
 
@@ -168,7 +168,7 @@ Obserwacje z pomiarów:
 
 - Budowa dokumentu to 358–367 dokumentów/s na proces przy 4 replikach i 390 dokumentów/s jednym procesem (worf.pl,
   10 mln, `docs/reports/async-indexing-server-2026-11-29.md`); pełna przebudowa 63 min przy 8 replikach, 333 dokumenty/s
-  na replikę (plan PERF, B6). Procesy zużywały ok. 0,11 rdzenia i czekały głównie na PostgreSQL.
+  na replikę. Procesy zużywały ok. 0,11 rdzenia i czekały głównie na PostgreSQL.
 - Indeks 10 mln produktów w wersji 4: 10,6 GB, 40 mln dokumentów Lucene z `nested`
   (`docs/reports/es-profiling-2026-12-05.md`).
 
@@ -228,16 +228,20 @@ jako obiekty `nested` (pola produktu zużyły 2,3 razy mniej CPU niż model z `n
 |---|---|
 | pola, typy, analizatory, `copy_to`, `_source`, sortowanie indeksu, `DOCUMENT_VERSION` | `refresh_interval`, rozmiar request cache i query cache, ustawienia scalania segmentów i translogu |
 | warianty F, P, L, N, S, C | sterta i limit pamięci ES, pule wątków, liczba replik `worker-indexing`, rozmiar paczki |
-| wstępny baseline na 10 mln na limitach ES z chartu | baseline wymagań W1–W20 lokalnie, przebieg kontrolny i konfiguracja ES na nowym serwerze, zamrożenie |
+| wstępny baseline na 10 mln na limitach ES z chartu | pomiary na serwerze demo i wybór konfiguracji |
 
-Konfiguracja ES dla #781: od #773 (`docs/features/cluster-isolation/spec.md`) Elasticsearch ma włączone uwierzytelnianie
-(X-Pack Basic, bez TLS), API łączy się jako `shop`, Alloy jako `exporter`, a obraz `infra/elasticsearch` tworzy konta
-przy starcie. Ustawień indeksu i zasobów ES ta zmiana nie dotyka. Stos `esidx` (osobne pliki compose w innym worktree)
-nie ma jeszcze tej zmiany: pomiar #781 na nim mierzy ES bez uwierzytelniania, a przeniesienie wymaga nowego obrazu ES,
-haseł z `init-env.sh` i zmiennych `ELASTICSEARCH_USERNAME`/`ELASTICSEARCH_PASSWORD` API.
+Wynik #781 (`docs/reports/es-tuning-2026-12-19.md`, serwer demo, ES z uwierzytelnianiem z #773): konfiguracja chartu
+został bez zmian. Wartości po #781 i PERF P4: sterta 3 GiB, limit 12 GiB, cache zapytań 20% sterty, `refresh_interval` 5 s, paczka 500, 24 repliki przy przebudowie,
+domyślne pule wątków, cache i scalanie. Żadna inna wartość nie dała zysku ponad rozrzut powtórzeń przy spełnionych
+kryteriach. Ograniczeniem serwera jest CPU węzła, nie ES:
+- pełna przebudowa zajmuje cały procesor (W19 60–86 min zależnie od `steal`);
+- masowa promocja przy 12 replikach `worker-indexing` spowalnia odczyty ponad W1; przy 4 replikach W1 trzyma;
+- zmiana nazwy działu z 20% katalogu (W18) trwa 43 min przy 2 replikach i 26 min przy 4, ograniczona odczytami
+  PostgreSQL z dysku; liczba replik w zwykłej pracy (dziś 2) jest decyzją właściciela.
 
-Wąskie gardła z planu PERF a kontrakt: B18 to wariant N; B1 (głębokie strony i fasety) i B22 (koszt listingu w ES) nie
-wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request cache) i strojenie #781.
+Wąskie gardła programu PERF a kontrakt: sort list panelu po nazwie to wariant N; głębokie strony i fasety oraz koszt
+listingu w ES nie wymagają pól, rozstrzyga je warstwa zapytań #1213 (fasety w osobnym żądaniu na natywnym request
+cache) i strojenie #781.
 
 ## Dane demo
 

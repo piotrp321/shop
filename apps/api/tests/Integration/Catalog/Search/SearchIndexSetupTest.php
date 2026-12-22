@@ -188,9 +188,9 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame([$index], $this->aliasTargets());
     }
 
-    public function testIndexWithMoreThanOneShardIsReportedAsOutdatedAndLeftAlone(): void
+    public function testIndexWithAnotherNumberOfShardsIsReportedAsOutdatedAndLeftAlone(): void
     {
-        $index = $this->createIndexWithShards(4);
+        $index = $this->createIndexWithShards(1);
 
         $result = $this->maintenance()->setup();
 
@@ -199,9 +199,9 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame([$index], $this->aliasIndexes());
     }
 
-    public function testCommandWarnsAboutAnIndexWithMoreThanOneShardWithTheReindexInstructionAndSucceeds(): void
+    public function testCommandWarnsAboutAnIndexWithAnotherNumberOfShardsWithTheReindexInstructionAndSucceeds(): void
     {
-        $index = $this->createIndexWithShards(4);
+        $index = $this->createIndexWithShards(1);
         $tester = $this->commandTester();
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
@@ -213,9 +213,9 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame([$index], $this->aliasTargets());
     }
 
-    public function testIndexOfAnotherDefinitionWithMoreThanOneShardIsReportedOnceAndLeftAlone(): void
+    public function testIndexOfAnotherDefinitionWithAnotherNumberOfShardsIsReportedOnceAndLeftAlone(): void
     {
-        $index = $this->createIndexWithShards(4);
+        $index = $this->createIndexWithShards(1);
         $this->markAsBuiltFromAnotherDefinition($index);
 
         $result = $this->maintenance()->setup();
@@ -502,8 +502,8 @@ final class SearchIndexSetupTest extends KernelTestCase
             self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
 
             // Both indexes get the alias.
-            $this->createIndexWithShards(1);
-            $this->createIndexWithShards(1);
+            $this->createIndexWithShards(ProductIndexDefinition::SHARDS);
+            $this->createIndexWithShards(ProductIndexDefinition::SHARDS);
             $tester = $this->commandTester();
             self::assertSame(Command::FAILURE, $tester->execute([]));
             self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
@@ -586,8 +586,8 @@ final class SearchIndexSetupTest extends KernelTestCase
     }
 
     /**
-     * An index of the current definition, but with more primary shards than the definition allows, behind the alias:
-     * what an environment that still built indexes with several shards left behind.
+     * An index of the current definition with the given primary shards behind the alias: with another number than the
+     * definition's, what an environment that built indexes of another number of shards left behind.
      */
     private function createIndexWithShards(int $shards): string
     {

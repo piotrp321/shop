@@ -20,13 +20,12 @@ const HEADER_LABEL = "max-[90rem]:sr-only group-data-stuck/header:sr-only";
  * Account box in the header (from `lg`) and in the menu drawer of a phone (`variant="drawer"`). Shows the session the header read in the browser with the summary of the cart
  * (`HeaderAccount` of `HeaderSession`), so the catalog HTML stays the same for everybody. Shows nothing while loading or
  * when the session cannot be checked (`HeaderSession` also keeps a session another part of the page announced). A store
- * without customer accounts (`customerAccounts` of `/api/site`) has no login link; the link also waits for the switches,
- * so it never shows up and disappears. `onNavigate` closes the drawer when „Moje zamówienia” is followed.
+ * without customer accounts (`customerAccounts` of the switches in the HTML) has no login link. `onNavigate` closes the drawer when „Moje zamówienia” is followed.
  */
 export function AccountMenu({ variant = "header", onNavigate }: { variant?: "header" | "drawer"; onNavigate?: () => void }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { customerAccounts, loaded } = useSiteSwitches();
+  const { customerAccounts } = useSiteSwitches();
   const result = useHeaderAccount();
 
   if (result?.status !== "ok") {
@@ -34,7 +33,7 @@ export function AccountMenu({ variant = "header", onNavigate }: { variant?: "hea
   }
 
   if (result.session === null) {
-    if (!loaded || !customerAccounts) {
+    if (!customerAccounts) {
       return null;
     }
     const query = searchParams.toString();

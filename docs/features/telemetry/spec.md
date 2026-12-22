@@ -10,7 +10,7 @@ Zakres: `tools/telemetry` (`telemetry.py`, `README.md`, `test_telemetry.py`), te
 ## Cel i zasady
 
 - Sesja interaktywna trafia do stosu po wklejeniu bloku z `telemetry.py snippet` do `~/.claude/settings.json`: sesje
-  CLI z `shop.source=interactive`, sesje aplikacji desktop bez tego atrybutu (sekcja „Sesje i epiki”).
+  CLI z `ash.source=interactive`, sesje aplikacji desktop bez tego atrybutu (sekcja „Sesje i epiki”).
 - Do stosu nie trafia treść: promptów, odpowiedzi, poleceń, argumentów i wyników narzędzi ani surowe ciała żądań API.
   Zostają długości, nazwy narzędzi, wynik (`success`, `error_type`) i liczby.
 - Eksport jest staraniem (best effort), a nie gwarancją. Krótki proces eksportuje przed końcem, a punkt pod zamkniętym
@@ -77,6 +77,9 @@ Stan potwierdzony eksperymentami na Claude Code 2.1.311 (`claude -p`, model Haik
   i Grafaną `http://127.0.0.1:3030` ze źródłem danych `prometheus` dostępnym dla anonimowego Viewera. Potrzebne tylko
   przez `telemetry.py check`; `session` stosu nie potrzebuje. Testy `test_telemetry.py` używają atrap odbiorników
   i nie potrzebują stosu.
+- Stos promuje atrybut zasobu `ash.source` do etykiety, a jego eksporter czyta pliki sesji z
+  `~/.local/state/shop-metrics` i bierze projekt ASH oraz wersję sesji z ich bloku `ash` (konfiguracja repo
+  `agent-observability`).
 
 ## Model zagrożeń
 
@@ -103,7 +106,7 @@ adres Grafany, uid źródła `prometheus` i lista zmiennych eksportu są stałym
 
 - `snippet [--endpoint URL]` wypisuje blok JSON z kluczem `env` do wklejenia do `~/.claude/settings.json` sesji
   interaktywnej. Zawiera zmienne eksportu, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_LOG_*=0` (treść wyłączona) i
-  `OTEL_RESOURCE_ATTRIBUTES=shop.source=interactive`. Nie ma interwałów eksportu. Niczego nie zapisuje.
+  `OTEL_RESOURCE_ATTRIBUTES=ash.source=interactive`. Nie ma interwałów eksportu. Niczego nie zapisuje.
 - `check [--endpoint URL] [--grafana URL] [--timeout S]`:
   - wysyła przez OTLP/HTTP (JSON) gauge `shop_telemetry_check` z losową wartością przebiegu. Etykiety zasobu Prometheus
     promuje tylko z listy stosu, więc rozróżnia wartość, nie etykieta;
@@ -123,8 +126,8 @@ adres Grafany, uid źródła `prometheus` i lista zmiennych eksportu są stałym
 Eksportuje sesja uruchomiona po wklejeniu bloku z `telemetry.py snippet` do `~/.claude/settings.json` (krok użytkownika,
 sprawdzany `telemetry.py check`); sesja otwarta wcześniej nie ma punktów w stosie. Punkty nie mają `shop.epic`:
 ustawienie użytkownika objęłoby wszystkie równoległe sesje, a subagenci działają w procesie sesji prowadzącej, więc nie
-mają własnych atrybutów zasobu. Sesja CLI (`claude`) ma `service_name="claude-code"` i `shop_source="interactive"`.
-Sesja aplikacji desktop (karta Code) ma `service_name="claude-code-desktop"` (`job` tak samo) i nie ma `shop_source`,
+mają własnych atrybutów zasobu. Sesja CLI (`claude`) ma `service_name="claude-code"` i `ash_source="interactive"`.
+Sesja aplikacji desktop (karta Code) ma `service_name="claude-code-desktop"` (`job` tak samo) i nie ma `ash_source`,
 więc sesję rozpoznaje się wyłącznie po `session_id`.
 
 Sesję z epikiem wiąże `telemetry.py session`. Uruchamia je cel `make session-end` repozytorium przy końcu sesji;
@@ -144,14 +147,24 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
   transkryptów subagentów): projekt (nazwa katalogu, w którym sesja wystartowała, bez części worktree), tokeny na
   model i źródło (`main`, `subagent`), czas pierwszej i ostatniej wiadomości, liczba kompakcji oraz czas pracy, czyli
   suma odstępów między kolejnymi wpisami nie dłuższych niż 10 minut (najdłuższe polecenie na pierwszym planie; dłuższy
-  odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Ten sam plik powstaje dla sesji z ostatnich
-  45 dni, które go nie mają, mają starszy od transkryptu albo bez którejś z tych wartości; epik takiej sesji zawsze
-  wynika z jej transkryptu tą samą regułą, w każdym projekcie.
+  odstęp to oczekiwanie na człowieka, uśpienie komputera albo praca w tle). Sesja, która wystartowała w tym repo (główny
+  checkout albo worktree, także poza katalogiem repo: katalog pod głównym checkoutem po `realpath` albo katalog, którego
+  repo według gita jest tym repo; dowiązanie wyprowadzające poza repo się nie liczy), ma blok `"ash": {"project":
+  "shop", "version": ...}`: projekt ASH to stała `ASH_PROJECT`, wersja to ostatni tag `ash-v<x.y>` repo utworzony przed
+  pierwszą wiadomością sesji (`null` przed pierwszym tagiem; tag spoza wzorca `ash-v<cyfry>(.<cyfry>)*`, np.
+  `ash-v1-final`, się nie liczy). Wersje ASH są numerowane w obrębie projektu. Sesja innego projektu ma `"ash": null`;
+  gdy git nie potrafi tego ustalić (nie odpowiada, nie podaje tagów albo katalog startowy poza głównym checkoutem już
+  nie istnieje), plik nie ma klucza `ash`, a exporter dopasowuje sesję jak plik bez bloku. Pełnego katalogu startowego
+  plik nie zawiera. Ten sam plik powstaje dla sesji z ostatnich 45 dni, które go nie mają, mają starszy od transkryptu
+  albo bez którejś z tych wartości (a plik bez bloku `ash`, gdy git potrafi już go ustalić; bez tego plik nie jest
+  przepisywany przy każdym uruchomieniu); epik takiej sesji zawsze wynika z jej transkryptu tą samą regułą, w każdym
+  projekcie.
 - **Wynik komendy:** jedna linia na stdout (np. `telemetry: sesja 76a05f0d, epik wishlist; uzupełniono pliki 3 sesji`)
   i kod 0; kod 1 z jedną linią na stderr tylko wtedy, gdy nie ustalono id sesji albo jej transkryptu. Komenda nie
   potrzebuje stosu.
-- **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` (z projektem) i `ash_session_transcript_*`. Dashboard
-  „ASH: sesje” łączy je po `session_id` z licznikami `claude_code_*` i filtruje po projekcie: wycena i tokeny
+- **Stos:** eksporter stosu wystawia plik jako `ash_session_epic` (z projektem i wersją ASH) i
+  `ash_session_transcript_*`. Dashboard „ASH: sesje” łączy je po `session_id` z licznikami `claude_code_*` i filtruje
+  po projekcie ASH, a w nim po wersji: wycena i tokeny
   z Prometheusa, czas pracy, czas realizacji i kompakcje z transkryptu. Sesja bez pliku (trwająca, przed pierwszym
   końcem sesji po jej starcie) jest w wierszu „(bez pliku sesji)”. Kwota USD to wycena zużycia według cennika API,
   którą liczy klient; przy abonamencie nie jest rachunkiem, a rzeczywistego kosztu telemetria nie zna.

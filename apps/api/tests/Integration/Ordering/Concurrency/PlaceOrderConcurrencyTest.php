@@ -34,7 +34,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Scenarios O1 to O12 of the Checkout specification ("Testy – Współbieżność") on PostgreSQL: every participant is
+ * Scenarios O1 to O13 of the Checkout specification ("Testy – Współbieżność") on PostgreSQL: every participant is
  * a process of its own dispatching PlaceOrder (or MergeGuestCart) on command.bus (ConcurrentCommands of the Inventory
  * tests), all start at once. The scenarios whose result depends on which command takes the cart first (O5, O8–O10,
  * O12) fix that order (inOrder) and run each order. The others run 5 rounds on fresh variants, carts and keys. After every run the
@@ -173,6 +173,37 @@ final class PlaceOrderConcurrencyTest extends KernelTestCase
             self::assertSame([InsufficientStockForOrder::class => 1, Outcome::SUCCESS => 1], self::kinds($outcomes), $message.': '.self::messages($outcomes));
             self::assertSame([1, 1], OrderingFixture::stock($this->control, $a), $message);
             self::assertSame([1, 1], OrderingFixture::stock($this->control, $b), $message);
+            $this->assertInvariant($message);
+        }
+    }
+
+    /**
+     * O13: ten carts of the same five variants, each in another order of its lines, placed at once, with the stocks
+     * of three orders (the stocks are written for all lines together): exactly three orders, every variant reserved
+     * three times and never over its stock, no deadlock and no lost write of a version.
+     */
+    public function testO13TenCartsOfTheSameFiveVariantsInAnyOrderGetExactlyThreeOrders(): void
+    {
+        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+            $variants = [];
+            for ($i = 0; $i < 5; ++$i) {
+                $variants[] = $this->variant(6);
+            }
+            $commands = [];
+            for ($i = 0; $i < 10; ++$i) {
+                $lines = array_map(static fn (string $variant): array => [$variant, 2], $variants);
+                shuffle($lines);
+                $commands[] = $this->place(CartReference::guest($this->guestCart($lines)), 10 * self::GROSS, $lines);
+            }
+
+            $outcomes = ConcurrentCommands::run($this->control, $commands);
+
+            $message = 'O13 round '.$round;
+            self::assertSame([InsufficientStockForOrder::class => 7, Outcome::SUCCESS => 3], self::kinds($outcomes), $message.': '.self::messages($outcomes));
+            foreach ($variants as $variant) {
+                self::assertSame([6, 6], OrderingFixture::stock($this->control, $variant), $message.': 3 orders of 2 units reserved, none over the stock');
+                self::assertSame(4, $this->control->fetchOne('SELECT version FROM inventory_stock_item WHERE variant_id = ?', [$variant]), $message.': one version step per order');
+            }
             $this->assertInvariant($message);
         }
     }

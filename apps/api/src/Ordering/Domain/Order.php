@@ -9,8 +9,9 @@ use App\Shared\Domain\Event\DomainEvent;
 /**
  * An order placed from a cart: copies of the lines (names, labels, unit prices), the contact and the shipping
  * address as they were at the moment of placement, never references. The totals are computed from the lines (after
- * the discount) and the delivery. An order placed with a discount code keeps a copy of it (OrderDiscount); the discounts
- * of its lines add up to the amount of that copy, and to 0 without a code. Every new order has a delivery (the copy of
+ * the discount) and the delivery. An order placed with a discount code keeps a copy of it (OrderDiscount), one placed
+ * with a cart discount a copy of that promotion (CartPromotionCopy); the discounts of its lines add up to the amounts of
+ * the two copies, and to 0 without them. Every new order has a delivery (the copy of
  * the method and its cost split over the VAT rates of the lines, OrderDelivery); an order stored before the delivery
  * has none and costs only its lines (docs/features/delivery/spec.md, P17, P19).
  *

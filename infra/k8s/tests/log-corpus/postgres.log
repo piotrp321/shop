@@ -33,3 +33,9 @@ DETAIL:  Key (sku)=(PL-SECRET-SKU-9) is not present in table "product".
 2026-12-12 10:00:06.000 UTC [93] LOG:  duration: 701.002 ms  execute <unnamed>: SELECT pg_sleep(0.7), $1::text AS v
 2026-12-12 10:00:07.000 UTC [94] LOG:  duration: 803.100 ms  execute <unnamed>: UPDATE customer SET note = E'it\'s v-pg-slow-31' WHERE id = $1 AND body = $tag$v-pg-slow-32$tag$
 2026-12-12 10:00:08.000 UTC [95] LOG:  duration: 550.000 ms  statement: UPDATE customer SET phone = 600123456 WHERE id = 7
+2026-12-20 10:57:31.774 UTC [133] LOG:  duration: 601.005 ms  plan:
+	Query Text: SELECT id FROM customer WHERE note = 'v-pg-plan-39' OR email = $1
+	Aggregate  (cost=4.30..4.31 rows=1 width=12)
+	  ->  Index Scan using uniq_customer_email on customer  (cost=0.28..4.29 rows=1 width=0)
+	        Index Cond: (email = 'v-pg-plan-40@example.pl'::text)
+	        Filter: (phone = 600999888)

@@ -7,7 +7,8 @@
 # whether the shop is closed (the podSelector of the NetworkPolicy public-entry), the Job demo-data-run of make generate and its state, the active
 # Jobs, whether the Secret of the photo pool is left (the next make generate replaces it) and the
 # last line of the log of the newest Job initialize (its row counts; it says so when no pod of the Job is left). Then the test accounts
-# of the panel and whether each is enabled (enabled only during a window of measurement). Changes nothing. Exit code 1 when any read failed.
+# of the panel and whether each is enabled (enabled only during a window of measurement), and whether the CronJob demo-traffic is
+# suspended (only during a window of measurement). Changes nothing. Exit code 1 when any read failed.
 #
 # Usage: status.sh <user@address>      Environment: SSH_OPTS
 set -eu
@@ -150,6 +151,20 @@ if accounts="$(remote_root k3s kubectl -n shop exec -i deploy/keycloak -c keyclo
   fi
 else
   echo "status: could not read the test accounts of the panel" >&2
+  failed=1
+fi
+
+# The demo traffic simulator: suspended only during a window of measurement (make demo-traffic ON=0); Argo CD ignores the field,
+# so nothing else shows a suspension left behind.
+printf '\n== demo traffic simulator (suspended only during a window of measurement)\n'
+if suspend="$(remote_root k3s kubectl -n shop get cronjob demo-traffic --ignore-not-found -o "jsonpath='{.metadata.name}/{.spec.suspend}'")"; then
+  case "$suspend" in
+    "") echo "demo-traffic: no CronJob (demoTraffic.enabled is false)" ;;
+    demo-traffic/true) echo "demo-traffic: SUSPENDED (resume after the window: make -C infra/k8s demo-traffic ON=1)" ;;
+    *) echo "demo-traffic: running" ;;
+  esac
+else
+  echo "status: could not read the CronJob demo-traffic" >&2
   failed=1
 fi
 exit "$failed"

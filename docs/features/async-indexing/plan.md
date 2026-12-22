@@ -13,7 +13,7 @@ fali z listą `parallel_with` mogą iść naraz. Plan jest dokumentem roboczym: 
 |---|---|---|
 | — | ASYNC-INDEXING 1–6 (pomiar przyczyny, kryterium 12, przebudowa asynchroniczna) | zrobione: raport 2026-11-26, PR #988 (`b02aa187`), wdrożone 2026-11-29 (`f632d312`) |
 | — | ASYNC-INDEXING 7 (pomiar na serwerze) | R = 4 zrobione 2026-11-29: 1 h 56 min, 1450 dok./s, kryterium 12 spełnione (`docs/reports/async-indexing-server-2026-11-29.md`); 1 i 2 repliki nie mierzone, 8 replik czeka na #997 |
-| — | Audyt 2026-12-04, punkty 8 i 9 (część PERF-6-6 i PERF-6-8 bez wsadu zdarzeń i bez `indexing_category`) | wsadowe handlery ceny i stanu na `events` (do 100 zdarzeń, jedno `GetVariants`, jeden `_bulk`, jedno unieważnienie na wsad); partia reindeksu kategorii jednym `_bulk` przez `reindexMany`/`indexMany` |
+| — | Audyt 2026-12-04, punkty 8 i 9 (część PERF-6-6 i PERF-6-8 bez wsadu zdarzeń) | wsadowe handlery ceny i stanu na `events` (do 100 zdarzeń, jedno `GetVariants`, jeden `_bulk`, jedno unieważnienie na wsad); partia reindeksu kategorii jednym `_bulk` przez `reindexMany`/`indexMany` |
 | — | Audyt 2026-12-04, punkt 10 (część PERF-6-7 bez `--fetch-size` relaya) | kolejka `notifications` przez routing zdarzeń zamówienia (bez exchange'a `topic`), `fromTransport` każdego handlera `event.bus`, workery `worker-relay`, `worker`, `worker-notifications` z replikami w chartcie |
 | 1 | PERF-6-1 + **brama A**: właściciel decyduje o optymalizacji odczytu (D13) i o kolejności fal | |
 | 2 | PERF-6-2, PERF-6-5 | |
@@ -39,8 +39,6 @@ właściciel w bramie A.
   finalizacja) i `docs/features/search/spec.md`.
 - PERF-6-6, PERF-6-7, PERF-6-8: `apps/api/config/packages/messenger.yaml`, `infra/docker-compose.yml`, chart
   (`values.yaml`, workery) oraz `apps/api/CLAUDE.md`.
-- PERF-6-8 przed PERF-6-9: oba zmieniają konfigurację kolejek bazy w `apps/api/config/services.yaml` (`redeliver_timeouts`
-  i próg wieku `indexing_category`).
 - PERF-6-3 i PERF-6-4 przed PERF-6-6: wsad zdarzeń używa wersji z sekwencji i tych samych plików Catalog
   (`ProductIndexing`, źródło migawek).
 
@@ -104,7 +102,7 @@ specyfikacji:
     {
       "id": "PERF-6-2",
       "title": "Tworzenie produktu w trakcie przebudowy: dziennik utworzeń i okno przełączenia zamiast odmowy (F1, D8)",
-      "scope": "Spec: „Kompletność przy tworzeniu w trakcie przebudowy (D8)”, F1, kryteria 1 i 2. apps/api Catalog: tabela catalog_search_rebuild_created (migracja); CreateProductHandler przy fałszywym tryShareInTransaction() bierze współdzieloną blokadę transakcji drugiego klucza (K2) i dopisuje identyfikator do dziennika zamiast SearchIndexRebuildRunning; okno przełączenia pod wyłączną K2 (dziennik, _mget i zapis braków przez ProductBatchIndexer, _refresh, _count wobec count(*), activate, czyszczenie dziennika) w etapie activating przebudowy asynchronicznej i przed activate synchronicznej; verify w etapie finalizing bez sprawdzenia liczby, bez porównania documents z count(*). setup i reset biorą wyłączną blokadę trzeciego klucza (K3), a CreateProduct przy braku współdzielonej K3 nadal odpowiada 409 search-rebuild-running; opis tej odpowiedzi w kontrakcie panelu zmieniony na setup i reset (make -C apps/api openapi, make api-client), wołający (git grep: e2e/, load/, infra/k8s/smoke/, komunikat celu reindex). Przeniesienie do specyfikacji ustaleń z „Część zrealizowana: stan kodu wobec specyfikacji”. Pomiar czasu okna i oczekiwania tworzenia na lokalnym medium.",
+      "scope": "Spec: „Kompletność przy tworzeniu w trakcie przebudowy (D8)”, F1, kryteria 1 i 2. apps/api Catalog: tabela catalog_search_rebuild_created (migracja); CreateProductHandler przy fałszywym tryShareInTransaction() bierze współdzieloną blokadę transakcji drugiego klucza (K2) i dopisuje identyfikator do dziennika zamiast SearchIndexRebuildRunning; okno przełączenia pod wyłączną K2 (dziennik, _mget i zapis braków przez ProductBatchIndexer, _refresh, _count wobec count(*), activate, czyszczenie dziennika) w etapie activating przebudowy asynchronicznej i przed activate synchronicznej; verify w etapie finalizing bez sprawdzenia liczby, bez porównania documents z count(*). setup i reset biorą wyłączną blokadę trzeciego klucza (K3), a CreateProduct przy braku współdzielonej K3 nadal odpowiada 409 search-rebuild-running; opis tej odpowiedzi w kontrakcie panelu zmieniony na setup i reset (openapi-admin.json, make api-client), wołający (git grep: e2e/, load/, infra/k8s/smoke/, komunikat celu reindex). Przeniesienie do specyfikacji ustaleń z „Część zrealizowana: stan kodu wobec specyfikacji”. Pomiar czasu okna i oczekiwania tworzenia na lokalnym medium.",
       "acceptance_criteria": [
         "TDD: testy okna i dziennika przed implementacją nie przechodzą, po niej przechodzą (komendy i wyniki obu uruchomień w raporcie)",
         "Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej (identyfikator przed i za kursorem producenta, zdarzenie tworzenia wstrzymane do po przełączeniu) jest w nowym indeksie w chwili przełączenia i przebudowa kończy się succeeded (prawdziwy ES)",
@@ -268,11 +266,10 @@ specyfikacji:
     },
     {
       "id": "PERF-6-8",
-      "title": "Reindeks kategorii paczkami na transporcie Doctrine indexing_category (W18, D15)",
-      "scope": "Spec: „Reindeks kategorii (W18, D15)”, kryterium 8. Krok łańcucha na jobs w swojej transakcji wstawia wiersz catalog_category_reindex_batch, wysyła paczkę na transport Doctrine indexing_category (redeliver_timeout 300 s, wpis w app.messaging.redeliver_timeouts), przesuwa kursor i wysyła następny krok; pusta strona ustawia total_batches. Handler paczki na indexing.bus (reindexMany, unieważnienie produktów paczki, rozliczenie done_at IS NULL z odciskiem pod blokadą wiersza przebiegu, komplet: koniec przebiegu i jedno invalidateCatalog()). Migracja: total_batches i done_batches przebiegu kategorii, tabela paczek. worker-indexing konsumuje indexing_finalize indexing_category indexing (compose i chart).",
+      "title": "Reindeks kategorii paczkami na transporcie indexing (W18, D15)",
+      "scope": "Spec: „Reindeks kategorii (W18, D15)”, kryterium 8. Krok łańcucha na jobs skanuje 5000 produktów, wysyła paczki po 500 jako IndexDocuments product-refresh na istniejący transport indexing, przesuwa kursor i wysyła następny krok; ostatni krok ustawia total_batches. ProductRefreshIndexer zapisuje paczkę (reindexMany) i rozlicza ją (SettleCategoryReindexBatch, tabela catalog_category_reindex_batch, done_batches pod blokadą wiersza przebiegu); koniec przebiegu i jedno invalidateCatalog() robi ostatni krok albo ostatnia paczka. Migracja: total_batches i done_batches przebiegu, tabela paczek. Bez nowego transportu i workera.",
       "acceptance_criteria": [
-        "TDD (wyniki obu uruchomień): wycofany krok producenta nie zostawia paczki ani wiersza; kopia kroku i kopia paczki liczą się raz; obca paczka trafia do failed; komplet wywołuje invalidateCatalog() raz w obu kolejnościach (ostatnia paczka przed i po końcu produkcji); poddrzewo bez produktów kończy się od razu; dwie zmiany drzewa naraz kończą się obie",
-        "Paczka kategorii jest obsługiwana przed oczekującymi paczkami indexing (test kolejności obsługi na stosie test_messaging); krok łańcucha nie wykonuje zapisu do ES",
+        "Kopia kroku i kopia paczki liczą się raz; komplet wywołuje invalidateCatalog() raz w obu kolejnościach (ostatnia paczka przed i po ostatnim kroku); poddrzewo bez produktów kończy się od razu; dwie zmiany drzewa naraz kończą się obie; krok łańcucha nie wykonuje zapisu do ES",
         "make check, testy API i make -C infra/k8s check przechodzą"
       ],
       "risk": "STANDARD",
@@ -292,9 +289,9 @@ specyfikacji:
     {
       "id": "PERF-6-9",
       "title": "Alert zaległości kolejek RabbitMQ",
-      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events i notifications ponad 10 min, brak konsumenta niepustej indexing, zamknięta lista kolejek; własny próg wieku 3600 s kolejki bazy indexing_category (pozostałe kolejki bazy 600 s); dokumentacja async-reliability.",
+      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events i notifications ponad 10 min, brak konsumenta niepustej indexing, zamknięta lista kolejek; dokumentacja async-reliability.",
       "acceptance_criteria": [
-        "TDD (wyniki obu uruchomień): wiek ponad próg, brak konsumenta, niedostępne API zarządzania (błąd, nie zdrowe), kolejka z listy nieobecna (błąd), kolejka spoza listy (ostrzeżenie), indexing_category starsza niż 600 s, a młodsza niż 3600 s zdrowa, starsza niezdrowa",
+        "TDD (wyniki obu uruchomień): wiek ponad próg, brak konsumenta, niedostępne API zarządzania (błąd, nie zdrowe), kolejka z listy nieobecna (błąd), kolejka spoza listy (ostrzeżenie)",
         "Test na prawdziwym RabbitMQ: wiadomość z timestamp starszym niż próg daje stan niezdrowy",
         "make check i testy API przechodzą; docs/features/async-reliability/spec.md opisuje kolejki RabbitMQ w alercie"
       ],

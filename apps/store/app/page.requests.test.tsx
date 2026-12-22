@@ -48,12 +48,12 @@ beforeEach(() => {
       requested.push(url.pathname);
       if (url.pathname === "/api/v1/categories") return json(TREE);
       if (url.pathname === "/api/v1/content/home") return json({ banners: [makeBanner(1)], sections: [], featuredCategoryIds: ["bieganie"] });
-      if (url.pathname.endsWith("/reviews")) return json(makeReviews());
+      if (url.pathname.startsWith("/api/v1/product-views/")) return json({ details: makeDetails(1), offer: makeOffer(1, { fromGross: 5490 }), reviews: makeReviews() });
       if (url.pathname.endsWith("/similar")) return json({ items: [makeProduct(2)] });
-      if (url.pathname === "/api/v1/product-facets") return json(EMPTY_FACETS);
+      if (url.pathname === "/api/v1/product-facets") return json({ ...EMPTY_FACETS, total: 40, reachable: 40 });
       if (url.pathname.startsWith("/api/v1/products/")) return json(makeDetails(1));
       if (url.pathname === "/api/v1/product-offers") return json({ items: [makeOffer(1, { fromGross: 5490 }), makeOffer(2, { fromGross: 5490 })] });
-      return json(PAGE);
+      return json(url.searchParams.get("count") === "false" ? { ...PAGE, total: null, pageCount: null } : PAGE);
     }),
   );
 });
@@ -102,17 +102,15 @@ describe("catalogue page requests", () => {
     expect(requested.sort()).toEqual(THREE);
   });
 
-  it("makes one details, one offers, one reviews, one similar products and one categories request for a product page", async () => {
+  it("makes one product page, one similar products and one categories request for a product page", async () => {
     const request = catalogProps(["p1-produkt-1"]);
     await Promise.all([loadMenuCategories(), catalogMetadata(request as never), CatalogPage(request)]);
-    // The offers are read twice: the product page reads its own, the shelf the offers of the similar products.
+    // The details, the offer and the reviews of the product are one read; the shelf reads the offers of the similar products.
     expect(requested.sort()).toEqual([
       "/api/v1/categories",
       "/api/v1/product-offers",
-      "/api/v1/product-offers",
-      `/api/v1/products/${makeDetails(1).id}/reviews`,
-      `/api/v1/products/${makeDetails(1).id}/similar`,
-      "/api/v1/products/1",
+      "/api/v1/product-views/1",
+      "/api/v1/products/1/similar",
     ]);
   });
 

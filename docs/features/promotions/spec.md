@@ -78,7 +78,7 @@ Decyzje właściciela z 2026-12-13.
 | Context | Odpowiada za |
 |---|---|
 | Pricing | promocje, kombinacje, cena skuteczna, cena Omnibus, wycena koszyka (`QuoteBasket`), blokada ceny w aktywnej promocji |
-| Catalog | `GetVariantSummaries`, `GetVariantCategories`, `GetCategoryNames`, `GetCategoryMembershipHistory`; dziennik przynależności do kategorii; przebudowa cen poddrzewa kategorii |
+| Catalog | `GetVariantSummaries`, `GetVariantCategories`, `GetProductCategories`, `GetCategoryNames`, `GetCategoryMembershipHistory`; dziennik przynależności do kategorii; przebudowa cen poddrzewa kategorii |
 | Cart | oferta produktów listy z ceną skuteczną i Omnibusem; koszyk z wyceną Pricing (rabat koszykowy, darmowa dostawa, koszt metod dostawy) |
 | Ordering | kopiuje wycenę: ceny skuteczne, kopię promocji w pozycji, kopię promocji koszykowej i darmowej dostawy |
 | Sklep, panel | wyświetlanie wartości z API; żadnych obliczeń cen ani Omnibusa |
@@ -229,7 +229,8 @@ to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytan
   i `promotion: {promotionId, name, benefitKind, benefitValue, endsAt, lowestPriorGross | null, discountShown} | null`
   (promocja, która wyznaczyła cenę; `discountShown` jest prawdą tylko po odczycie Omnibusa, gdy ten istnieje i cena
   skuteczna jest niższa; Cart przekazuje dalej `promotion` tylko wtedy, inaczej cena jest prezentowana jak katalogowa, R8). Ceny, promocje wariantów i promocje kategorii produktów wariantów (przez
-  `GetVariantCategories`) to osobne zapytania. `lowestPriorGross` jest liczone tylko z flagą `withLowestPriorPrice`
+  `GetVariantCategories`, a przez `GetProductCategories`, gdy wołający poda produkt każdego wariantu w `productIds`, jak
+  oferta listy) to osobne zapytania. `lowestPriorGross` jest liczone tylko z flagą `withLowestPriorPrice`
   (endpoint ofert listy) dla wariantów w promocji i nigdy gdy cena skuteczna nie jest niższa od Omnibusa (R8). Koszyk,
   zamówienie i indeks go nie potrzebują. `version` to wersja ceny katalogowej.
 - Panel: `ListPromotions(status?, after, perPage)` (keyset po `(starts_at DESC, id)`; `perPage` 1–100, domyślnie 25;
@@ -266,15 +267,17 @@ to jedna runda, obniżka trzymana latami kilka, a cała historia nie jest czytan
     produktów (poddrzewo może mieć miliony produktów).
 - `RefreshPromotionProducts`: promocja nieznana albo `ended`: bez skutku; inaczej jak granica. Usunięcie zaplanowanej
   promocji nic nie publikuje.
-- Konsumenci (transport `events`): `ReindexProductOnPromotionChange` i `InvalidateStorefrontOnPromotionChange` dla
-  `PromotionPricesChanged` (źródło `seed`: potwierdzenie bez skutku) oraz `RefreshCategoryOnPromotionChange` dla
+- Konsumenci (transport `events`): `ReindexProductOnPromotionChange` dla `PromotionPricesChanged` (wsadowo: reindeks
+  i unieważnienie cache sklepu produktów wsadu; źródło `seed`: potwierdzenie bez skutku) oraz `RefreshCategoryOnPromotionChange` dla
   `CategoryPromotionPricesChanged`: wysyła komendę `RefreshCategoryPrices(categoryId)`.
 - **Przebudowa cen poddrzewa kategorii (R9).** `RefreshCategoryPrices` (Catalog) w jednej transakcji zakłada przebieg
   `catalog_category_reindex` z `price_refresh = true` i wysyła jego pierwszy krok na transport `jobs`. Krok czyta z indeksu
   kolejne 5000 id produktów poddrzewa (`category_ancestor_ids`, `search_after`) i wysyła je jako wiadomości
-  `IndexDocuments` typu `product-refresh` po 500 id na transport `indexing`, a następny krok przebiegu (kursor
-  i numer) w tej samej transakcji; krok z mniej niż 5000 produktami kończy przebieg. Konsument `ProductRefreshIndexer`
-  wywołuje `ProductIndexing::reindexMany(ids)` (dokumenty z cenami źródłowymi, wersja zewnętrzna `external_gte`) i
+  `IndexDocuments` typu `product-refresh` po 500 id na transport `indexing` (zapisują je równolegle repliki
+  `worker-indexing`), a następny krok przebiegu (kursor i numer) w tej samej transakcji; krok z mniej niż 5000
+  produktami jest ostatni i ustawia liczbę paczek. Przebieg kończy się, gdy wszystkie paczki są rozliczone
+  (`docs/features/async-indexing/spec.md`, „Reindeks kategorii”). Konsument `ProductRefreshIndexer` wywołuje
+  `ProductIndexing::reindexMany(ids)` (dokumenty z cenami źródłowymi, wersja zewnętrzna `external_gte`) i
   `invalidateProducts(ids)`, więc strony odświeżają się dopiero, gdy indeks ma nowe ceny. Nie zmienia mappingu; nie
   unieważnia całego katalogu. Błąd przejściowy jest ponawiany, trwały błąd indeksu kończy się w `failed`;
   `catalog:reindex` naprawia indeks. Każde zdarzenie zaczyna własny przebieg, więc ponowna dostawa jest nieszkodliwa.

@@ -1,7 +1,7 @@
 import { cache } from "react";
-import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import { createCatalogClient } from "@/api/client";
 import type { components } from "@/api/schema";
-import { isProductFacets, isProductOffer, isProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
+import { type CountedProductPage, isProductFacets, isProductOffer, isProductPage, isUncountedProductPage, isSearchSuggestions, isSimilarProducts } from "./listing-contract";
 import type { ApiListQuery } from "./listing-query";
 
 type ProductPage = components["schemas"]["ProductPage"];
@@ -10,9 +10,12 @@ type ProductFacets = components["schemas"]["ProductFacets"];
 type SearchSuggestions = components["schemas"]["SearchSuggestions"];
 
 export type CatalogResult =
-  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> }
+  | { kind: "ok"; products: CountedProductPage; offers: Record<string, ProductOffer> }
   | { kind: "invalid-filter" }
   | { kind: "unknown-category" };
+
+/** The answer of the list read without the count (`loadUncountedCatalog`): the page has no totals. */
+export type UncountedCatalogResult = Exclude<CatalogResult, { kind: "ok" }> | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> };
 
 /**
  * A catalog read that cannot be answered now. Thrown, so the page is a 5xx that Varnish never keeps: it serves its
@@ -45,7 +48,7 @@ function catalogClient() {
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  return createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS });
+  return createCatalogClient(baseUrl);
 }
 
 /**
@@ -90,7 +93,15 @@ export const loadOffersOf = (products: ProductPage["items"]) => loadOffers(catal
  * product page of the contract (`isProductPage`), and a failed read of the offers, throw `CatalogUnavailableError`
  * (docs/features/overload-protection/spec.md, R3). An empty page is a valid answer.
  */
-export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> {
+export const loadCatalog = (params: ApiListQuery) => readCatalog(params, false) as Promise<CatalogResult>;
+
+/**
+ * `loadCatalog` without the count (`count=false`): the totals of the page are `null`, and the listing takes them from
+ * its facets (`loadListingForRequest`), which count the same products in the same request they are read in anyway.
+ */
+export const loadUncountedCatalog = (params: ApiListQuery) => readCatalog(params, true);
+
+async function readCatalog(params: ApiListQuery, withoutCount: boolean): Promise<UncountedCatalogResult> {
   const client = catalogClient();
   // The API validates the filter. A malformed value is sent as it came and comes back as 400, so the numbers (typed
   // as numbers in the schema) go on as the strings they are.
@@ -111,6 +122,7 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
           sort: params.sort,
           page: params.page as unknown as number,
           perPage: params.perPage,
+          count: withoutCount ? false : undefined,
         },
       },
     });
@@ -128,10 +140,11 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
   if (!products.response.ok) {
     return fail("unavailable", `status_${status}`, endpoint);
   }
-  if (!isProductPage(products.data)) {
+  const page: unknown = products.data;
+  if (!(withoutCount ? isUncountedProductPage(page) : isProductPage(page))) {
     return fail("unavailable", "body", endpoint);
   }
-  return { kind: "ok", products: products.data, offers: await loadOffers(client, products.data.items) };
+  return { kind: "ok", products: page as ProductPage, offers: await loadOffers(client, (page as ProductPage).items) };
 }
 
 const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as ApiListQuery));
@@ -142,6 +155,11 @@ const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as A
  * builds the keys in the same order).
  */
 export const loadCatalogForRequest = (query: ApiListQuery) => loadCatalogByKey(JSON.stringify(query));
+
+const loadUncountedCatalogByKey = cache((key: string) => loadUncountedCatalog(JSON.parse(key) as ApiListQuery));
+
+/** `loadUncountedCatalog` shared by the parts of one render, as {@link loadCatalogForRequest}. */
+export const loadUncountedCatalogForRequest = (query: ApiListQuery) => loadUncountedCatalogByKey(JSON.stringify(query));
 
 /**
  * The query of `GET /api/v1/product-facets`: the conditions of the list without the sort and the page, which play no
@@ -198,27 +216,27 @@ export const loadFacetsForRequest = (query: ApiListQuery) => loadFacetsByKey(JSO
 type Similar = { products: ProductPage["items"]; offers: Record<string, ProductOffer> };
 
 /**
- * The similar products of a product (at most 8, with their offers): the list the API gives for `productId` (UUID), then
+ * The similar products of a product (at most 8, with their offers): the list the API gives for its public id, then
  * its offers in one request. An empty list is a valid answer (no offers are read). The shelf is optional
  * (docs/features/search-completeness/spec.md, "Sklep"): a failed read of either, already in the log as
  * `catalog_degraded` for the alert, gives no similar products, so the page of the product and its purchase stay; the
  * page without the shelf is then kept by Varnish for its TTL. Any other error (a bug, no configuration) is thrown.
  */
-export async function loadSimilar(productId: string): Promise<Similar> {
+export async function loadSimilar(publicId: string): Promise<Similar> {
   try {
-    return await readSimilar(productId);
+    return await readSimilar(publicId);
   } catch (error) {
     if (error instanceof CatalogUnavailableError) return { products: [], offers: {} };
     throw error;
   }
 }
 
-async function readSimilar(productId: string): Promise<Similar> {
+async function readSimilar(publicId: string): Promise<Similar> {
   const client = catalogClient();
-  const endpoint = "/api/v1/products/{id}/similar";
+  const endpoint = "/api/v1/products/{publicId}/similar";
   let answer;
   try {
-    answer = await client.GET(endpoint, { params: { path: { id: productId } } });
+    answer = await client.GET(endpoint, { params: { path: { publicId } } });
   } catch (error) {
     return fail("unavailable", causeOf(error), endpoint);
   }
@@ -232,10 +250,10 @@ async function readSimilar(productId: string): Promise<Similar> {
   return { products, offers: await loadOffers(client, products) };
 }
 
-const loadSimilarById = cache((productId: string) => loadSimilar(productId));
+const loadSimilarById = cache((publicId: string) => loadSimilar(publicId));
 
 /** `loadSimilar` shared by the parts of one render of the product page. */
-export const loadSimilarForRequest = (productId: string) => loadSimilarById(productId);
+export const loadSimilarForRequest = (publicId: string) => loadSimilarById(publicId);
 
 /**
  * The suggestions for a phrase of the search box (`GET /api/v1/search-suggestions`, through Varnish). A phrase the API

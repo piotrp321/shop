@@ -166,7 +166,7 @@ RUN composer dump-autoload --classmap-authoritative --no-interaction \
         bin/console cache:warmup --env=profiler \
     && rm -rf var/log docker
 
-# Diagnostic image of the Deployment api-profiler (docs/features/performance-program/plan.md, "Proces"): the code of the
+# Diagnostic image of the Deployment api-profiler (docs/features/performance-program/spec.md, "Proces"): the code of the
 # same revision as prod, with the Symfony Profiler and SPX, for single requests on demand. Never serves the shop and is
 # reached only through kubectl port-forward (infra/k8s/CLAUDE.md). APP_DEBUG=1 is what the collectors of the events and
 # the timeline need, so its times are those of a debug kernel: for the shape of a request, not for the budgets.

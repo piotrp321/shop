@@ -23,7 +23,7 @@ function twoAxes(rows: [color: string, size: string, purchasable: boolean][]): C
       makeVariant(1, index + 1, { label: `${color}, ${size}`, purchasable, gross: 10000 + index * 1000, level: index === 0 ? "in_stock" : "low_stock" }),
     ),
   });
-  return buildChoiceVariants(details, offer);
+  return buildChoiceVariants(details.variants, offer);
 }
 
 const NONE: Selection = [null, null];
@@ -49,7 +49,7 @@ describe("buildChoiceVariants", () => {
       ],
     });
     const offer = makeOffer(1, { variantAxes: ["Kolor"], variants: [makeVariant(1, 1, { label: "czarne" })] });
-    const variants = buildChoiceVariants(details, offer);
+    const variants = buildChoiceVariants(details.variants, offer);
     expect(variants.map((v) => [v.label, v.purchasable])).toEqual([
       ["czarne", true],
       ["białe", false],
@@ -60,7 +60,7 @@ describe("buildChoiceVariants", () => {
   it("ignores a variant of the offer that the details do not have", () => {
     const details = makeDetails(1);
     const offer = makeOffer(1, { variants: [makeVariant(1, 1), makeVariant(1, 2)] });
-    expect(buildChoiceVariants(details, offer)).toHaveLength(1);
+    expect(buildChoiceVariants(details.variants, offer)).toHaveLength(1);
   });
 });
 
@@ -116,7 +116,7 @@ describe("valueState", () => {
       ],
     });
     const offer = makeOffer(1, { variants: [makeVariant(1, 1), makeVariant(1, 2)] });
-    const three = buildChoiceVariants(details, offer);
+    const three = buildChoiceVariants(details.variants, offer);
     expect(valueState(three, ["a1", null, null], 2, "c1")).toBe("waiting");
     expect(valueState(three, ["a1", "b1", null], 2, "c1")).toBe("enabled");
     expect(valueState(three, ["a1", "b1", null], 2, "c2")).toBe("unavailable");
@@ -168,7 +168,7 @@ describe("selectValue", () => {
       ],
     });
     const offer = makeOffer(1, { variants: [makeVariant(1, 1), makeVariant(1, 2)] });
-    const three = buildChoiceVariants(details, offer);
+    const three = buildChoiceVariants(details.variants, offer);
     // c1 exists under a2, but only together with b2, so changing a to a2 clears b1 and with it c1.
     expect(selectValue(three, ["a1", "b1", "c1"], 0, "a2")).toEqual(["a2", null, null]);
   });
@@ -218,7 +218,7 @@ describe("initialSelection", () => {
   });
 
   it("chooses the one variant of a product, also without axes", () => {
-    const single = buildChoiceVariants(makeDetails(1), makeOffer(1));
+    const single = buildChoiceVariants(makeDetails(1).variants, makeOffer(1));
     expect(initialSelection(single, 0)).toEqual([]);
     expect(chosenVariant(single, [])?.variantId).toBe(variantId(1, 1));
   });

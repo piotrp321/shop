@@ -17,6 +17,9 @@ założeniami, od których zależy poprawność albo skala, i z decyzjami właś
   życia, retencja), co widzi użytkownik, gdy coś się nie uda.
 - Każde twierdzenie o istniejącym kodzie sprawdź w pliku. Kontrakty, kody błędów, autoryzację i granice modułów
   (Deptrac) bierz z kodu, nie z pamięci.
+- Kontrakt API to ręcznie utrzymywane `apps/api/openapi.json` i `openapi-admin.json`
+  (`docs/features/api-contract/spec.md`): projekt zmiany API zapisuje zmianę dokumentu (operacje, pola, statusy, typy
+  problemów), a implementacja zmienia go w tym samym commicie co kod, razem z `make api-client`.
 
 ## Założenia, które tu zawiodły
 
@@ -30,8 +33,8 @@ Sprawdź, czy projekt nie opiera się na jednym z nich.
   sortowanie bez indeksu, rozmiar indeksu względem pamięci, liczba shardów i zaległość kolejki zmieniają kształt.
 - **Ustawienia domyślne bez decyzji.** Liczba shardów, sterta, pule połączeń, liczba workerów, limity czasu
   i ponowień: wartość domyślna na gorącej ścieżce to decyzja, którą projekt podejmuje jawnie.
-- **Gorąca ścieżka bez budżetu.** Wymaganie „szybko” nie jest sprawdzalne. Budżety: `docs/vision.md`, a do czasu
-  ich przeniesienia tam wymagania W1–W20 w `docs/features/performance-program/plan.md`.
+- **Gorąca ścieżka bez budżetu.** Wymaganie „szybko” nie jest sprawdzalne. Budżety: `docs/vision.md` i wymagania
+  W1–W20 w `docs/features/performance-program/spec.md`.
 - **Zachowanie zależności przyjęte z pamięci.** Transakcje, skutki zewnętrzne, ponowienia, limity czasu
   i współbieżność frameworka, bazy, brokera albo SDK sprawdź w dokumentacji wersji z lockfile, w kodzie zależności
   albo celowanym eksperymentem. Specyfikacja podaje źródło.

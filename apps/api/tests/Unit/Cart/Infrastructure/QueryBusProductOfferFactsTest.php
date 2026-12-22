@@ -29,11 +29,11 @@ final class QueryBusProductOfferFactsTest extends TestCase
 
     public function testAsksInBatchesOfTheQueryLimitAndMergesTheFacts(): void
     {
-        $ids = array_map(static fn (int $n): string => \sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 97));
+        $ids = array_map(static fn (int $n): string => \sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 2 * GetProductOffers::MAX_BATCH_PRODUCTS + 1));
 
         $facts = $this->facts()->of($ids);
 
-        self::assertSame([48, 48, 1], array_map(\count(...), $this->asked));
+        self::assertSame([GetProductOffers::MAX_BATCH_PRODUCTS, GetProductOffers::MAX_BATCH_PRODUCTS, 1], array_map(\count(...), $this->asked));
         // The index needs no Omnibus price, so the offers do not read the history for it.
         self::assertSame([false, false, false], $this->flags);
         self::assertSame($ids, array_merge(...$this->asked));
@@ -41,7 +41,7 @@ final class QueryBusProductOfferFactsTest extends TestCase
         self::assertEquals(new ProductFacts(1_000, [
             '10000000-0000-4000-8000-000000000001' => new VariantFacts(1_000, true),
             '10000000-0000-4000-8000-000000000002' => new VariantFacts(null, false),
-        ]), $facts[$ids[96]]);
+        ]), $facts[$ids[2 * GetProductOffers::MAX_BATCH_PRODUCTS]]);
     }
 
     public function testARepeatedIdIsAskedOnce(): void

@@ -58,9 +58,11 @@ class Shop(unittest.TestCase):
         self.assertEqual("shop", spec["destination"]["namespace"])
         self.assertEqual("shop", source["helm"]["releaseName"])
 
-    def test_the_only_exception_of_the_sync_is_the_switch_of_make_close(self):
-        # scripts/shop-closed.sh switches the podSelector of public-entry; a sync must keep it (docs/features/cluster-isolation/spec.md).
-        self.assertEqual([{"group": "networking.k8s.io", "kind": "NetworkPolicy", "name": "public-entry", "jsonPointers": ["/spec/podSelector"]}],
+    def test_the_only_exceptions_of_the_sync_are_the_switches_of_make_close_and_make_demo_traffic(self):
+        # scripts/shop-closed.sh switches the podSelector of public-entry (docs/features/cluster-isolation/spec.md) and
+        # scripts/demo-traffic.sh the suspension of the CronJob demo-traffic (docs/features/demo-traffic/spec.md, W8); a sync must keep both.
+        self.assertEqual([{"group": "networking.k8s.io", "kind": "NetworkPolicy", "name": "public-entry", "jsonPointers": ["/spec/podSelector"]},
+                          {"group": "batch", "kind": "CronJob", "name": "demo-traffic", "jsonPointers": ["/spec/suspend"]}],
                          self.shop["spec"]["ignoreDifferences"])
         self.assertIn("RespectIgnoreDifferences=true", self.shop["spec"]["syncPolicy"]["syncOptions"])
 

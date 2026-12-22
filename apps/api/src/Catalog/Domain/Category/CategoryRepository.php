@@ -62,6 +62,15 @@ interface CategoryRepository
     public function lockForAssignment(CategoryId $id): void;
 
     /**
+     * The given categories that exist, in one read without a lock (a check that writes nothing).
+     *
+     * @param list<CategoryId> $ids
+     *
+     * @return array<string, true> by category id
+     */
+    public function existing(array $ids): array;
+
+    /**
      * Deletes the category; its redirects go with it.
      */
     public function remove(Category $category): void;

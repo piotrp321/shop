@@ -44,6 +44,8 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
     private array $available = [];
     /** @var list<bool> the withLowestPriorPrice flag of every current() call */
     public array $lowestPriorPriceFlags = [];
+    /** @var list<array<string, string>> the product by variant id given to every current() call */
+    public array $productMaps = [];
     /** @var array{summaries: list<list<string>>, current: list<list<string>>, of: list<list<string>>} the ids of each call by method */
     private array $calls = ['summaries' => [], 'current' => [], 'of' => []];
     /** @var list<list<string>> */
@@ -161,9 +163,10 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
         return $lists;
     }
 
-    public function current(array $ids, bool $withLowestPriorPrice = false): array
+    public function current(array $ids, bool $withLowestPriorPrice = false, array $products = []): array
     {
         $this->calls['current'][] = self::keys($ids);
+        $this->productMaps[] = array_map(static fn ($id): string => $id->toString(), $products);
         $this->lowestPriorPriceFlags[] = $withLowestPriorPrice;
         $prices = [];
         foreach ($ids as $id) {
@@ -182,7 +185,7 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
         return $prices;
     }
 
-    public function quote(array $lines, ?string $discountCode, array $methods = []): CartQuoteResult
+    public function quote(array $lines, ?string $discountCode, array $methods = [], array $pricedOnly = []): CartQuoteResult
     {
         $this->quoteCalls[] = [array_map(static fn (CartQuoteLine $line): string => $line->variantId->toString(), $lines), $discountCode];
         $quoted = [];
@@ -195,7 +198,14 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
             }
         }
 
-        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::of(0, Currency::PLN), Money::of($subtotal, Currency::PLN), null);
+        $units = [];
+        foreach ($pricedOnly as $id) {
+            if (isset($this->prices[$id->toString()])) {
+                $units[$id->toString()] = Money::of($this->prices[$id->toString()], Currency::PLN);
+            }
+        }
+
+        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::of(0, Currency::PLN), Money::of($subtotal, Currency::PLN), null, pricedOnly: $units);
     }
 
     public function of(array $ids): array

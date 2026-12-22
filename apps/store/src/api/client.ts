@@ -14,13 +14,18 @@ export type ApiClient = Client<paths>;
 export function createApiClient(options: {
   baseUrl: string;
   accessToken?: string;
+  headers?: Record<string, string>;
   fetch?: ClientOptions["fetch"];
   timeoutMs?: number;
 }): ApiClient {
+  const headers: Record<string, string> = { ...options.headers };
+  if (options.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
-    headers: options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
   });
   const timeoutMs = options.timeoutMs;
   if (timeoutMs !== undefined) {
@@ -51,6 +56,16 @@ export function abortWith(client: ApiClient, deadline: AbortSignal): ApiClient {
  * the store.
  */
 export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * The client of every read through Varnish (`API_CATALOG_URL`): the limit of `CATALOG_READ_TIMEOUT_MS` and no compression
+ * of the answer. The API compresses its JSON for any client that accepts it, and the store would only decompress it again
+ * on its way from Varnish inside the cluster; with `identity` Varnish keeps its single gzipped copy of the object and
+ * unpacks it for this client on delivery.
+ */
+export function createCatalogClient(baseUrl: string): ApiClient {
+  return createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS, headers: { "Accept-Encoding": "identity" } });
+}
 
 /**
  * The limit of every call of the BFF and the login through `API_INTERNAL_URL` (cart, checkout, payment, account,
@@ -110,55 +125,6 @@ export async function loadAccountSession(): Promise<AccountSessionResult> {
     return { status: "ok", session: (await response.json()) as AccountSession };
   } catch {
     return { status: "unavailable" };
-  }
-}
-
-/** Sentry of the browser in `/api/site`: `null` without a DSN on the server. */
-export type SiteSentry = { dsn: string; environment: string | null; release: string | null };
-
-/**
- * Body of the store's own `GET /api/site` (route handler in app/api/site): the switches of this deployment and the
- * configuration of Sentry for the browser (a missing `sentry` is `null`).
- */
-export type SiteSwitches = { demoNotice: boolean; customerAccounts: boolean; sentry?: SiteSentry | null };
-
-/** The state of a store without the variables, and of a failed read. */
-export const DEFAULT_SITE_SWITCHES = { demoNotice: false, customerAccounts: true, sentry: null } satisfies SiteSwitches;
-
-const nullableText = (value: unknown) => value === null || typeof value === "string";
-
-function siteSentry(value: unknown): SiteSentry | null {
-  if (typeof value !== "object" || value === null) {
-    return null;
-  }
-  const { dsn, environment, release } = value as Record<string, unknown>;
-  if (typeof dsn !== "string" || dsn === "" || !nullableText(environment) || !nullableText(release)) {
-    return null;
-  }
-  return { dsn, environment: environment as string | null, release: release as string | null };
-}
-
-/**
- * For the browser: asks the store's `/api/site` (same origin) for the switches of this deployment; the browser keeps
- * the answer for the time the route allows (five minutes), so the pages of a visit share one read. A failed read, an
- * error status or a body that is not JSON gives the defaults, and so does every switch that is not a boolean and a
- * configuration of Sentry that is not one (no Sentry). Never rejects.
- */
-export async function loadSiteSwitches(): Promise<SiteSwitches> {
-  try {
-    const response = await fetchBff("/api/site", { credentials: "same-origin" });
-    if (!response.ok) {
-      return DEFAULT_SITE_SWITCHES;
-    }
-    const body = (await response.json()) as Partial<Record<keyof SiteSwitches, unknown>> | null;
-    return {
-      demoNotice: typeof body?.demoNotice === "boolean" ? body.demoNotice : DEFAULT_SITE_SWITCHES.demoNotice,
-      customerAccounts:
-        typeof body?.customerAccounts === "boolean" ? body.customerAccounts : DEFAULT_SITE_SWITCHES.customerAccounts,
-      sentry: siteSentry(body?.sentry),
-    };
-  } catch {
-    return DEFAULT_SITE_SWITCHES;
   }
 }
 

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import {
   addCartItem,
   BROWSER_TIMEOUT_MS,
+  CATALOG_READ_TIMEOUT_MS,
   changeCartItemQuantity,
   createApiClient,
+  createCatalogClient,
   getPaymentStatus,
   loadAccountSession,
   loadCart,
@@ -12,7 +14,6 @@ import {
   loadGuestOrder,
   loadSearchSuggestions,
   loadCartSummary,
-  loadSiteSwitches,
   placeOrder,
   removeCartItem,
   startPayment,
@@ -56,57 +57,6 @@ describe("loadAccountSession", () => {
       throw new TypeError("Failed to fetch");
     });
     expect(await loadAccountSession()).toEqual({ status: "unavailable" });
-  });
-});
-
-describe("loadSiteSwitches", () => {
-  const DEFAULTS = { demoNotice: false, customerAccounts: true, sentry: null };
-  const sentry = { dsn: "https://public@o1.ingest.de.sentry.io/2", environment: "demo", release: "abc123" };
-
-  it("asks the store's own /api/site, same origin, and lets the browser keep the answer", async () => {
-    const fetch = stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: false, sentry: null }));
-
-    expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: false, sentry: null });
-    expect(fetch).toHaveBeenCalledWith("/api/site", { signal: expect.any(AbortSignal), credentials: "same-origin" });
-  });
-
-  it("gives the defaults for an error status", async () => {
-    stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: false, sentry }, { status: 503 }));
-    expect(await loadSiteSwitches()).toEqual(DEFAULTS);
-  });
-
-  it("gives the defaults for a body that is not JSON", async () => {
-    stubFetch(async () => new Response("<html>", { status: 200 }));
-    expect(await loadSiteSwitches()).toEqual(DEFAULTS);
-  });
-
-  it("takes the default of every switch that is missing or not a boolean", async () => {
-    stubFetch(async () => Response.json({ demoNotice: "true" }));
-    expect(await loadSiteSwitches()).toEqual(DEFAULTS);
-    stubFetch(async () => Response.json(null));
-    expect(await loadSiteSwitches()).toEqual(DEFAULTS);
-    stubFetch(async () => Response.json({ demoNotice: true }));
-    expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: true, sentry: null });
-  });
-
-  it("gives the configuration of Sentry for the browser", async () => {
-    stubFetch(async () => Response.json({ demoNotice: false, customerAccounts: true, sentry }));
-    expect(await loadSiteSwitches()).toEqual({ demoNotice: false, customerAccounts: true, sentry });
-    stubFetch(async () => Response.json({ demoNotice: false, customerAccounts: true, sentry: { dsn: sentry.dsn, environment: null, release: null } }));
-    expect((await loadSiteSwitches()).sentry).toEqual({ dsn: sentry.dsn, environment: null, release: null });
-  });
-
-  it.each([
-    ["missing", undefined],
-    ["not an object", "https://public@o1.ingest.de.sentry.io/2"],
-    ["without a DSN", { environment: "demo", release: "abc123" }],
-    ["with an empty DSN", { dsn: "", environment: null, release: null }],
-    ["with a DSN that is not a string", { dsn: 1, environment: null, release: null }],
-    ["with an environment that is not a string", { dsn: sentry.dsn, environment: 1, release: null }],
-    ["with a release that is not a string", { dsn: sentry.dsn, environment: null, release: false }],
-  ])("has no configuration of Sentry when it is %s", async (_name, value) => {
-    stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: true, sentry: value }));
-    expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: true, sentry: null });
   });
 });
 
@@ -750,6 +700,19 @@ describe("createApiClient with a limit of time", () => {
     await createApiClient({ baseUrl: "http://api.test" }).GET("/api/v1/categories");
     const request = (fetch.mock.calls as unknown as [Request][])[0][0];
     expect(request.signal.aborted).toBe(false);
+  });
+});
+
+describe("createCatalogClient", () => {
+  it("asks for an uncompressed answer and keeps the limit of time of the catalog reads", async () => {
+    const fetch = stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    await createCatalogClient("http://varnish.test").GET("/api/v1/categories");
+    const request = (fetch.mock.calls as unknown as [Request][])[0][0];
+    expect(request.headers.get("Accept-Encoding")).toBe("identity");
+    expect(request.headers.has("Authorization")).toBe(false);
+    expect(timeout).toHaveBeenCalledWith(CATALOG_READ_TIMEOUT_MS);
+    timeout.mockRestore();
   });
 });
 

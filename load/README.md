@@ -11,7 +11,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   kończy się kodem niezerowym (99; 108 – odrzucone zamówienie przerywa przebieg; 2 – stos nie działa). k6 biegnie
   w sieci stosu i woła `http://store:3000` oraz `http://api`; `Origin` zapisów to publiczny adres sklepu (`STORE_URL`
   kontenera sklepu), którego BFF wymaga. CI uruchamia ten cel po testach E2E. Z `CHECKOUT_URL=http://store-checkout:3000`
-  (usługa profilu `checkout` przy `STORE_MODE=production`) koszyk, kasa, logowanie, `/api/site` i paczki JS idą do drugiego
+  (usługa profilu `checkout` przy `STORE_MODE=production`) koszyk, kasa, logowanie i paczki JS idą do drugiego
   serwera sklepu, jak w klastrze (`lib/config.js`, `docs/features/overload-protection/spec.md`, R6).
 - `make load-cookies` – test klienta k6 (`lib/http.js`) na serwerze, który ustawia ciasteczko z `Secure`, w Dockerze, bez stosu
   (`test/cookies.sh`). Sklep za ingressem z TLS (klaster) ustawia ciasteczka z `Secure`, a k6 woła go po `http://store:3000`, gdzie
@@ -25,6 +25,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   potwierdzonych, odrzuconych i bez odpowiedzi, porównanie z indeksem, dobór próby) w kontenerze k6, bez sieci i bez stosu
   (`test/write-state.sh`). CI uruchamia ten cel po testach E2E.
 - `sh load/writes.sh` – scenariusz zapisów (niżej, „Scenariusz zapisów”), lokalnie albo wobec serwera.
+- `make load-unit-cost UNIT_OUT=<katalog>` – koszt jednostkowy każdej ścieżki na stosie compose tego worktree
+  (`unit-cost.sh`, niżej „Koszt jednostkowy”); w klastrze etap `unit` w `make -C infra/k8s measure`. `make load-unit-check` –
+  test tabeli na licznikach zapisanych ręcznie, odrzucanych ustawień i ścieżki klastra na zaślepce `docker`, bez stosu
+  (należy do `make test`).
 - `make -C infra/k8s load LOAD_OUT=<katalog poza repo>` – pomiar (`infra/k8s/scripts/load.sh`): rozgrzanie (`warmup.js`),
   przebieg rosnący do nasycenia (`saturate.js`), przebieg stały (`steady.js`), na danych z seeda albo z generatora
   (`LOAD_DATA=seed|medium|server|full`). Opis, kody wyjścia i ustawienia są w nagłówku skryptu i w `CLAUDE.md`.
@@ -38,7 +42,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem, na puli i modelu ruchu pomiaru |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
-| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
+| `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów), burst i w1 (osobny przebieg na rodzaj adresu); raport ma wiersz na cel, rodzaj i stan cache, a kolumna `p99_basis` mówi, czy p99 opiera się na 1000 pełnych próbkach (`1000+`), czy tylko na całym przebiegu (`whole-run-<n>`); `run --reuse N` i `--fit` dla kosztu jednostkowego; użycie i kody wyjścia w nagłówku |
+| `unit-cost.sh` | koszt jednostkowy: każda ścieżka osobno w stałym tempie, liczniki stosu przed i po wierszu, tabela `unit.md` („Koszt jednostkowy”) |
+| `unit.js` | wiersze `cart` i `checkout` kosztu jednostkowego (koszyk gościa; zamówienie gościa na 1 sztukę z rozpoczęciem płatności) w stałym tempie |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: sesja konta testowego `test-admin`, mieszanka z danych, k6, trzy przebiegi, raport |
 | `panel.js` | scenariusz k6 panelu (mieszanka w modelu otwartym, wątki najgorszych przypadków, ruch sklepu dla P4) |
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
@@ -51,17 +57,18 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/<ścieżka>` 20%, strona produktu
   `/p<id>-<slug>` 35%, wyszukiwarka `/szukaj/<fraza>` 25% (część listingów z filtrami albo sortowaniem, przepływy `category_filtered`
   i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”; numer strony listingu jest częścią adresu, `/<ścieżka>/<n>` i `/szukaj/<fraza>/<n>`, a filtry i sortowanie zostają w query), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
-  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/<ścieżka>`,
-  `/p<id>-<slug>`, `/szukaj/<fraza>`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
-  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`HeaderSession`). Iteracja to
-  nowa przeglądarka z jedną stroną, więc wysyła też `/api/site`, który przeglądarka trzyma 5 minut dla kolejnych stron.
-  Mają tag `kind=page` i `flow=page_site|page_cart_summary`, więc `kind=read` i przepływy stron zostają
-  takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
-  tu nie ma. Oba żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
+  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Przełączniki wdrożenia są w HTML, więc strona katalogu nie
+  wysyła już `/api/site`. Jedyne żądanie, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu, to
+  `/api/cart/summary` z sesją konta (`HeaderSession`), i tylko przeglądarka z ciasteczkiem `store_present`, które BFF
+  ustawia razem z koszykiem albo sesją. Iteracja to nowa przeglądarka z pustym słoikiem, więc po stronie katalogu nie
+  wysyła niczego; po przepływie `cart` (dodanie ustawia koszyk i znacznik) strona `/cart` ma już to żądanie
+  (`pageLoad` sprawdza znacznik w słoiku iteracji). Ma tag `kind=page` i `flow=page_cart_summary`, więc `kind=read`
+  i przepływy stron zostają takie, jak były, a to żądanie da się oddzielić w wynikach. Menu `/api/menu` sklep czyta
+  dopiero po otwarciu działu, więc go tu nie ma. Ma te same tagi `step` i `scenario` co strona, więc wchodzi do
   kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
-  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
-  to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
-  się z przebiegami sprzed tej zmiany.
+  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądanie przeglądarki,
+  a 503 to realny błąd. Liczba żądań na odsłonę (`/api/site` i summary na każdej stronie, potem tylko summary z koszykiem
+  albo sesją) zmieniła się, więc punktu nasycenia i `steady-rate` nie porównuje się z przebiegami sprzed tej zmiany.
 - Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
   (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
   zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane
@@ -148,10 +155,14 @@ modelu, parametrów, ziarna i puli.
 
 ### Pula i powtarzalność
 
-- Każde losowanie skryptów (`lib/random.js`) idzie z generatora z ziarnem `LOAD_SEED` (1) i miejscem losowania: krokiem
-  `setup()` albo nazwą scenariusza i numerem iteracji w teście (`exec.scenario.iterationInTest`). To samo ziarno na tym
-  samym katalogu daje tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu na użytkownika
-  wirtualnego i przeplot iteracji. Inne ziarno to inna próbka tych samych rozkładów. Powtarzalne nie są: kolejność żądań
+- Każde losowanie skryptów (`lib/random.js`) idzie z generatora z ziarnem i miejscem losowania: krokiem `setup()` albo
+  nazwą scenariusza i numerem iteracji w teście (`exec.scenario.iterationInTest`). Ziarna są dwa. `LOAD_SEED` (1) to ziarno
+  stanu sklepu: pula, jej kolejność (ranking popularności rozkładu Zipfa) i każde losowanie `setup()`. `RUN_SEED` (0) wchodzi
+  wyłącznie do losowań iteracji (`iterationRandom()`, losowanie przejść RSC); przy 0 przebieg jest taki, jakby go nie było.
+  Te same oba ziarna na tym samym katalogu dają tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu
+  na użytkownika wirtualnego i przeplot iteracji. Inny `RUN_SEED` to inna próbka tych samych rozkładów na tym samym rankingu
+  popularności (rozgrzanie cache innym `RUN_SEED` nie zmienia, które strony są popularne); inny `LOAD_SEED` zmienia też ranking,
+  więc cache rozgrzany innym ziarnem stanu jest dla przebiegu zimny. Powtarzalne nie są: kolejność żądań
   w czasie, stany (warianty do kupienia po wcześniejszych zakupach) i adresy klienta.
 - Pula stron to adresy `/p<id>-<slug>` z mapy strony w losowej kolejności (miejsce w puli to ranga popularności) i frazy ze
   słów slugów z tych adresów, uporządkowane od występujących w największej liczbie nazw. `pool.js` czyta ją raz do pliku (`POOL_OUT`,
@@ -193,7 +204,7 @@ modelu, parametrów, ziarna i puli.
 ## Scenariusz zapisów
 
 Specyfikacja: `docs/features/search/spec.md`, „Weryfikacja wydajności (PERF-2 etap B)”; kryterium 3 PERF-2
-w `docs/features/performance-program/plan.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
+w `docs/features/performance-program/spec.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
 (`POST /api/v1/admin/variants/{variantId}/stock/receipts`, do magazynu głównego) przez API panelu, czyli pełną ścieżką: transakcja, historia,
 zdarzenie, reindeksacja. Jeden użytkownik wirtualny k6 wysyła żądania asynchronicznie, więc stan każdego wariantu (wersja
 ceny, możliwe ceny i dostępność) jest w jednym miejscu; model otwarty wysyła zapis co `1/WRITE_RATE` s bez względu na
@@ -223,8 +234,8 @@ pod `test-admin`.
 ### Uruchomienie
 
 Przebieg na stosie compose (`infra/docker-compose.yml`, `make up`) sprawdza działanie scenariusza, ale jego tempo, czasy
-i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według planu programu
-(`docs/features/performance-program/plan.md`, PERF-0): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
+i świeżość nie są wynikiem W14 ani W16: API działa tam w trybie `dev`. Pomiar wymagań z zapisami biegnie według zasad programu
+(`docs/features/performance-program/spec.md`): lokalnie na danych `server` albo `medium`, a na worf.pl tylko za
 osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 
 ```sh
@@ -332,7 +343,7 @@ tempa zapisów, a przestój pętli do progu może przenieść przez granicę okn
 niezależny od tempa: 100 ms jest pomijalne wobec mierzonych wielkości (czasy listingu w setkach milisekund, świeżość
 w sekundach) i nie zmienia liczby zapisów w oknach, a większy przestój to seria nadrabiania. Odchylenie ponad to oznacza dziurę
 (zapisy pominięte albo wstrzymane) albo serię (wstrzymane zapisy wysłane naraz), czyli przyjścia niezgodne z modelem otwartym
-(`docs/features/performance-program/plan.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
+(`docs/features/performance-program/spec.md`, „Co liczymy”). Przebieg z tempem nieutrzymanym kończy się kodem 99 z przyczyną
 w `verdict`. Próg błędu generatora 1000 ms (`WRITE_SEND_TOLERANCE_MS`) zostaje osobno.
 
 Token dostępu jest odnawiany w tle w ostatniej minucie ważności, więc zapisy nie czekają na Keycloak, dopóki token jest ważny.
@@ -361,7 +372,11 @@ czas do zgodności. Kontrola zakłada, że w trakcie przebiegu nikt poza scenari
 klienta może dać fałszywą niezgodność).
 
 Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze ekran „Stan systemu” panelu albo `kubectl -n shop exec deploy/worker-scheduled -- bin/console messenger:failed:show`,
-lokalnie `docker compose exec api bin/console messenger:failed:show`.
+lokalnie `docker compose exec api bin/console messenger:failed:show`. Resztę W13 sprawdza `demo-data:verify` (na serwerze
+etap `shop` celu `measure`, lokalnie `docker compose exec api bin/console demo-data:verify --only-orders --scoped`):
+zamówienia, płatności (także dwie udane płatności jednego zamówienia), stany i zgodność indeksu wyszukiwarki z bazą na
+próbie produktów, w tym produktów zmienionych przez przebieg (cena i możliwość zakupu); różnicę, która nie zniknie w czasie
+`--index-wait` (domyślnie 60 s), podaje z produktem i polem (`docs/features/demo-data/spec.md`).
 
 ### Trwałe skutki i stan po przerwaniu
 
@@ -373,6 +388,72 @@ zapisać albo nie i nie są policzone. `writes.json` przerwanego przebiegu ma `f
 (`sample.variants`: wariant, produkt, część, cena i dostępność na początku) i liczbę wykonanych zmian (`changes`), bez
 kontroli zgodności.
 
+## W10 w klastrze: strony przez Varnisha
+
+Etap `shop` celu `make -C infra/k8s measure` (decyzja właściciela 2026-12-20) wysyła strony sklepu przez Service `varnish`
+z nagłówkiem `Host` publicznego adresu sklepu (`STORE_HOST`), jak ruch z ingressu. Trasy `CHECKOUT_PATHS` (kasa, BFF koszyka,
+logowanie, paczki JS) idą do `store-checkout:3000`, a powłoka `/cart` do Varnisha jak strony katalogu, a API do `http://api` (bez Varnisha), tak jak je rozdziela
+ingress. Model ruchu to `TRAFFIC=realistic` (domyślny w `shop.js`; zmienia go tylko `MEASURE_SHOP_ENV`). W10 mierzy więc
+sklep z cache HTML Varnisha; zimną ścieżkę renderu pilnują W1 i W9. Po przebiegu `shop-varnish.txt` w `MEASURE_OUT` podaje
+trafienia i chybienia Varnisha z `varnishstat` (różnica liczników sprzed i po przebiegu).
+
+## Poziomy celów (`SHOP_LEVEL`)
+
+`shop.js` ma dwa poziomy celów przepustowości (`docs/features/performance-program/spec.md`, „Poziomy celów przepustowości”):
+`ambitious` (domyślny: browse 150 odsłon/s, `api_listing` 30/s, `checkout` 20/s, `writes` 50/s) i `basic` (browse 50, `api_listing` 15,
+`checkout` 5, `writes` 50). Skala 1 oznacza stawki wybranego poziomu; profile, progi, `CAPACITY_SCALE` i pule (`WRITE_VARIANTS`
+liczone od stawki) działają jak zawsze względem nich. Nieznana wartość kończy start błędem. Poziom jest w `shop.json` (`level`),
+w nagłówku raportu i w werdykcie; `measure` podaje go przez `MEASURE_SHOP_ENV="SHOP_LEVEL=basic"` i zapisuje jako `shop_level`
+w `run-parameters.txt`. Oba poziomy mierzy się przy równoczesnym obciążeniu wszystkich scenariuszy (jeden przebieg `capacity`
+ze skalą 1).
+
+## Koszt jednostkowy
+
+Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
+odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (10/s) przez
+`UNIT_SECONDS` (90 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
+podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
+sekundę, które mnożone przez czas wiersza jest odejmowane. Nic nie jest resetowane.
+
+| Wiersz | Ruch |
+|---|---|
+| `idle` | brak, tło (zawsze pierwszy) |
+| `panel` | mieszanka panelu (`panel.js`, plik z `panel_mix.py`); w klastrze tylko z `MEASURE_UNIT_PANEL_MIX`; zaraz po `idle`, bo sesję panelu w klastrze loguje start poda, a Keycloak kończy ją po 15 min bez użycia |
+| `listing-*`, `search-*`, `filter-*`, `deep-*`, `product-*` | strony sklepu przez Varnisha z listy `baseline.py urls` (rodzaje: leaf i department; phrase; leaf_filter i phrase_filter; home_deep, department_deep i phrase_deep; product); `-miss` każdy adres raz z nowej listy (`--fit`), `-hit` `UNIT_HIT_ADDRESSES` (10) adresów na zmianę po jednym przejściu rozgrzewającym (`--reuse`) |
+| `cart` | koszyk gościa: dodanie sztuki, odczyt koszyka i jego strony (`unit.js`) |
+| `checkout` | zamówienie gościa na 1 sztukę z rozpoczęciem płatności (`unit.js`); zapisuje do sklepu jak scenariusz `shop` |
+
+Liczniki (wyłącznie natywne mechanizmy stosu):
+
+| Kolumna | Źródło |
+|---|---|
+| SQL zapytań, SQL ms | `pg_stat_statements` bazy `shop` (suma `calls` i `total_exec_time`); `*` przy wartości, gdy w trakcie wiersza wypadły z niego wpisy (`dealloc`), więc liczba jest zaniżona |
+| ES zapytań, ES ms i tabela grup | `_stats/search?groups=*` indeksów `products*`, grupy z `docs/features/search/spec.md`, „Grupy statystyk” |
+| Redis poleceń | `INFO commandstats` (suma `calls`) |
+| Żądania API | `caddy_http_request_duration_seconds_count` handlera `vars` serwera `srv0` (jedno na żądanie), suma podów API |
+| Varnish hit, miss | `MAIN.cache_hit`, `MAIN.cache_miss` z `varnishstat`, suma podów (strona sklepu i jej wywołania API przechodzą przez Varnisha) |
+| CPU ms i tabela usług | compose: `usage_usec` z `cpu.stat` cgroupy każdego kontenera (ten sam licznik, który pokazuje `docker stats`); klaster: `container_cpu_usage_seconds_total` z cAdvisora każdego węzła, suma podów usługi, bez podów klientów (`perf-measure*`) |
+
+Kolumny Odsłony, Błędy i Chybienia pochodzą z próbek `baseline.py` (udział `cache=miss`) albo z wyniku k6 (iteracje,
+nieudane sprawdzenia i pominięte iteracje; panel: żądania, 5xx i inne 4xx). Licznik, który w trakcie wiersza spadł (restart
+usługi), nie ma wartości zamiast ujemnej. Krótki wiersz ma szum CPU usług w tle (RabbitMQ, workery); wartości CPU małych
+usług poniżej kilku ms na odsłonę nie są wynikiem. Domyślne 900 odsłon na wiersz (10/s × 90 s) bierze się z pomiaru etapu 2 (to oszacowanie przy założeniu, że szum nie rośnie
+z długością wiersza; potwierdza je dopiero powtórzony wiersz w pierwszym przebiegu): przy 120 odsłonach (2/s × 60 s) szum wynosił ±15–30 ms CPU na odsłonę, czyli 1,8–3,6 s CPU na wiersz niezależnie od liczby
+odsłon, więc przy 900 odsłonach to ok. 2–4 ms, wyraźnie poniżej 10 ms, które odróżnia poprawki etapu 4. Wiersze `cart`
+i `checkout` zapisują tyle samo (900 koszyków i zamówień na wiersz); utrzymanie 10/s przez kasę nie było jeszcze mierzone: gdy
+`checkout` kończy się kodem 99 (pominięte iteracje), obniż `UNIT_RATE` i wydłuż `UNIT_SECONDS` do tej samej liczby odsłon. Etap `unit` celu `measure` losuje adresy własnym ziarnem
+(`MEASURE_SEED` + 100000), więc wiersze `-miss` nie trafiają w adresy rozgrzane w tym samym wywołaniu przez etap `w1`.
+
+```sh
+make load-unit-cost UNIT_OUT=/tmp/unit             # wszystkie wiersze, ok. 20 min
+make load-unit-cost UNIT_OUT=/tmp/unit UNIT_ROWS="listing-miss listing-hit" UNIT_SECONDS=30
+```
+
+Wyniki w `UNIT_OUT`: `<wiersz>/{before,after}/` surowe liczniki z `time.txt`, próbki albo wynik k6 wiersza,
+`unit-parameters.txt`, tabela `unit.md` i `unit.json`. Ustawienia i kody wyjścia: nagłówek `unit-cost.sh`. W klastrze skrypt
+woła `make -C infra/k8s measure MEASURE_STAGES=unit` (Job klientów z etykietą `perf-measure`, nagłówek
+`infra/k8s/scripts/measure.sh`); wynik w `MEASURE_OUT/unit`.
+
 ## Ograniczenia
 
 - Checkout ma równoległość ograniczoną poniżej połowy wątków FrankenPHP (`load.sh` bierze ćwierć; D18 w
@@ -383,7 +464,7 @@ kontroli zgodności.
 
 ## Panel (W7 i P4)
 
-Wymaganie W7 (`docs/features/performance-program/plan.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
+Wymaganie W7 (`docs/features/performance-program/spec.md`): listy, wyszukiwanie i filtry panelu mają p50 100 ms, p95 500 ms
 i maksimum 2000 ms przy pracy użytkowników panelu; P4 (`docs/features/admin-queries/spec.md`, „Wpływ na sklep”): praca panelu nie
 pogarsza sklepu. Pomiary biegną po HTTP przez API (`/api/v1/admin/...`), czas to czas klienta k6 w sieci stosu, więc bliski czasowi
 serwera.
@@ -424,5 +505,5 @@ make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez pane
   z jedną dostępną jednostką, której publiczne API nie podaje, więc `setup()` czyta jednostki z listy zapasów administratora (`/api/v1/admin/stock?productId=`) i zmienia ilość tylko dla wariantów
   z co najmniej 2 jednostkami.
 - **Ograniczenia:** czasy zależą od trybu API (pomiar na `APP_ENV=prod`, w trybie `dev` dochodzi ok. 0,4 s na żądanie), od pamięci
-  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/plan.md`, zasada 3). Pomiar na worf.pl wymaga
+  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/spec.md`, zasada 3). Pomiar na worf.pl wymaga
   zgody właściciela i tylko żądań GET (mieszanka panelu jest tylko do odczytu; sklep w P4 zakłada koszyki, więc to zapisy).

@@ -14,6 +14,7 @@ final class ConfigurationTextRows
     private const string REVISE = 'PUT /api/v1/admin/shop-settings';
     private const string SETTINGS = 'SELECT %s FROM configuration_shop_settings WHERE id = 1';
     private const string NIP = 'NIP musi mieć 10 cyfr i poprawną sumę kontrolną.';
+    private const string TAX_OFFICE_CODE = 'NIP nie może zaczynać się od 0 ani mieć zer na drugiej i trzeciej pozycji.';
     private const string POSTAL_CODE = 'Kod pocztowy musi mieć format 00-000.';
 
     /**
@@ -83,7 +84,8 @@ final class ConfigurationTextRows
             ['PL prefix', 'PL5260250274', 422, $format],
             ['U+00A0 inside', "526\u{A0}0250274", 422, $format],
             ['full-width digit', "\u{FF15}260250274", 422, $format],
-            ['zeros', '0000000000', 422, $format],
+            ['zeros', '0000000000', 422, self::TAX_OFFICE_CODE],
+            ['no tax office code', '700-743-56-73', 422, self::TAX_OFFICE_CODE],
         ];
     }
 

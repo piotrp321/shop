@@ -7,11 +7,7 @@ namespace App\Pricing\UI\Http\Promotion;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Backoffice\Application\Security\PermissionCatalog;
 use App\Pricing\Application\Command\RevisePromotion;
-use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
-use Nelmio\ApiDocBundle\Attribute\Model;
-use Nelmio\ApiDocBundle\Attribute\Security;
-use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -28,32 +24,6 @@ final readonly class RevisePromotionController
     }
 
     #[Route('/api/v1/admin/promotions/{id}', name: 'pricing_revise_promotion', methods: ['PUT'])]
-    #[Security(name: 'backoffice')]
-    #[OA\Put(
-        operationId: 'revisePromotion',
-        summary: 'Change a promotion',
-        description: 'Sends the whole promotion as it should be, based on the `version` seen. Requires the `marketing.promotions.manage` permission. '
-            .'A planned promotion changes everything. An active one changes only its name and its end: any other value different '
-            .'from the stored one is a 409 `promotion-not-editable`, and an end at or before the time of the server ends it at once '
-            .'(the next whole second; "end now" sends the time of the browser). An ended promotion changes no more, and the type '
-            .'never changes. A variant the promotion gains must exist in the catalog and have a current price, a new category must exist.',
-        tags: ['Pricing'],
-        parameters: [
-            new OA\Parameter(name: 'id', in: 'path', required: true, description: 'Promotion id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-        ],
-        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: RevisePromotionRequest::class))),
-        responses: [
-            new OA\Response(response: 200, description: 'The promotion as saved.', content: new OA\JsonContent(ref: new Model(type: PromotionResponse::class))),
-            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
-            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
-            new ProblemResponse(403, 'The staff member lacks the `marketing.promotions.manage` permission (problem details).'),
-            new ProblemResponse(404, 'No such promotion, also an id that is not a UUID (problem details).'),
-            new ProblemResponse(409, 'The promotion changed since the given version (`about:blank`) or its status does not allow the change (`promotion-not-editable`); see `PricingConflictProblem`. Nothing is changed.', 'PricingConflictProblem'),
-            new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type, or an added variant does not exist or has no current price (problem details with `violations`, a variant at `variantIds[<index>]`).'),
-            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
-        ],
-    )]
     #[IsGranted(PermissionCatalog::MARKETING_PROMOTIONS_MANAGE)]
     public function __invoke(
         string $id,

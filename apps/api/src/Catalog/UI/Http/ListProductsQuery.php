@@ -22,6 +22,7 @@ final class ListProductsQuery
     public const string SORT_PRICE_DESC = 'price_desc';
     public const string SORT_NEWEST = 'newest';
     public const string AVAILABLE = 'true';
+    public const string WITHOUT_COUNT = 'false';
     public const string BAD_PHRASE = 'Szukana fraza zawiera niedozwolone znaki.';
     public const string GROSZE_PATTERN = ProductOfferFilterRules::GROSZE_PATTERN;
     public const string BAD_PRICE = ProductOfferFilterRules::BAD_PRICE;
@@ -46,6 +47,9 @@ final class ListProductsQuery
         public readonly ?string $available = null,
         #[Assert\Choice(choices: [self::SORT_RELEVANCE, self::SORT_NAME, self::SORT_PRICE_ASC, self::SORT_PRICE_DESC, self::SORT_NEWEST])]
         public readonly ?string $sort = null,
+        // The store counts a listing with its facets (`total`), so its list leaves the count out.
+        #[Assert\Choice(choices: [self::WITHOUT_COUNT])]
+        public readonly ?string $count = null,
     ) {
     }
 

@@ -398,7 +398,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   przez jego alias z filtrem `<alias>-published` (`docs/features/search/spec.md`, M9). Alias wskazuje
   dokładnie jeden fizyczny indeks `<alias>_<UTC rrrrmmddggmmssmmm>_<6 znaków hex>`, więc kolejne przebudowy nie
   kolidują nazwami.
-- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie;
+- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma 4 shardy (stała w kodzie;
   `docs/features/search/spec.md`, M3 i „Infrastruktura”), repliki z parametru (0), `refresh_interval`
   ze zmiennej `SEARCH_REFRESH_INTERVAL` (bez niej `1s`; liczba z jednostką `ms` albo `s`). Indeks jest posortowany po
   polu `sort_path` (rosnąco), więc produkty jednej kategorii leżą obok siebie. W `_meta.definition_hash` indeksu
@@ -460,7 +460,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   gdy jest inny.
 - Kończy się błędem (kod 1, komunikat z instrukcją) i niczego nie zmienia, gdy: istnieje zwykły indeks o nazwie
   aliasu, alias wskazuje inną liczbę indeksów niż jeden albo trwa przebudowa albo inny `setup` (blokada przebudowy).
-- Gdy `definition_hash` indeksu, na który wskazuje alias, różni się od definicji albo indeks ma więcej niż jeden shard, wypisuje ostrzeżenie z nazwą indeksu
+- Gdy `definition_hash` indeksu, na który wskazuje alias, różni się od definicji albo indeks ma inną liczbę shardów niż definicja, wypisuje ostrzeżenie z nazwą indeksu
   i instrukcją `catalog:reindex`, poza `refresh_interval` niczego nie zmienia (interwał ustawia także na takim indeksie)
   i kończy się kodem 0, żeby wdrożenie nowej definicji nie
   zatrzymało się na `setup`. Do przebudowy indeks ma starą definicję (`docs/features/search/spec.md`, „Infrastruktura”).
@@ -757,11 +757,10 @@ w tej kolejności:
 
 ## Kontrakt API i klienci TS
 
-- NelmioApiDocBundle z dwoma obszarami:
-  - `default`: `/api/v1` bez `/api/v1/admin`, eksportowany do `apps/api/openapi.json`,
-  - `admin`: `/api/v1/admin`, eksportowany do `apps/api/openapi-admin.json`.
+- Dwa ręcznie utrzymywane dokumenty (`docs/features/api-contract/spec.md`):
+  - `apps/api/openapi.json`: `/api/v1` bez `/api/v1/admin`,
+  - `apps/api/openapi-admin.json`: `/api/v1/admin`.
 - Oba schematy bezpieczeństwa są typu bearer: `shop` w pierwszej specyfikacji, `backoffice` w drugiej.
-- `make -C apps/api openapi` eksportuje oba pliki.
 - `make api-client` generuje `apps/store/src/api/schema.d.ts` z `openapi.json` i `apps/admin/src/api/schema.d.ts`
   z `openapi-admin.json` (`openapi-typescript`). Kontener każdego frontu ma zamontowany tylko do odczytu wyłącznie
   swój plik specyfikacji.
@@ -1035,9 +1034,8 @@ Polecenia mają `RUN="docker compose run --rm --no-deps -T"`.
 
 1. `k8s`: `make -C infra/k8s check` (bez obrazów i usług); pliki testów chartu i skryptów biegną równolegle
    (`infra/k8s/tests/run_parallel.py`, tyle naraz, ile procesorów ma runner).
-2. `apps`: `make check-code` (`make check` bez `infra/k8s`), suita `unit` api (bez usług), aktualność kontraktu
-   (`make -C apps/api openapi` i `make api-client`, potem `git diff --exit-code` na `apps/api/openapi.json`,
-   `apps/api/openapi-admin.json` i obu `schema.d.ts`), `make -C apps/store test` (z Redisem),
+2. `apps`: `make check-code` (`make check` bez `infra/k8s`), suita `unit` api (bez usług), aktualność klientów
+   (`make api-client`, potem `git diff --exit-code` na obu `schema.d.ts`), `make -C apps/store test` (z Redisem),
    `make -C apps/admin test`, testy VCL i testy skryptów.
 3. `api integration`, `api demo data`, `api demo data orders` i `api functional`: `make -C apps/api test`
    z `PHPUNIT_ARGS` jednej z suit (`integration`; `demo-data` i `demo-data-orders`, czyli testy integracyjne generatora
@@ -1058,7 +1056,7 @@ Akceptacja tej specyfikacji jest zgodą na poniższą listę. Każda inna zależ
 
 | Gdzie | Produkcyjne | Deweloperskie |
 |---|---|---|
-| api (Composer) | `symfony/flex`, `symfony/framework-bundle`, `symfony/runtime`, `symfony/console`, `symfony/dotenv`, `symfony/yaml`, `symfony/security-bundle`, `symfony/messenger`, `symfony/amqp-messenger`, `symfony/doctrine-messenger`, `symfony/serializer`, `symfony/property-access`, `symfony/property-info`, `symfony/validator`, `symfony/uid`, `symfony/http-client`, `symfony/monolog-bundle`, `doctrine/doctrine-bundle`, `doctrine/orm`, `doctrine/doctrine-migrations-bundle`, `nelmio/api-doc-bundle`, `nelmio/cors-bundle`, `web-token/jwt-library`, `league/flysystem-bundle`, `league/flysystem-async-aws-s3`, `elasticsearch/elasticsearch` (wraz z zależnościami przechodnimi: `elastic/transport`, `nyholm/psr7`, `psr/http-client`, `psr/http-factory`, `psr/http-message`, `php-http/httplug`, `php-http/promise`, `php-http/discovery` jako plugin Composera wyłączony w `allow-plugins`, `open-telemetry/api`, `open-telemetry/context`, `symfony/polyfill-php82`; klient HTTP to `symfony/http-client` przez `Psr18Client`) | `phpunit/phpunit`, `symfony/browser-kit`, `phpstan/phpstan`, `phpstan/phpstan-symfony`, `phpstan/phpstan-doctrine`, `phpstan/phpstan-phpunit`, `deptrac/deptrac`, `friendsofphp/php-cs-fixer`, `zenstruck/foundry`, `dama/doctrine-test-bundle` |
+| api (Composer) | `symfony/flex`, `symfony/framework-bundle`, `symfony/runtime`, `symfony/console`, `symfony/dotenv`, `symfony/yaml`, `symfony/security-bundle`, `symfony/messenger`, `symfony/amqp-messenger`, `symfony/doctrine-messenger`, `symfony/serializer`, `symfony/property-access`, `symfony/property-info`, `symfony/validator`, `symfony/uid`, `symfony/http-client`, `symfony/monolog-bundle`, `doctrine/doctrine-bundle`, `doctrine/orm`, `doctrine/doctrine-migrations-bundle`, `nelmio/cors-bundle`, `web-token/jwt-library`, `league/flysystem-bundle`, `league/flysystem-async-aws-s3`, `elasticsearch/elasticsearch` (wraz z zależnościami przechodnimi: `elastic/transport`, `nyholm/psr7`, `psr/http-client`, `psr/http-factory`, `psr/http-message`, `php-http/httplug`, `php-http/promise`, `php-http/discovery` jako plugin Composera wyłączony w `allow-plugins`, `open-telemetry/api`, `open-telemetry/context`, `symfony/polyfill-php82`; klient HTTP to `symfony/http-client` przez `Psr18Client`) | `phpunit/phpunit`, `symfony/browser-kit`, `phpstan/phpstan`, `phpstan/phpstan-symfony`, `phpstan/phpstan-doctrine`, `phpstan/phpstan-phpunit`, `deptrac/deptrac`, `friendsofphp/php-cs-fixer`, `zenstruck/foundry`, `dama/doctrine-test-bundle`, `osteel/openapi-httpfoundation-testing` |
 | api (rozszerzenia PHP) | `pdo_pgsql`, `amqp`, `redis`, `intl`, `opcache`, `pcntl` | `spx` |
 | store (npm) | `next`, `react`, `react-dom`, `openid-client`, `redis`, `openapi-fetch`, `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react` | `typescript`, `@types/node`, `@types/react`, `@types/react-dom`, `tailwindcss`, `@tailwindcss/postcss`, `tw-animate-css`, `eslint`, `eslint-config-next`, `eslint-plugin-better-tailwindcss`, `openapi-typescript`, `vitest`, `@vitejs/plugin-react`, `@testing-library/react`, `jsdom` |
 | admin (npm) | `vue`, `vue-router`, `pinia`, `oidc-client-ts`, `openapi-fetch`, `reka-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`, `@vueuse/core`, `lucide-vue-next`, `vue-sonner` | `vite`, `@vitejs/plugin-vue`, `typescript`, `vue-tsc`, `eslint`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-plugin-better-tailwindcss`, `openapi-typescript`, `vitest`, `@vue/test-utils`, `jsdom`, `tailwindcss`, `@tailwindcss/vite`, `tw-animate-css` |

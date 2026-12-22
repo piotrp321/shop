@@ -71,7 +71,7 @@
 #   LOAD_DATA_ANCHOR      the reference moment of the generated data (--anchor of bin/generate-demo, e.g. 2026-11-01), so
 #                         that two measurements have the same data; by default the start of the current UTC day
 #   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60   the choice of the products of the cart and the checkout of k6 (load/README.md)
-#   LOAD_SEED=1, TRAFFIC=realistic, ZIPF_S, BOT_SHARE, POOL_PRODUCTS, POOL_CHUNKS, POOL_PHRASES   the draws, the model of the traffic and
+#   LOAD_SEED=1, RUN_SEED=0, TRAFFIC=realistic, ZIPF_S, BOT_SHARE, POOL_PRODUCTS, POOL_CHUNKS, POOL_PHRASES   the draws, the model of the traffic and
 #                         the pool of the pages, read once by load/pool.js into LOAD_OUT/pool.json before the warm-up (load/README.md)
 #   LOAD_BUILD=0          use the images shop-load-<cluster>/<app>:r1 that are already there
 #   LOAD_TIMEOUT=1200     seconds to wait for the cluster to settle
@@ -441,7 +441,7 @@ script_settings() {
   settings=""
   for name in RAMP_START_RATE RAMP_RATE_STEP RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS \
     WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS \
-    LOAD_SEED TRAFFIC ZIPF_S BOT_SHARE POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES RSC_NAVIGATION_SHARE; do
+    LOAD_SEED RUN_SEED TRAFFIC ZIPF_S BOT_SHARE POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES RSC_NAVIGATION_SHARE; do
     value="$(printenv "$name" || true)"
     [ -z "$value" ] || settings="$settings -e $name=$value"
   done
