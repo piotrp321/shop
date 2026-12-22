@@ -862,8 +862,12 @@ class ExportersRealPostgres(unittest.TestCase):
             if one.get("job") == "integrations/postgres":
                 self.assertLessEqual(set(one) - {"value"}, POSTGRES_LABELS, one)
                 self.assertNotIn(one.get("datname"), ("template0", "template1"))
-        # The exporter's own session is there, as the role exporter.
-        self.assertTrue(any(s["__name__"] == "pg_stat_activity_count" and s.get("usename") == "exporter" for s in series))
+        # Alloy connects as the role exporter only (to the database of its DSN). Not read from pg_stat_activity_count: its query
+        # leaves out the session that runs it, so a series of the role exporter is there only when Alloy has a second
+        # connection open at that moment (#1510, #1578).
+        connections = (RENDER / "exporters-real-connections.txt").read_text().splitlines()
+        self.assertNotEqual([], connections, "no connection of Alloy in the log of Postgres")
+        self.assertEqual({"exporter postgres"}, set(connections))
         for text in ((RENDER / "exporters-real-sink.jsonl").read_text(), (RENDER / "exporters-real-alloy.log").read_text()):
             for planted in ("planted-dsn-password", "planted-superuser-password", "planted-role-password"):
                 self.assertNotIn(planted, text)
