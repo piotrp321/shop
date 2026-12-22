@@ -104,8 +104,8 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         $shards = $this->applyRefreshInterval($targets[0]);
         $this->ensurePublishedAlias($targets[0]);
 
-        // An index of several shards is as outdated as one of another definition: the facets of the search model are exact
-        // only on one shard. It stays behind the alias; only catalog:reindex replaces it, with an index of one shard.
+        // An index of another number of shards is as outdated as one of another definition: it stays behind the alias; only
+        // catalog:reindex replaces it, with an index of the shards of the definition.
         return new SetupResult(
             $this->orphans($targets),
             ProductIndexDefinition::SHARDS === $shards && $this->isCurrent($targets[0]) ? null : $targets[0],

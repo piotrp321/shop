@@ -21,11 +21,11 @@ use App\Catalog\Domain\Product\ProductStatus;
 final readonly class ProductIndexDefinition
 {
     /**
-     * The primary shards of every index, set here and nowhere else: the facets of the search model are exact only on one
-     * shard (the overflow path counts with terms of a size, the ranking depends on the statistics of a shard), and several
-     * shards on one node cost more CPU (docs/features/search/spec.md, M3).
+     * The primary shards of every index, set here and nowhere else: four search one index in parallel on the node of
+     * eight CPUs of the demo server, and the queries keep the facets exact (terms with a shard size) and the ranking of
+     * one index (global term statistics) on them (docs/features/search/spec.md, M3).
      */
-    public const int SHARDS = 1;
+    public const int SHARDS = 4;
 
     /**
      * The version of the format of the documents that {@see source()} and ProductDocumentBuilder write (not the `version`

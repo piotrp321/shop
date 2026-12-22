@@ -88,8 +88,14 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[..
 }
 
 export default async function CatalogPage({ params, searchParams }: PageProps<"/[...path]">) {
+  const segments = (await params).path;
+  const path = parseCatalogPath(segments);
+  // The similar products need only the public id of the address, so their read starts with the read of the product.
+  const similarRead = path.kind === "product" ? loadSimilarForRequest(path.publicId) : undefined;
+  // A 404 or a redirect never awaits it: its failure must not stay unhandled.
+  similarRead?.catch(() => {});
   // The tree of the header, read strictly: a page without the menu must fail, not be kept by Varnish.
-  const [found] = await Promise.all([read((await params).path, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
+  const [found] = await Promise.all([read(segments, (await searchParams) as SearchParams), loadCategoryTreeForRequest()]);
   if (found === null) notFound();
   if (found.kind === "redirect") permanentRedirect(found.href);
   const storeUrl = readStoreUrl();
@@ -97,7 +103,7 @@ export default async function CatalogPage({ params, searchParams }: PageProps<"/
   if (found.kind === "product") {
     const { details, offer, reviews } = found.product;
     // The shelf of similar products is optional: its failed read gives the page without it (see loadSimilar).
-    const similar = await loadSimilarForRequest(details.id);
+    const similar = await similarRead!;
     return (
       <>
         <ProductDetailsView details={details} offer={offer} reviews={reviews} similar={similar} />

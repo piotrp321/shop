@@ -408,11 +408,11 @@ describe("loadSimilar", () => {
   const SIMILAR = { items: [makeProduct(2), makeProduct(3)] };
   const similarApi = (url: URL) => (url.pathname === "/api/v1/product-offers" ? json({ items: [makeOffer(2), makeOffer(3)] }) : json(SIMILAR));
 
-  it("reads the similar products of the product by its id, then their offers in one request", async () => {
+  it("reads the similar products of the product by its public id, then their offers in one request", async () => {
     const fetchMock = stubApi(similarApi);
-    const result = await loadSimilar(makeProduct(1).id);
+    const result = await loadSimilar("1");
     const urls = urlsOf(fetchMock);
-    expect(urls.map((url) => url.pathname)).toEqual([`/api/v1/products/${makeProduct(1).id}/similar`, "/api/v1/product-offers"]);
+    expect(urls.map((url) => url.pathname)).toEqual(["/api/v1/products/1/similar", "/api/v1/product-offers"]);
     expect(urls[1].searchParams.getAll("productId")).toEqual([makeProduct(2).id, makeProduct(3).id]);
     expect(result.products).toEqual(SIMILAR.items);
     expect(Object.keys(result.offers)).toEqual([makeProduct(2).id, makeProduct(3).id]);
@@ -420,7 +420,7 @@ describe("loadSimilar", () => {
 
   it("asks for no offers when there are no similar products", async () => {
     const fetchMock = stubApi(() => json({ items: [] }));
-    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(await loadSimilar("1")).toEqual({ products: [], offers: {} });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -430,14 +430,14 @@ describe("loadSimilar", () => {
   it.each([404, 500, 503])("gives no similar products for a %i, logged as catalog_degraded", async (status) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => problem(status));
-    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(await loadSimilar("1")).toEqual({ products: [], offers: {} });
     expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
   it("gives no similar products when the API cannot be reached", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => Promise.reject(new TypeError("fetch failed")));
-    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(await loadSimilar("1")).toEqual({ products: [], offers: {} });
     expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
@@ -447,20 +447,20 @@ describe("loadSimilar", () => {
   ])("gives no similar products for a 200 with %s", async (_name, body) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi(() => json(body));
-    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(await loadSimilar("1")).toEqual({ products: [], offers: {} });
     expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
   it("gives no similar products, not some without prices, when the offer of one is missing", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubApi((url) => (url.pathname === "/api/v1/product-offers" ? json({ items: [makeOffer(2)] }) : json(SIMILAR)));
-    expect(await loadSimilar(makeProduct(1).id)).toEqual({ products: [], offers: {} });
+    expect(await loadSimilar("1")).toEqual({ products: [], offers: {} });
     expect(degraded(warn)).toEqual(["catalog_degraded"]);
   });
 
   it("throws an error that is not a failed read (no address of the catalog)", async () => {
     vi.stubEnv("API_CATALOG_URL", "");
-    await expect(loadSimilar(makeProduct(1).id)).rejects.toThrow("API_CATALOG_URL is not set.");
+    await expect(loadSimilar("1")).rejects.toThrow("API_CATALOG_URL is not set.");
   });
 });
 

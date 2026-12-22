@@ -63,6 +63,21 @@ final readonly class DbalProductDetailsSource implements ProductDetailsSource
         ];
     }
 
+    public function publishedIdByPublicId(int $publicId): ?string
+    {
+        $id = $this->connection->fetchOne(
+            'SELECT id FROM catalog_product WHERE public_id = :public_id AND status = :published',
+            ['public_id' => $publicId, 'published' => ProductStatus::Published->value],
+            ['public_id' => ParameterType::INTEGER],
+        );
+        if (false === $id) {
+            return null;
+        }
+        \assert(\is_string($id));
+
+        return $id;
+    }
+
     /**
      * @return list<array{id: string, name: string, slug: string}> from the root to the category of the path
      */

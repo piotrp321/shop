@@ -46,7 +46,7 @@ Brzmienie decyzji pochodzi z rozmowy z 2026-12-12.
 
 ## Dokument (wersja 7)
 
-`ProductIndexDefinition`, `dynamic: strict`, 1 shard (niezmiennik M3 z `docs/features/search/spec.md`), indeks
+`ProductIndexDefinition`, `dynamic: strict`, 4 shardy (niezmiennik M3 z `docs/features/search/spec.md`), indeks
 posortowany po `sort_path`. Kolumna „Epik” podaje, kto pola potrzebuje; „jest” oznacza pole dokumentu w wersji 5,
 które zostaje bez zmian.
 

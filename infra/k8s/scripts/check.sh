@@ -145,10 +145,10 @@ do_schema() {
       -f environments/ci/values.yaml --set image.tag=$rev --set demoData.terminationGracePeriodSeconds=30
     expect_failure "demoData.enabled that is not a boolean" "/demoData/enabled" -f environments/ci/values.yaml --set image.tag=$rev \
       --set-string demoData.enabled=true
-    # The shards of the search index are not a value (docs/features/search/spec.md, M3 and "Infrastruktura"): the index has one, set in
+    # The shards of the search index are not a value (docs/features/search/spec.md, M3 and "Infrastruktura"): the index has the number set in
     # the code of the API, so the chart refuses elasticsearch.shards whatever its value (1, more than one, 0, a text).
     for shards in 1 2 4 0; do
-      expect_failure "elasticsearch.shards $shards, the search index has one shard that no value changes" "'shards' not allowed" \
+      expect_failure "elasticsearch.shards $shards, the search index has the shards of the code that no value changes" "'shards' not allowed" \
         -f environments/ci/values.yaml --set image.tag=$rev --set elasticsearch.shards=$shards
     done
     expect_failure "shards of the search index that are a text" "'shards' not allowed" -f environments/ci/values.yaml \

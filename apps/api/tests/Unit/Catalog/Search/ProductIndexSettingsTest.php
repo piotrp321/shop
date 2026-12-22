@@ -9,16 +9,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The shards and the replicas of a new product index: an index always has one primary shard (the exact facets of the
- * search model need it, spec M3), the replicas and the refresh interval come from the configuration.
+ * The shards and the replicas of a new product index: an index always has four primary shards (spec M3), the replicas and the refresh interval come from the configuration.
  */
 final class ProductIndexSettingsTest extends TestCase
 {
-    public function testTheBodyHasOneShardAndTheConfiguredReplicas(): void
+    public function testTheBodyHasFourShardsAndTheConfiguredReplicas(): void
     {
         $settings = new ProductIndexDefinition(1)->body()['settings'];
 
-        self::assertSame(1, $settings['number_of_shards']);
+        self::assertSame(4, $settings['number_of_shards']);
         self::assertSame(1, $settings['number_of_replicas']);
     }
 

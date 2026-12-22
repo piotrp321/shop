@@ -64,7 +64,8 @@ final class PublishedAliasTest extends TestCase
             foreach ($viaPublished as $position => $response) {
                 // The alias filter does what the condition of the query does: the same matches and the same facets.
                 self::assertSame(self::esValue($explicit[$position], 'hits', 'total'), self::esValue($response, 'hits', 'total'), $label);
-                self::assertSame(self::esValue($explicit[$position], 'aggregations'), self::esValue($response, 'aggregations'), $label);
+                // The aggregations of several shards come back in any order of their names.
+                self::assertSame(self::byName(self::esValue($explicit[$position], 'aggregations')), self::byName(self::esValue($response, 'aggregations')), $label);
                 $hits = self::esValue($response, 'hits', 'hits');
                 self::assertIsArray($hits);
                 foreach ($hits as $hit) {
@@ -112,6 +113,22 @@ final class PublishedAliasTest extends TestCase
         foreach ($result->items as $item) {
             self::assertSame(ProductStatus::Published, $item->status);
         }
+    }
+
+    /**
+     * The value with the keys of every map in their order of the text (the order of a list is kept).
+     */
+    private static function byName(mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+        $value = array_map(self::byName(...), $value);
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     /**

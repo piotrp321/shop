@@ -6,30 +6,30 @@ spełnieniu wymagań plan się usuwa.
 
 ## Stan
 
-Serwer worf.pl: 8 współdzielonych vCPU (Ryzen 9 9900X), 32 GB RAM, profil danych `server` (10 mln produktów). Ostatni
-pomiar całego sklepu: `docs/reports/es-tuning-2026-12-19.md`, etap 8; pomiar diagnostyczny etapu 2:
-`docs/reports/perf-stage2-2026-12-20.md`; diagnoza etapu 3: `docs/reports/perf-stage3-2026-12-20.md`.
+Serwer worf.pl: 8 współdzielonych vCPU (Ryzen 9 9900X), 32 GB RAM, profil danych `server` (10 mln produktów), wydanie
+`4449ed1f` (2026-12-21). Stan po sesji optymalizacji 2026-12-20/21: `docs/reports/perf-final-2026-12-21.md`. Epik
+jest otwarty i wstrzymany: następny krok wybiera właściciel z pozycji otwartych tego raportu (sekcja 6). Wymagania
+mają dwa poziomy przepustowości W9–W11 (`spec.md`); progi czasów, zero błędów, W15, W16 i świeżość są wspólne.
 
-| Wymaganie | Stan na worf.pl |
+| Wymaganie | Stan na worf.pl (2026-12-21) |
 |---|---|
-| W2, W8, W14, W16 | spełnione |
-| W1 | niespełnione: rodzaj `home_deep` ma w API p50 312 ms (próg 200), w sklepie p95 630 ms (próg 500) i p99 785 ms (2026-12-20, dzień, 14 min po restarcie PostgreSQL; 2026-12-19 API p50 214 ms). Pozostałe rodzaje w progach; większość rodzajów ma mniej niż 1000 próbek chybień, `phrase_deep` niezmierzony (błąd generatora adresów) |
-| W9 | przepustowość utrzymana; 0,04% błędów listingów (odmowy `no_slot` i przekroczenia czasu ES) |
-| W10 | niespełnione: 37,5 strony/s utrzymane (2026-12-20), przy 75 wymaganych ok. 50–57 stron/s przy pełnym węźle, strony p50 2,4–3,0 s. Etap `shop` w `measure` wysyłał strony do `store:3000` z pominięciem Varnisha; od 2026-12-20 idzie przez Varnish z modelem `realistic` (decyzja właściciela), wynik wymaga ponownego pomiaru |
-| W5 | niespełnione w trakcie W10 (dodanie do koszyka p95 382 ms 2026-12-19, 538 ms 2026-12-20) |
-| W15 | CPU 72% przy 37,5 strony/s i 92% przy próbie 75 stron/s (`steal` 0,13–0,15 rdzenia); iowait 14–23% przy zmianie nazwy działu; working set ES 81–90% limitu (cache plików indeksu); PostgreSQL 8–9 GiB z 10 GiB bez osiągnięcia limitu w W10, limit osiągany przy weryfikacji W13 |
-| W17 | tempo utrzymane, świeżość p95 12,2 s (etap 4 raportu); bez przebiegu akceptacyjnego |
+| W9, W10, W11 | niespełnione na obu poziomach. Poziom podstawowy ze wszystkimi scenariuszami naraz zapełnia węzeł (6,7 rdzenia, wolne 0,8%): 11,5% błędów odsłon i 33% zimnych listingów (odmowy `no_slot`). Utrzymane 30 minut bez błędów: 40% poziomu podstawowego (20 stron/s, 6 listingów API/s, 2 zamówienia/s, 20 zmian/s; wolne 42% CPU); przy 50% błędy 0,1–1% żądań katalogu (przebieg porównawczy, `steal` 8–12%). Same zapisy 50/s przechodzą (1,2 rdzenia) |
+| W1 | niespełnione pod obciążeniem: wyszukiwanie z filtrem 184 / 613 / 986 ms przy 40% poziomu podstawowego (próg 200 / 500 / 1000); przy samych odczytach 22,5 strony/s 125 / 522 / 733 ms. Pozostałe listingi w progach przy 40% |
+| W3 | strona produktu 78 / 128 / 167 ms przy samych odczytach 22,5 strony/s (w progach); 97 / 238 / 392 ms przy 40% poziomu podstawowego (próg 80 / 250 / 500) |
+| W5, W6 | w progach przy 40% poziomu podstawowego (dodanie do koszyka 31 / 72 / 110 ms, zamówienie 72 / 151 / 228 ms); poza progami przy pełnym węźle |
+| W16 | p95 7,2 s i p99 8,1 s przy 40% poziomu podstawowego; p95 13,9 s przy 50% (porównawczo); przy pełnym węźle p95 20,5 s |
+| W15 | bez pomiaru profilu `nominal` na tym wydaniu; poziom podstawowy zajmuje cały węzeł, `steal` 1–23% w ciągu dnia |
+| W13 | bez wyniku po ostatnim przebiegu: weryfikator wyczerpuje pamięć (#1607); na danych serwera otwarte #1566 i #1567 |
+| W12, W14 | bez przebiegu: pojedynczy przebieg poziomu podstawowego nie przechodzi |
 | W18 | 21,3 min przy 4 replikach `worker-indexing` (chart), 13,9 min przy 8 (limit 30 min; `docs/reports/indexing-replicas-2026-12-20.md`) |
 | W19 | 60–86 min zależnie od `steal` (limit 60 min) |
-| W13 | niezaliczone na danych (2026-12-20): 24 zamówienia z sumą linii różną od sumy, 2581 zamówień generatora z niespójną dostawą, 24 wiadomości w `failed`. Zgodność indeksu z bazą i podwójne płatności bez naruszeń; `--scoped` ok. 2 min |
-| W3, W4, W6, W7, W11, W12, W20 | bez pomiaru akceptacyjnego na tym serwerze |
+| W2, W4, W7, W8, W17, W20 | bez pomiaru akceptacyjnego na tym wydaniu |
 
-Skala luki w W10 (2026-12-20, strony bez Varnisha): węzeł zużywa 126–149 ms CPU na stronę łącznie we wszystkich
-usługach (sklep ok. 55, Elasticsearch 33–39, API 9–15, `store-checkout` 12–13, PostgreSQL 3–10 ms). W15 (70% CPU łącznie ze `steal`) obowiązuje przy
-obciążeniu nominalnym (profil `nominal`: 75 stron/s z pozostałymi ścieżkami w połowie tempa): budżet ok. 75 ms CPU na odsłonę; przy pełnym
-tempie W10 granicą jest W1, realnie ok. 45–53 ms na odsłonę. Przy 75 stronach/s strony czekają 2,4–3,0 s, a lekkie trasy sklepu 20 ms;
-PostgreSQL i pula `search` ES nie mają kolejki, API odmawia części zapytań ES (`no_slot`), wolne zapytania ES to
-w 97% fasety. Trafienie Varnisha kosztuje praktycznie nic.
+Koszt: odczyty 86 ms CPU na odsłonę przy 22,5 strony/s; na poziomie podstawowym same odczyty
+zajmują 4,8 rdzenia, zamówienia dodają ok. 2 (przy pełnym węźle), zapisy ok. 1,2. Brakuje ok. 30% CPU po stronie odczytów (szacunek: koszty zmierzone osobno
+dają co najmniej 6,7–7 rdzeni, a progi łamią się przy ok. 5 zajętych): fasety to 59% czasu
+Elasticsearcha, 46% odsłon renderuje sklep (chybienie Varnisha), strony wyszukiwania z TTL 30 s to jedna trzecia bajtów
+pobieranych z backendu. Ścieżka zapisu nie ma dużego zbędnego kosztu.
 
 ## Decyzje właściciela (2026-12-20)
 
@@ -116,6 +116,9 @@ Diagnoza etapu 3c (2026-12-20, `docs/reports/perf-stage3c-diagnosis-2026-12-20.m
 węzeł zużywa ok. 220 ms CPU na odsłonę (ES 65, sklep 47, API 30, PostgreSQL 23, `store-checkout` 15, k3s i kernel
 20). Szacunek etapu 3 i warianty A–E zastępuje backlog P1–P10 z tego raportu (#781); warianty sprzętowe wracają
 dopiero po wdrożeniu i pomiarze poprawek.
+
+Stan po wdrożeniu poprawek (2026-12-21, `docs/reports/perf-final-2026-12-21.md`): wdrożone poprawki wymienia sekcja 2
+raportu, poziom podstawowy nie przechodzi, a dalsze pozycje wymagają decyzji właściciela o kierunku (sekcja 6).
 
 ### Etap 4: strażnik liczby zapytań
 
