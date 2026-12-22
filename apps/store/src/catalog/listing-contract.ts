@@ -61,7 +61,7 @@ export const isProductPage = (value: unknown): value is CountedProductPage =>
 export const isUncountedProductPage = (value: unknown): value is ProductPage =>
   isRecord(value) && ["page", "perPage"].every((field) => isInt(value[field])) && value.total === null && value.pageCount === null && isListOf(value.items, isItem);
 
-/** `GET /api/v1/products/{id}/similar`: the items of a list, nothing else. */
+/** `GET /api/v1/products/{publicId}/similar`: the items of a list, nothing else. */
 export const isSimilarProducts = (value: unknown): value is SimilarProducts => isRecord(value) && isListOf(value.items, isItem);
 
 const isSuggestedProduct = (value: unknown) =>

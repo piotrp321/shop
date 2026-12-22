@@ -15,12 +15,14 @@ use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductDocumentFactory;
+use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Catalog\Search\RecordingSearchHttpClient;
 use App\Tests\Integration\Catalog\Search\UsesTemporarySearchAlias;
 use App\Tests\Support\InputConformance\InputValues;
@@ -451,8 +453,9 @@ final class ProductsEndpointTest extends WebTestCase
             $this->priced('Za drogi', self::LEAF, 90000, '00000000-0000-4000-8000-000000000a03'),
             $this->priced('Inna kategoria', self::OTHER, 10000, '00000000-0000-4000-8000-000000000a04'),
         );
+        $number = $this->saveProduct('00000000-0000-4000-8000-000000000a01', ProductStatus::Published);
 
-        $body = $this->get('/api/v1/products/00000000-0000-4000-8000-000000000a01/similar');
+        $body = $this->get('/api/v1/products/'.$number.'/similar');
 
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['items'], array_keys($body));
@@ -464,16 +467,42 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame('catalog product-00000000-0000-4000-8000-000000000a02', $headers->get('xkey'));
     }
 
-    public function testSimilarProductsOfAnUnknownProductAreEmptyAndAnIdThatIsNotAUuidIsNotFound(): void
+    public function testSimilarProductsOfAnUnknownProductOrADraftAreEmptyAndAnAddressThatIsNoNumberIsNotFound(): void
     {
-        $body = $this->get('/api/v1/products/00000000-0000-4000-8000-0000000000ff/similar');
+        $this->index($this->priced('Podobny', self::LEAF, 12000, '00000000-0000-4000-8000-000000000a02'));
+        $draft = $this->saveProduct('00000000-0000-4000-8000-000000000a01', ProductStatus::Draft);
 
-        self::assertResponseStatusCodeSame(200);
-        self::assertSame(['items' => []], $body);
+        // The second is above the last number a product can have.
+        // The publication of the product drops the empty list with its page; a number no product can have has no page.
+        foreach ([[(string) $draft, 'catalog '.CacheTags::productPage((int) $draft)], ['9007199254740991', 'catalog '.CacheTags::productPage(9007199254740991)], ['9999999999999999', 'catalog']] as [$number, $xkey]) {
+            $body = $this->get('/api/v1/products/'.$number.'/similar');
 
-        $this->get('/api/v1/products/abc/similar');
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame(['items' => []], $body);
+            self::assertSame($xkey, $this->client->getResponse()->headers->get('xkey'));
+        }
 
-        self::assertResponseStatusCodeSame(404);
+        foreach (['abc', '01', '00000000-0000-4000-8000-000000000a02'] as $address) {
+            $this->get('/api/v1/products/'.$address.'/similar');
+
+            self::assertResponseStatusCodeSame(404);
+        }
+    }
+
+    /**
+     * Saves a product in the database, which gives it its public number.
+     */
+    private function saveProduct(string $id, ProductStatus $status): int
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $category = $this->saveCategory('00000000-0000-4000-8000-0000000000d1', null, 'Namioty', 'namioty');
+        $product = ProductFactory::createOne(['id' => $id, 'mainCategory' => $category, 'status' => $status]);
+        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
+        $number = $entityManager->getConnection()->fetchOne('SELECT public_id FROM catalog_product WHERE id = ?', [$id]);
+        self::assertIsInt($number);
+
+        return $number;
     }
 
     public function testSearchResponsesKeepTheCacheHeaders(): void

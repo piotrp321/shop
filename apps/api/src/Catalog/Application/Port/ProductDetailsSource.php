@@ -27,4 +27,9 @@ interface ProductDetailsSource
      *        variants in position order
      */
     public function byPublicId(int $publicId): ?array;
+
+    /**
+     * The id (UUID) of the published product of the number, by one indexed read; null for a draft and an unknown number.
+     */
+    public function publishedIdByPublicId(int $publicId): ?string;
 }
