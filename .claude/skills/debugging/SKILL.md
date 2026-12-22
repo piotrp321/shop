@@ -40,7 +40,9 @@ jednego czynnika.
   `make -C infra/k8s status HOST=…`, `kubectl -n shop get pods` i ekran „Stan systemu” panelu (`failed`). Dłuższe logi: Grafana Cloud, Explore (`namespace="shop"`).
   Błędy: Sentry, środowisko `demo` (trace'y domyślnie wyłączone: `sentry.tracesSampleRate` w
   `infra/k8s/environments/prod/values.yaml`; zdarzenie ma tag `correlation_id`, 4xx tam nie trafiają). Dostęp do Sentry
-  i Grafany ma właściciel: poproś go o dane. Alerty: runbook `infra/k8s/README.md`, 7. i 9.
+  i Grafany ma właściciel: poproś go o dane. Alerty: runbook `infra/k8s/README.md`, 7. i 9. Błędy Sentry i alerty
+  Grafany z repozytorium mają issues z etykietą `autofix` (kolektor, `docs/features/observability-autofix/spec.md`):
+  rekord takiego issue czytasz przez `github_trust.py autofix <nr>`, a naprawa w chmurze idzie skillem `autofix`.
 
 ## Objawy, które mylą
 

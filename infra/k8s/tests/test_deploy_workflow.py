@@ -187,7 +187,7 @@ def misplaced_environments(copied):
 # The environments whose branch policy admits only main (Settings > Environments; infra/k8s/README.md says how the user sets
 # them). The test cannot see the settings of GitHub: this list is what the runbook promises, so a new entry needs a new
 # line of the runbook. The environment may be given as a name or as a mapping with a literal name.
-MAIN_ONLY_ENVIRONMENTS = ("production", "sentry")
+MAIN_ONLY_ENVIRONMENTS = ("production", "sentry", "autofix")
 # Those of them that belong to one job of the repository each: another job in the same environment would get the same
 # secret (the deploy key) and could move the branch `deploy-images` with steps nobody reviewed as a deployment.
 EXCLUSIVE_JOBS = {"production": ("deploy.yml", "deploy")}
