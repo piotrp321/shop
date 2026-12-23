@@ -20,8 +20,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Agent zmienia reguły repozytorium (rulesety, środowiska, workflowy wdrożeniowe). Chroni brak aktorów bypass
   w rulesetach zakazu usuwania i force-pusha i zasada w `CLAUDE.md`.
 - Treść telemetrii (Sentry, Grafana) steruje sesją naprawczą autofix: DSN-y są jawne, więc każdy może wysłać do Sentry
-  zdarzenie o dowolnej treści. Chronią rekord budowany skryptem z pól o wzorcach, potwierdzenie `correlation_id`
-  w logach Loki i bramka R1 (`autofix <nr>`), która przyjmuje tylko issue kolektora
+  zdarzenie o dowolnej treści. Chronią rekord budowany skryptem z pól o wzorcach i nazw z oparciem w plikach kodu
+  repozytorium (wzorzec sam przepuszcza zdanie zapisane identyfikatorami), potwierdzenie w Loki wiążące pole
+  `correlation_id` z klasą wyjątku linii API i bramka R1 (`autofix <nr>`), która przyjmuje tylko issue kolektora
   (`docs/features/observability-autofix/spec.md`).
 
 ## Decyzja

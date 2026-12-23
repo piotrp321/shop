@@ -45,7 +45,8 @@ i obrazy `local/ca-*` są tylko dla sesji: nie commitujesz ich i nie publikujesz
    było wdrożone), `correlation_id`. Kod jest na `develop`; gdy ramki nie pasują, porównaj z wydaniem
    (`git log <wydanie>..origin/develop -- <plik>`). Wczytaj skill `debugging` i skill obszaru zmiany.
 2. Najpierw test odtwarzający błąd na najniższym poziomie, który go wiarygodnie sprawdza; musi padać przed poprawką
-   z tym samym typem wyjątku.
+   z tym samym typem wyjątku, gdy rekord go ma (typ bez oparcia w Loki, typach wbudowanych ani plikach ramek
+   kolektor pomija).
 3. Poprawka u przyczyny, według `CLAUDE.md` i `CLAUDE.md` aplikacji. Zmiana nie dotyka `.github/`, `.claude/`,
    `tools/` ani `infra/k8s/`, nie dodaje zależności i nie zmienia specyfikacji ani zasad: taka potrzeba to diagnoza
    (krok 6).

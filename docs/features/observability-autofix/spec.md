@@ -41,8 +41,10 @@ zgłoszenie ponownie.
    `GITHUB_TOKEN`, z rekordem w treści i linkiem do źródła. Kluczem źródła jest identyfikator błędu Sentry albo
    fingerprint alertu Grafany.
 4. **Kwalifikacja do naprawy automatycznej:** projekt `api`, poziom `error` albo `fatal`, co najmniej 3 zdarzenia
-   w 7 dni, ostatnie zdarzenie na wdrożonym wydaniu, `correlation_id` zdarzenia znaleziony w logach Loki przestrzeni
-   `shop`. Pozostałe zgłoszenia (przeglądarka sklepu i panelu, serwer sklepu, alerty Grafany, błąd niepotwierdzony)
+   w 7 dni, ostatnie zdarzenie na wdrożonym wydaniu i potwierdzenie w Loki: linia JSON przestrzeni `shop` z polem
+   `"correlation_id"` równym tagowi zdarzenia i, gdy zdarzenie ma wyjątek, z klasą wyjątku (`"class"`) równą jego
+   typowi. Sam identyfikator niczego nie dowodzi: klient dostaje go w `X-Correlation-ID`, a linie żądań zapisują URI
+   i nagłówki wybrane przez klienta. Pozostałe zgłoszenia (przeglądarka sklepu i panelu, serwer sklepu, alerty Grafany, błąd niepotwierdzony)
    czekają na właściciela: uruchamia je `workflow_dispatch` z numerem issue.
 5. **Uruchomienie.** Kolektor zapisuje w issue numer próby i czas wywołania, potem woła wyzwalacz API jednej routine
    Claude Code („autofix”) z dwiema liczbami: numerem issue i numerem próby.
@@ -61,8 +63,12 @@ Rekord to jedyna postać, w jakiej dane ze źródeł docierają do issue i do ag
 identyfikator, projekt, poziom, liczba zdarzeń, pierwsze i ostatnie wystąpienie, wydanie, typ wyjątku, do 20 ramek
 stosu z kodu aplikacji (ścieżka, funkcja, linia), `correlation_id`, wynik potwierdzenia w Loki; dla alertu Grafany
 fingerprint, nazwa reguły, etykiety z listy dozwolonych, czas odpalenia i ustąpienia oraz liczba odpaleń. Każde pole
-ma wzorzec (liczba, data, UUID, SHA, zbiór dozwolonych znaków i długość), a ścieżka ramki musi istnieć
-w repozytorium; pole niezgodne jest pomijane. Komunikat wyjątku, breadcrumbs, tagi, dane żądania i użytkownika nie
+ma wzorzec (liczba, data, UUID, SHA, zbiór dozwolonych znaków i długość); pole niezgodne jest pomijane. Wzorzec nie
+wystarcza dla nazw, bo przepuszcza zdanie zapisane identyfikatorami, więc nazwy muszą mieć oparcie w repozytorium:
+ścieżka ramki jest istniejącym plikiem kodu projektu (`.php`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.vue`),
+funkcja ramki składa się wyłącznie z identyfikatorów zapisanych w tym pliku (poza `closure` i `anonymous`, które
+dodaje środowisko uruchomieniowe), a typ wyjątku zostaje tylko z potwierdzeniem w Loki, jako typ wbudowany PHP albo
+JavaScriptu albo gdy każdy jego identyfikator jest zapisany w pliku którejś ramki. Komunikat wyjątku, breadcrumbs, tagi, dane żądania i użytkownika nie
 przechodzą nigdy.
 
 Rekord leży w treści issue jako tabela i jako blok maszynowy razem ze stanem kolektora: bieżący numer próby, czasy
@@ -162,8 +168,11 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
 ## Bezpieczeństwo
 
 - **Treść telemetrii jest niezaufana.** DSN-y są jawne, więc każdy może wysłać do Sentry zdarzenie o dowolnej treści,
-  a prawdziwy komunikat wyjątku też niesie dane z żądania. Chroni rekord (skrypt, nie prompt) i potwierdzenie w Loki,
-  którego nie da się podrobić przez DSN.
+  a prawdziwy komunikat wyjątku też niesie dane z żądania. Chroni rekord (skrypt, nie prompt): nazwy przechodzą
+  tylko z oparciem w repozytorium albo w Loki, więc do issue i sesji trafiają wyłącznie słowa z plików kodu repo.
+  Potwierdzenie w Loki wiąże pole `correlation_id` i klasę wyjątku linii JSON API: w linii JSON `"klucz":"` występuje
+  tylko jako jej struktura, bo cudzysłów w wartości jest poprzedzony `\`. Zdarzenie bez wyjątku z prawdziwym
+  identyfikatorem żądania nadal się kwalifikuje, ale nie niesie tekstu napastnika, a koszt ograniczają limity.
 - **Jedna bramka treści z GitHuba.** `github_trust.py` dostaje podkomendę `autofix <nr>`: przez REST (`gh api`, bo
   sesja w chmurze nie ma GraphQL) czyta issue z etykietą `autofix` autora `github-actions[bot]` i zwraca wyłącznie
   rekord po ponownej walidacji wzorców. Wyzwalacz niesie tylko dwie liczby (issue i próba), więc wyciek jego tokenu
@@ -239,8 +248,9 @@ pierwszy przebieg po promocji w trybie `issues`.
 5. Ręczne ponowienie: po nieudanej próbie (także po zmergowanym PR, po którym błąd wrócił) uruchamia sesję
    z kolejnym numerem próby; przy aktywnej sesji i w stanie „ma PR” odmawia. Sesja wywołana z próbą inną niż bieżąca
    albo dla zgłoszenia bez zapisanej próby kończy bez zmian.
-6. Rekord zdarzenia z instrukcją w komunikacie, tagu, nazwie funkcji i ścieżce nie zawiera tej treści; ścieżka spoza
-   repozytorium jest pomijana.
+6. Rekord zdarzenia z instrukcją w komunikacie, tagu, nazwie funkcji, typie wyjątku i ścieżce nie zawiera tej treści,
+   także zapisanej identyfikatorami; ścieżka spoza repozytorium albo do pliku, który nie jest kodem, jest pomijana.
+   Identyfikator żądania obecny w logach tylko w URI albo w linii innego wyjątku nie potwierdza zdarzenia.
 7. Błąd bez potwierdzenia w Loki, błąd przeglądarki i alert Grafany nie uruchamiają sesji bez `workflow_dispatch`.
 8. Limity są liczone z issues i zatrzymują każde wywołanie, także ponowne i ręczne: czwarte wywołanie w 24 godzinach
    i czwarta naprawa naraz (otwarte PR-y plus sesje aktywne) są odrzucane.

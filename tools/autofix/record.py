@@ -3,13 +3,17 @@
 
 Every field has a pattern; a field that does not match is dropped, never cut or escaped. Exception messages,
 breadcrumbs, tags other than correlation_id, request and user data are never read. A frame survives only with a path
-that is a file of the repository. The collector builds records with sentry_record() and grafana_record(); the gate
+that is a source file of the repository, and its function name only when every identifier of it is written in that
+file. The exception type survives only when the API logged that class in the request of the event (Loki), when it is a
+built-in error type or when every identifier of it is written in a file of the frames. The collector builds records
+with sentry_record() and grafana_record(); the gate
 (tools/agent-security/github_trust.py autofix) reads them back with parse_body() and validates them again.
 
 The issue body is render_body(record, state): a machine line `<!-- autofix {...} -->` (record and the collector's
 state as JSON) followed by a table for people. The body is a pure function of record and state, so a run that changes
 nothing writes nothing.
 """
+import functools
 import json
 import os
 import re
@@ -34,6 +38,20 @@ NAME = re.compile(r'^[A-Za-z0-9_.:-]{1,100}$')
 LABEL_VALUE = re.compile(r'^[A-Za-z0-9_.:/-]{1,100}$')
 SESSION_URL = re.compile(r'^https://claude\.ai/code/(cse|session)_[A-Za-z0-9]{1,64}$')
 MACHINE_LINE = re.compile(r'^<!-- autofix (\{.*\}) -->$', re.M)
+IDENTIFIER = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*')
+# Words that the runtimes add to the name of a frame and the source does not spell: a PHP closure
+# (App\\Foo::{closure}, {closure:App\\Foo::bar():12}) and an anonymous JavaScript function (<anonymous>).
+GENERATED_NAMES = frozenset(('closure', 'anonymous'))
+# Error types of the runtimes (PHP, JavaScript and the browser), which no file of the repository declares.
+BUILTIN_TYPES = frozenset((
+    'Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'AggregateError',
+    'DOMException', 'AbortError', 'ErrorException', 'Exception', 'RuntimeException', 'LogicException',
+    'InvalidArgumentException', 'DomainException', 'UnexpectedValueException', 'OutOfRangeException',
+    'OutOfBoundsException', 'LengthException', 'OverflowException', 'UnderflowException', 'BadFunctionCallException',
+    'BadMethodCallException', 'ValueError', 'ArithmeticError', 'DivisionByZeroError', 'ArgumentCountError',
+    'JsonException'))
+# The files a frame of application code can be in; any other file of a project (a document, a lock file) is not code.
+SOURCE_SUFFIXES = ('.php', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue')
 
 # Where the frames of each project live in the repository: Sentry gives the path inside the image (api: /app/src/...,
 # shown as /src/...) or a source-map URL (store, admin: app:///..., webpack://.../src/..., ./src/...).
@@ -67,9 +85,40 @@ def repo_path(project, filename, root):
     if path.startswith('app/') and project == 'api':
         path = path[len('app/'):]
     path = '%s/%s' % (SOURCE_ROOTS[project], path)
-    if not PATH.match(path) or any(part in ('', '.', '..') for part in path.split('/')):
+    if not PATH.match(path) or not path.endswith(SOURCE_SUFFIXES) \
+            or any(part in ('', '.', '..') for part in path.split('/')):
         return None
     return path if os.path.isfile(os.path.join(root, path)) else None
+
+
+@functools.lru_cache(maxsize=256)
+def _words(file):
+    """The identifiers written in a file of the checkout."""
+    try:
+        with open(file, encoding='utf-8', errors='replace') as stream:
+            return frozenset(IDENTIFIER.findall(stream.read()))
+    except OSError:
+        return frozenset()
+
+
+def grounded_function(function, path, root):
+    """Whether every identifier of a frame's function name is written in the frame's file. The pattern alone lets
+    through any text spelled as identifiers (an instruction with underscores for spaces, from a forged event of the
+    public DSN); a name made only of words of the file carries no text the file does not have."""
+    if not _match(FUNCTION, function):
+        return False
+    words = _words(os.path.join(root, path))
+    return all(token in words or token in GENERATED_NAMES for token in IDENTIFIER.findall(function))
+
+
+def grounded_type(exception_type, frames, root):
+    """Whether an exception type without a Loki confirmation is a built-in error type or every identifier of it is
+    written in one file of the frames. Without it the type is any text of the public DSN spelled as identifiers, which
+    would reach the public issue title and the fix session."""
+    if exception_type in BUILTIN_TYPES:
+        return True
+    tokens = IDENTIFIER.findall(exception_type)
+    return any(all(token in _words(os.path.join(root, frame['path'])) for token in tokens) for frame in frames)
 
 
 def _frame(frame, project, root):
@@ -78,7 +127,7 @@ def _frame(frame, project, root):
             and repo_path(project, path[len(SOURCE_ROOTS[project]) + 1:], root) == path):
         return None
     result = {'path': path}
-    if _match(FUNCTION, frame.get('function')):
+    if grounded_function(frame.get('function'), path, root):
         result['function'] = frame['function']
     if _int(frame.get('line'), 1, 10 ** 6):
         result['line'] = frame['line']
@@ -108,6 +157,9 @@ def validate(record, root):
             kept = [f for f in (_frame(f, project, root) for f in frames[:MAX_FRAMES] if isinstance(f, dict)) if f]
             if kept:
                 out['frames'] = kept
+        if 'exception_type' in out and out.get('loki') is not True \
+                and not grounded_type(out['exception_type'], out.get('frames', []), root):
+            del out['exception_type']
         return out
     if source == 'grafana':
         if not _match(FINGERPRINT, record.get('fingerprint')):
@@ -162,6 +214,12 @@ def sentry_record(issue, event, root, loki=None):
     if loki is not None:
         record['loki'] = loki
     return validate(record, root)
+
+
+def exception_type(event):
+    """The exception type of a Sentry event as it came, when it matches its pattern (before the record grounds it)."""
+    exception = _exception(event if isinstance(event, dict) else {})
+    return _match(EXCEPTION_TYPE, exception.get('type')) if exception else None
 
 
 def _exception(event):
