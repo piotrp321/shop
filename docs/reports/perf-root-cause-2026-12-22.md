@@ -17,8 +17,9 @@ wniosek bez takiego dowodu.
 marek, PR #1610) utrzymuje na tym serwerze stabilnie **0,3 poziomu podstawowego** (3 z 3 przebiegów w bramce) i **0,4
 na cichym hoście** (3 z 4 przebiegów w bramce). Skala 0,6 nie przechodzi: węzeł zajęty w 89%, 2,5% błędów przeglądania.
 Poprzedniej nocy wydanie z 1 shardem przeszło 0,6 przy 4,22 vCPU. Przy tym samym ruchu Elasticsearch na 4 shardach
-zużywa ok. 1,8 raza więcej CPU, a koszt pozostałych usług się nie zmienił (9.3). To największy regres okna. Pomiaru
-z jednym zmienionym czynnikiem jeszcze nie ma.
+zużywa ok. 1,8 raza więcej CPU, a koszt pozostałych usług się nie zmienił (9.3). Porównanie na tym samym wydaniu
+i w jednym oknie (23.12, sekcja 10) tego nie potwierdziło. 1 shard oszczędza ok. 0,6 rdzenia ES, ale CPU węzła jest
+równe, a czasy stron gorsze. Według kryterium zapisanego przed oknem 1 shard nie ma przewagi i 4 shardy zostają.
 
 **Przy obecnym koszcie żądania poziom podstawowy nie przeszedł na tym serwerze w żadnym zmierzonym przebiegu, a poziom
 ambitny jest od niego trzy razy cięższy.** To wynik pomiarów wydania `4449ed1f`, a nie dowód, że celu nie da się
@@ -616,3 +617,79 @@ Poziom ambitny jest trzy razy cięższy od podstawowego i nie był mierzony.
 - **Kontrola zdrowia:** `api.worf.pl/health` zwraca `ok` z wydaniem `19d36a196`, a sklep, kategoria i panel
   odpowiadają 200.
 - **Dane surowe i skrypty:** `~/perf-out/root-cause-2026-12-21/final/`.
+
+## 10. Porównanie 1 i 4 shardów na tym samym wydaniu (2026-12-23, 9:10–12:08)
+
+Zgoda właściciela: porównanie na worf.pl z przełączeniem aliasów i odtworzeniem spójnego indeksu, to samo wydanie,
+jedno okno, skale 0,4 i 0,6, porównywalny stan cache, kryteria ważności bez zmian w trakcie. Plan, bramkę i kryterium
+decyzji zapisałem przed startem (`~/perf-out/root-cause-2026-12-21/final/ab-plan.md`, 9:10) i nie zmieniałem ich.
+
+### 10.1. Metoda
+
+- **Wydanie:** `19d36a196`. B oznacza 4 shardy, A 1 shard. Oba warianty mają te same dokumenty, mapping
+  i ustawienia (odświeżanie 5 s, bez replik).
+- **Kolejność bloków:** B1, A1, A2, B2, w każdym najpierw 0,4, potem 0,6. Narzędzie i ustawienia jak w sekcji 9.
+- **B1:** indeks aktywny, zbudowany przez `make reindex` 22.12 o 22:46–23:40, od tamtej pory z zapisami workerów.
+- **Przełączenia:** robione przy `worker-indexing` 0 i blokadzie zapisu źródła.
+  - B→A przez `_shrink`, potem scalanie kopii do 16 segmentów (tyle, ile shard B1).
+  - A→B przez `_split` i `_forcemerge?only_expunge_deletes=true`.
+  - Licznik zapisów źródła był równy przed i po obu kopiach, liczba produktów równa (10 000 191). Oba aliasy przenoszone
+    atomowo.
+- **Spójność z PostgreSQL:** kolejka indeksowania była pusta przed każdym przełączeniem, a `failed` miał stale 227
+  wiadomości. Wszystkie zmiany cen w `failed` pochodzą z 22.12, sprzed przebudowy indeksu.
+- **Varnish:** bez czyszczenia, bo treść obu wariantów jest identyczna. Trafienia stron produktu wynosiły 27,8–29,4%
+  we wszystkich przebiegach.
+- **Bramka (jak w sekcji 9, bez zmian):** sonda ±15% od mediany okna, `steal` najwyżej 5%. Przebieg spoza bramki
+  powtarzany raz po 10 min. Powtórzenie spoza bramki wyklucza przebieg z decyzji.
+- **Kryterium przewagi 1 sharda, zapisane przed startem**, na obu skalach:
+  - średnie CPU węzła i ES w A niższe niż w B o więcej niż rozrzut wariantu;
+  - wynik k6 A nie gorszy niż B.
+
+### 10.2. Wyniki
+
+| Przebieg | Wariant (segmenty) | `steal` | Węzeł | ES | Produkt p50 / p95 | Wyszukiwanie z filtrem p50 / p95 | Wynik k6 |
+|---|---|---|---|---|---|---|---|
+| B1-04 | 4 shardy (13–18 na shard) | 1,8% | 5,00 vCPU | 1,94 | 82 / 193 ms | 175 / 401 ms | nie (mediana produktu) |
+| A1-04 | 1 shard (16) | 3,6% | 4,75 vCPU | 1,40 | 89 / 201 ms | 199 / 488 ms | nie (mediana produktu) |
+| A2-04 | 1 shard (16) | 4,7% | 4,66 vCPU | 1,28 | 84 / 199 ms | 178 / 481 ms | nie (mediana produktu) |
+| B2-04 | 4 shardy (2 na shard) | 2,0% | 4,41 vCPU | 1,49 | 74 / 161 ms | 150 / 334 ms | nie (pojedyncze błędy kategorii, 0,06%) |
+| B1-06 | 4 shardy (13–18) | 3,8% | 7,29 vCPU | 2,73 | 229 / 1 152 ms | 460 / 1 445 ms | nie |
+| A1-06 | 1 shard (16) | 3,7% | 6,19 vCPU | 1,82 | 120 / 414 ms | 272 / 1 024 ms | nie |
+| A2-06, A2-06r | 1 shard (16) | 7,2%, 9,4% | 7,02, 7,53 vCPU | 2,00, 2,19 | – | – | poza bramką, wykluczony |
+| B2-06 | 4 shardy (2) | 4,5% | 7,03 vCPU | 2,38 | 175 / 1 284 ms | 393 / 1 520 ms | nie |
+
+### 10.3. Decyzja według kryterium: 1 shard nie potwierdził przewagi
+
+- **Skala 0,4:** średnie CPU węzła jest równe, 4,71 vCPU w obu wariantach. ES w A zużywa o 0,38 rdzenia mniej, ale to
+  mniej niż rozrzut B (0,45). Czasy odpowiedzi są w A gorsze: mediana produktu 84–89 wobec 74–82 ms, wyszukiwanie
+  z filtrem p95 481–488 wobec 334–401 ms.
+- **Skala 0,6:** żaden wariant nie przechodzi progów. Jedyny ważny przebieg A (A1-06) zużył o 0,8–1,1 vCPU mniej niż
+  B i miał krótsze czasy. Drugi przebieg A był dwa razy poza bramką, więc tej skali nie da się rozstrzygnąć.
+- **Wniosek:** 4 shardy zostają, PR wycofujący #1611 nie powstał. Pojemność z sekcji 9.3 (0,3, a na cichym hoście 0,4)
+  pozostaje wynikiem PERF.
+
+### 10.4. Co wyjaśnia różnicę z sekcji 9.3
+
+- **Na tym samym wydaniu i w tym samym oknie** 1 shard oszczędza wobec świeżo zbudowanego indeksu z 4 shardami
+  (B1) ok. 0,6 rdzenia ES przy 0,4. Dwie noce różniły się o 0,8 rdzenia, więc resztę wyjaśnia host i różne noce.
+- **Ta sama liczba shardów, inny stan segmentów:** B2 miał po kopii tylko 2 segmenty na shard, wobec 13–18 w B1.
+  Zużył o 0,45 rdzenia ES i 0,6 vCPU węzła mniej niż B1 i miał najkrótsze czasy w całym oknie.
+  - To hipoteza, nie ustalenie: B1 i B2 dzieliły 2,5 godziny, a ich `steal` był podobny (1,8 i 2,0%).
+  - Kopia B2 wyszła bardziej scalona, niż zakładał plan (`only_expunge_deletes` scalił prawie wszystko). B2 nie jest
+    więc w pełni porównywalne z B1 ani z A (16 segmentów). Rozstrzygnięcie kryterium nie zależy od B2: przy 0,4 A ma
+    gorsze czasy także od B1.
+- **Granice:** po jednym ważnym przebiegu na wariant i skalę, z wyjątkiem 0,4 (po dwa). Dzienny host miał `steal`
+  1,8–9,4%.
+
+### 10.5. Stan serwera po porównaniu
+
+- **12:08:** przywrócony zwykły stan (konta testowe panelu wyłączone, symulator ruchu demo i CronJoby wznowione).
+- **12:11–12:58:** `make -C infra/k8s reindex` z 24 workerami, potem z powrotem 4.
+  - Pierwsza próba o 12:08 nie ruszyła, bo działał Job `cart-purge-expired` uruchomiony przez wznowiony CronJob.
+  - Alias `products` i `products-published` wskazują na `products_20261223111117660_d0ad37`: 4 shardy,
+    10 000 191 produktów, 26 segmentów na shard.
+  - Kopie z porównania i poprzedni indeks są usunięte.
+- **Po przebudowie:**
+  - `failed` bez zmian (227), kolejka indeksowania pusta;
+  - repliki jak przed oknem, `health` ok na `19d36a196`;
+  - sklep i panel odpowiadają 200.
