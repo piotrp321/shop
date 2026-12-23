@@ -12,6 +12,8 @@ it supports. Every table below can be regenerated with the commands in "How to r
   ([spec](../features/telemetry/spec.md)), read with `tools/ash-mcp/metrics.py` (the logic of the MCP server
   `ash-metrics`, [spec](../features/ash-mcp/spec.md)). On 2026-12-23: 1,472 files, 572 of project `shop`, 26 of other
   projects, 874 without the `ash` block (sessions from before the block existed or from other folders; not counted).
+  The last file was written on 2026-12-21 21:24 CET: sessions after that (2026-12-22 and 2026-12-23) have no session
+  file yet, so every telemetry figure here ends on 2026-12-21.
   The epic of a session is its work branch, so 5 of the 58 epics have no session file: the sessions of `warehouses`
   and `invoicing` worked on stage and `claude/*` branches and count under those, and no session file has the branch
   of `indexing-24-workers`, `ash-gaps` or `backlog-zero`.
@@ -88,8 +90,10 @@ for r in rows:
 
 </details>
 
-Priced cost of all Shop sessions (Prometheus through the Grafana proxy, evaluated on 2026-12-23 10:30 CET; the range
-starts on 2026-11-23, the day before the cost counter existed):
+Priced cost of the Shop sessions that have a session file (Prometheus through the Grafana proxy, evaluated on
+2026-12-23 10:30 CET; the range starts on 2026-11-23, the day before the cost counter existed). The join is with the
+series `ash_session_epic`, which the stack's exporter builds from the session files, so sessions without a file are
+not counted and the total is a lower bound:
 
 ```sh
 P=http://127.0.0.1:3030/api/datasources/proxy/uid/prometheus/api/v1/query
@@ -144,7 +148,7 @@ All Shop sessions:
 | Metric | Value |
 |---|---|
 | Session files of project `shop` | 572, 2026-10-27 to 2026-12-21; 850.6 active hours summed over parallel sessions, 849 compactions; subagent share of output tokens 0.481 |
-| Priced cost, sessions with cost data (from 2026-11-24) | $9,156 over 338 sessions |
+| Priced cost, sessions with a session file and cost data (2026-11-24 to 2026-12-21) | $9,156 over 338 sessions (lower bound) |
 | By model | Opus 5.5 $6,504 · Fable 5.2 $1,492 · Sonnet 5.5 $1,121 · Haiku 5.5 $35 · Sonnet 5.6 $4 |
 | By ASH version of the session | 1.1 $229 · 1.2 $2,250 · 2.0 $3,144 · 2.1 $213 · 2.2 $218 · 2.3 $930 · 2.4 $1,321 · 2.5 $850 |
 | Tests executed in one full CI run | PHPUnit 15,271 (unit 6,665, integration 2,282 with 1 skipped, functional 6,316, demo-data smoke 8); Vitest 6,669 (store 2,674 in 163 files, admin 3,995 in 169 files); Playwright 153 (two shards: 63 + 90) |
@@ -152,6 +156,18 @@ All Shop sessions:
 
 ## Per epic
 
+| PR | Epic | Merged | ASH | PR open→merge h | Active h | Lead h | Compactions | Output tokens | Subagent share | USD (API prices) | `quick` runs | First `quick` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| #1270 | warehouses | 2026-12-07 | – | 5.2 | – | – | – | – | – | – | – | – |
+| #1301 | admin-totp | 2026-12-07 | 2.0 | 2.6 | 8.33 | 31.79 | 19 | 1175715 | 0.139 | 113.59 | – | – |
+| #1306 | invoicing | 2026-12-08 | – | 17.5 | – | – | – | – | – | – | – | – |
+| #1346 | storefront-urls | 2026-12-10 | 2.1 | 0.5 | 1.57 | 3.86 | 3 | 519255 | 0.6 | 48.13 | 2 | success |
+| #1367 | store-design-1 | 2026-12-10 | 2.2 | 2.9 | 3.28 | 4.3 | 11 | 746114 | 0.194 | 76.66 | 7 | success |
+| #1369 | api-input-contract-3 | 2026-12-10 | 2.2 | 0.1 | 0.82 | 1.54 | 2 | 214101 | 0.301 | 22.91 | 1 | success |
+| #1370 | post-sale | 2026-12-10 | 2.2 | 0.6 | 3.35 | 4.43 | 13 | 946086 | 0.299 | 94.89 | 3 | success |
+| #1377 | store-design-2 | 2026-12-11 | 2.3 | 1.7 | 1.86 | 4.24 | 5 | 253786 | 0.055 | 34.79 | 3 | success |
+| #1378 | sales-reports | 2026-12-11 | 2.3 | 2.0 | 1.92 | 3.17 | 4 | 246454 | 0.084 | 28.22 | 3 | success |
+| #1379 | post-sale-store | 2026-12-11 | 2.3 | 0.8 | 0.85 | 1.9 | 2 | 153521 | 0.231 | 17.23 | 3 | success |
 | #1380 | reviews | 2026-12-11 | 2.3 | 0.8 | 2.64 | 5.34 | 10 | 464420 | 0.122 | 65.48 | 3 | failure |
 | #1382 | checkout-delivery | 2026-12-11 | 2.3 | 0.7 | 2.15 | 3.14 | 5 | 366140 | 0.173 | 42.91 | 3 | success |
 | #1383 | stock-transfers | 2026-12-12 | 2.3 | 9.5 | 2.18 | 17.45 | 4 | 369380 | 0.338 | 44.21 | 2 | success |

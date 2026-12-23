@@ -33,13 +33,13 @@ sessions before that date have time and token data but no cost.
 
 | What | Number | Source |
 |---|---|---|
-| Priced cost of all Shop sessions, 2026-11-24 to 2026-12-23 | $9,156 over 338 sessions | telemetry, Prometheus `claude_code_cost_usage_USD_total` joined with the session files of project `shop` |
+| Priced cost of Shop sessions, 2026-11-24 to 2026-12-21 | $9,156 over 338 sessions; a lower bound, sessions without a session file are not counted | telemetry, Prometheus `claude_code_cost_usage_USD_total` joined with `ash_session_epic{ash_project="shop"}`, built from the session files |
 | By model | Opus 5.5 $6,504 · Fable 5.2 $1,492 · Sonnet 5.5 $1,121 · Haiku 5.5 $35 · Sonnet 5.6 $4 | same |
 | By process version | ASH 1.1 $229 · 1.2 $2,250 · 2.0 $3,144 · 2.1 $213 · 2.2 $218 · 2.3 $930 · 2.4 $1,321 · 2.5 $850 | same, version = the latest `ash-v*` tag when the session started |
 | Epics merged into `develop` | 53 of 58 with session files: median $37 per epic, total $2,093; most expensive `admin-totp` $114, `promotions-2` $108, `staff-rbac` $105 | same, epic = session's git branch |
 | All Shop sessions with session files (2026-10-27 to 2026-12-21) | 572 sessions, 851 h of activity summed over parallel sessions, 849 compactions | session files written by `tools/telemetry/telemetry.py session` |
 
-Epics are less than a quarter of the priced cost. The rest went to performance work on the server (measurement
+Epics are less than a quarter of this priced cost. The rest went to performance work on the server (measurement
 windows, profiling, root-cause audits), architecture, security and QA audits, infrastructure, and the process itself.
 Activity time is the sum of gaps of up to 10 minutes between transcript entries, so it counts agent time, not the
 owner's time; parallel sessions add up.
@@ -151,6 +151,9 @@ guarantee violation is fixed in the same change, and it is fixed everywhere `git
 - Epic attribution comes from git branch names; work done outside an epic branch counts under its own branch.
 - Finding counts come from PR descriptions written by the agents, not from a separate tally.
 - Merge results, CI rounds and review rounds are not in telemetry; they are in the PR descriptions.
+- Session files end on 2026-12-21: sessions of 2026-12-22 and 2026-12-23 have none yet, so the telemetry figures
+  (cost, activity, compactions, tokens) stop there, and `ash-gaps` and `backlog-zero`, merged on 2026-12-22, have no
+  per-epic telemetry.
 - The sample is one project, one owner and 58 days; per-epic data cover only the 58 epics merged into `develop` from
   2026-12-07 (ASH 2.0 to 2.5). 874 older session files have no project block and are not counted; costs exist only
   from 2026-11-24.
