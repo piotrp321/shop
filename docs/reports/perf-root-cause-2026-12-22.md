@@ -13,6 +13,13 @@ wniosek bez takiego dowodu.
 
 ## 1. Wynik
 
+**Wynik końcowy (okno 22/23.12, sekcja 9):** wydanie `19d36a196` (4 shardy z `dfs_query_then_fetch` i `shard_size`
+marek, PR #1610) utrzymuje na tym serwerze stabilnie **0,3 poziomu podstawowego** (3 z 3 przebiegów w bramce) i **0,4
+na cichym hoście** (3 z 4 przebiegów w bramce). Skala 0,6 nie przechodzi: węzeł zajęty w 89%, 2,5% błędów przeglądania.
+Poprzedniej nocy wydanie z 1 shardem przeszło 0,6 przy 4,22 vCPU. Przy tym samym ruchu Elasticsearch na 4 shardach
+zużywa ok. 1,8 raza więcej CPU, a koszt pozostałych usług się nie zmienił (9.3). To największy regres okna. Pomiaru
+z jednym zmienionym czynnikiem jeszcze nie ma.
+
 **Przy obecnym koszcie żądania poziom podstawowy nie przeszedł na tym serwerze w żadnym zmierzonym przebiegu, a poziom
 ambitny jest od niego trzy razy cięższy.** To wynik pomiarów wydania `4449ed1f`, a nie dowód, że celu nie da się
 osiągnąć na tym sprzęcie: niezmierzone zmiany kodu mogą obniżyć koszt żądania, a wydajność hosta zmienia się w ciągu
@@ -462,3 +469,150 @@ Bez zmian w konfiguracji: alias `products` na indeksie z 1 shardem, kopia `test_
 przywrócony (255 B), pod pomiarowy usunięty, CronJoby i ruch demo wznowione. `api.worf.pl/health` `ok` z wydaniem
 `4449ed1f`, sklep i panel 200.
 
+## 9. Końcowe okno nocne 2026-12-22/23 (23:56–04:09)
+
+Zgoda właściciela: merge PR #1609–#1611, promocja do `main`, przebudowa indeksu z 24 workerami i jedno okno pomiarowe.
+Kryterium: najwyższa skala, która przechodzi trzy razy. Gdy jej powtórzenia nie przechodzą, sprawdzana jest
+powtarzalność niższej skali.
+
+### 9.1. Stan przed oknem
+
+- Promocja #1612 (kandydat `e06749bf8`, `checks` i `e2e` zielone), `main` `19d36a196`, wdrożenie zakończone sukcesem.
+  W zakresie: PR #1609 (ten raport), #1610 (strona produktu) i #1611 (4 shardy, `dfs`, `shard_size` marek).
+- `make -C infra/k8s reindex` 22:46–23:40: 24 workery indeksowania na czas budowy, potem 4. Indeks z 4 shardami ma
+  40 073 198 dokumentów Lucene i 11,9 GB. Budowa szła z prędkością 2 500–3 000 dokumentów/s, wobec ok. 4 600 na 1 shardzie.
+  Stary indeks z 1 shardem został zastąpiony.
+- Na start okna skrypt sprawdzał wydanie, alias z 4 shardami i repliki: sklep 4, kasa 2, API 1, `worker-indexing` 4.
+  Na czas okna wyłączono ruch demo, zawieszono CronJoby i włączono konta testowe panelu.
+- Próba na sucho (22:17–22:26) sprawdziła każdy wyzwalacz skryptu: sondę, cięcie W13, bramkę (odrzuciła przebieg ze
+  `steal` 10,8% i przebieg z sondą −21,5%) i przywrócenie stanu.
+
+### 9.2. Przebiegi
+
+Narzędzie i ustawienia jak L06–L10: `measure`, `capacity`, `basic`, `DISCOVER_PRODUCTS=600`, 600 s, nowe ziarno w każdym
+przebiegu. Bramka zapisana przed oknem: sonda najwyżej ±15% od mediany sond okna, średni `steal` najwyżej 5%.
+
+| Przebieg (godzina) | Skala | Sonda | `steal` | Węzeł | Bramka | Wynik k6 | Produkt p50 / p95 | Wyszukiwanie z filtrem p50 / p95 | Błędy przeglądania |
+|---|---|---|---|---|---|---|---|---|---|
+| W04 (23:56) | 0,4 | −1,8% | 8,2% | 6,49 vCPU | poza | nie | 177 / 812 ms | 333 / 1 073 ms | 1,53% |
+| W04r (00:08) | 0,4 | −21,9% | 8,9% | 6,09 vCPU | poza | nie | 143 / 425 ms | 268 / 711 ms | 0,01% |
+| W04rr (00:26) | 0,4 | +0,5% | 8,7% | 6,13 vCPU | poza | nie | 141 / 390 ms | 264 / 668 ms | 0,07% |
+| L06 (00:38) | 0,6 | −28,0% | 6,8% | 7,75 vCPU | poza | nie | 554 / 1 991 ms | 777 / 2 286 ms | 7,94% |
+| L06r (00:51) | 0,6 | −27,6% | 7,6% | 7,72 vCPU | poza | nie | 478 / 1 833 ms | 694 / 2 002 ms | 6,86% |
+| L08 (01:10) | 0,8 | −3,8% | 5,8% | 7,92 vCPU | poza | nie | 1 533 / 6 107 ms | 1 598 / 6 043 ms | 16,56% |
+| L10 (01:25) | 1,0 | +9,3% | 7,8% | 7,91 vCPU | poza | nie | 2 847 / 6 970 ms | 2 897 / 6 830 ms | 17,52% |
+| P04 (01:41) | 0,4 | +6,7% | 3,7% | 5,39 vCPU | w | nie | 100 / 274 ms | 205 / 498 ms | 0% |
+| P03 (01:56) | 0,3 | +3,8% | 8,3% | 4,83 vCPU | poza | nie | 82 / 282 ms | 177 / 521 ms | 0% |
+| P03r (02:21) | 0,3 | +8,0% | 1,5% | 3,90 vCPU | w | **tak** | 63 / 125 ms | 133 / 261 ms | 0% |
+| R03-1 (02:36) | 0,3 | +8,3% | 1,2% | 3,77 vCPU | w | **tak** | 64 / 126 ms | 127 / 281 ms | 0% |
+| R03-2 (02:52) | 0,3 | +5,6% | 1,2% | 3,80 vCPU | w | **tak** | 62 / 123 ms | 133 / 270 ms | 0% |
+| Q04-1 (03:09) | 0,4 | +7,8% | 1,7% | 4,95 vCPU | w | **tak** | 79 / 185 ms | 162 / 348 ms | 0% |
+| Q04-2 (03:24) | 0,4 | +4,3% | 1,4% | 4,76 vCPU | w | **tak** | 72 / 174 ms | 159 / 363 ms | 0% |
+| Q04-3 (03:40) | 0,4 | +6,3% | 1,6% | 4,76 vCPU | w | **tak** | 75 / 170 ms | 154 / 384 ms | 0% |
+| Q06-1 (03:56) | 0,6 | +5,0% | 2,9% | 7,13 vCPU | w | nie | 170 / 1 253 ms | 387 / 1 558 ms | 2,54% |
+
+Progi: produkt p50 < 80 ms i p95 < 250 ms, wyszukiwanie z filtrem p50 < 200 ms i p95 < 500 ms. Świeżość ceny p95
+w zaliczonych przebiegach wynosiła 7,1–7,6 s (próg 10 s), a zamówienia, koszyk i zmiany cen mieściły się w progach.
+
+**Zmiany zasad w trakcie okna (moja decyzja, 01:04):**
+
+- **Powód:** host miał od początku okna `steal` 6–9%, wobec 0,3–3,4% poprzedniej nocy. Bramka odrzucała więc każdy
+  przebieg.
+- **Nowa zasada liczenia:** przebieg, który przechodzi progi, liczy się mimo bramki, bo szum hosta wyniki tylko
+  pogarsza. Nieudany przebieg liczy się tylko w bramce, a poza nią powtarzam go raz po 10 min.
+- **Kolejność:** po 1,0 skale schodzą od 0,4 w dół, aż jedna przejdzie trzy razy.
+- **Sonda:** idzie 180 s po przebiegu, a nie 10 s. Sonda zaraz po przeciążonym przebiegu wychodziła o 28–35% niżej,
+  bo workery dokańczały zaległość (L06, L06r).
+- **Dodatkowe przebiegi:** po ustaleniu stabilnego 0,3 o 02:04 host się uspokoił (`steal` 1–2%). Dołożyłem więc trzy
+  przebiegi 0,4 i jeden 0,6, czego nie było w planie.
+
+### 9.3. Wynik i porównanie z 1 shardem (ustalenie dla wydania, hipoteza dla przyczyny)
+
+**Stabilna pojemność wydania `19d36a196` na tym serwerze:**
+
+- **0,3 poziomu podstawowego**: 15 widoków/s, 1,5 zamówienia/s, 15 zmian/s, 4,5 zimnego listingu/s. Trzy przebiegi
+  z rzędu w bramce, węzeł zajęty w 47%.
+- **0,4 na cichym hoście**: 20 widoków/s, 2 zamówienia/s, 20 zmian/s, 6 listingów/s. Trzy przebiegi z rzędu przeszły
+  przy `steal` 1,4–1,7%. P04 w bramce, przy `steal` 3,7%, nie przeszedł: pojedyncze błędy żądań, mediana strony
+  produktu 100 ms, mediana wyszukiwania z filtrem 205 ms.
+- **Zapas przy 0,4 jest mały:** mediana strony produktu wynosiła 72–79 ms przy progu 80 ms.
+- **Skala 0,6 nie przechodzi:** węzeł zajęty w 89%, PSI cpu 74%, błędy przeglądania 2,5%.
+
+Ta sama skala, ten sam scenariusz, wydanie z 1 shardem z nocy 21/22.12 wobec 4 shardów z tej nocy:
+
+| Przebieg | Indeks | `steal` | Węzeł | ES | Sklep | API | PostgreSQL | Wynik k6 |
+|---|---|---|---|---|---|---|---|---|
+| R2c (21.12, 0,4) | 1 shard | 0,4% | 3,13 vCPU | 0,83 | 0,51 | 0,41 | 0,26 | przechodzi |
+| R2b (21.12, 0,4) | 1 shard | 3,4% | 4,16 vCPU | 1,07 | 0,69 | 0,53 | 0,36 | nie |
+| Q04-1–3 (0,4) | 4 shardy, `dfs` | 1,4–1,7% | 4,76–4,95 vCPU | 1,88–1,93 | 0,63–0,67 | 0,52–0,54 | 0,35–0,39 | przechodzi |
+| L06 (22.12, 0,6) | 1 shard | 0,3% | 4,22 vCPU | 1,15 | 0,75 | 0,58 | 0,37 | przechodzi |
+| Q06-1 (0,6) | 4 shardy, `dfs` | 2,9% | 7,13 vCPU | 2,69 | 1,11 | 0,86 | 0,59 | nie |
+
+Wnioski:
+
+- **Sklep, API i PostgreSQL** kosztują przy 0,4 tyle samo co w R2b. Elasticsearch zużywa o 0,8 rdzenia więcej
+  (+78%). Liczba wyszukiwań jest taka sama: 46,5 na s w R2b wobec 48 na s (191,9 zapytań shardów na s / 4).
+  CPU ES na wyszukiwanie wzrosło z 22,7 do ok. 39,6 ms.
+- **Wobec cichego R2c** ES jest 2,3 raza droższy, a pozostałe usługi o ok. 30%, czyli tyle, ile wynosi wpływ hosta
+  między R2b a R2c.
+- **Przeliczone na poziom podstawowy** (ekstrapolacja liniowa) 4 shardy dokładają ok. 2 rdzeni. Zajętość węzła ok. 62%,
+  przy której progi zaczynają się łamać, wypada przy ok. 0,4 zamiast przy ok. 0,7 (L06 52,8%, L08 66,6%).
+- **Co odpada jako przyczyna:** stałe koszty po stronie indeksu. Pomiar statystyk węzła w Q06-1 (5 min): budowa
+  globalnych porządków (global ordinals) 0,007 rdzenia, odświeżanie 0,045 rdzenia. Scalanie segmentów było pomijalne,
+  indeksowanie trwało ok. 10 dokumentów/s.
+- **Gdzie jest koszt:** w fazie zapytania, którą każdy z 4 shardów wykonuje osobno. Czas zapytania na shard wynosi
+  20,6 ms, łącznie ok. 82 ms pracy shardów na wyszukiwanie, wobec 16,4 ms na 1 shardzie.
+- **Sprzeczność z 8.1, gdzie 4 shardy z `dfs` kosztowały tylko 2–15% więcej:** tam były same zapytania strony
+  „Trafność”, a tu cały ruch k6: fasety szerokich fraz, podpowiedzi, listingi i lista podobnych.
+- **Czego nie rozdzielono (hipotezy):** stały koszt na shard w agregacjach faset (tokeny z `size` 10 000, ok. 4 razy
+  więcej segmentów do przejścia), druga runda zapytań `dfs` przy rozwijaniu literówek i koszt `shard_size`.
+- **Brakujący pomiar:** z jednym zmienionym czynnikiem, czyli kopia indeksu z 1 shardem (`_shrink`) na tym samym
+  wydaniu. Wymaga zamiany aliasu i ponownej przebudowy indeksu. Nie wykonałem go bez wyraźnej zgody właściciela.
+
+### 9.4. Render Next.js: zużycie rzeczywiste a ekstrapolacja
+
+- **Rzeczywiste zużycie przy 0,4:** procesy `store` zużywały 0,63–0,67 rdzenia, czyli ok. 13% CPU węzła. Sklep
+  wyrenderował 14,7–15,0 strony/s z 21,9 strony/s, a resztę obsłużył cache HTML Varnisha (32–33% trafień). Wychodzi
+  42–45 ms CPU procesu `store` na wyrenderowaną stronę.
+- **Górna granica:** ta liczba obejmuje też żądania sklepu inne niż strony. Przy 0,3 wychodzi 39–43 ms.
+- **Ekstrapolacja przy 100% chybień cache:** 63,5 ms z pomiaru diagnostycznego 8.5 razy 21,9 strony/s daje 1,39
+  rdzenia przy 0,4 i ok. 3,2 rdzenia przy pełnym poziomie podstawowym.
+- **Przy dzisiejszych trafieniach** render przy pełnym poziomie zająłby ok. 1,6–1,7 rdzenia. To ekstrapolacja liniowa
+  z 0,4.
+- **Różnica 63,5 a 42–45 ms:** 8.5 liczył mieszankę 1:1:1 produkt, kategoria i wyszukiwanie oraz różnicę zajętości
+  całego węzła. Mieszanka k6 ma więcej tańszych stron.
+
+### 9.5. Stan wymagań
+
+| Wymaganie | Poziom podstawowy | Zmierzone stabilnie | Stan |
+|---|---|---|---|
+| Widoki stron | 50/s | 15/s (20/s na cichym hoście) | niespełnione |
+| Zamówienia | 5/s | 1,5/s (2/s) | niespełnione |
+| Zmiany cen i stanów | 50/s | 15/s (20/s) | niespełnione |
+| Zimne listingi | 15/s | 4,5/s (6/s) | niespełnione |
+| Świeżość p95 < 10 s | – | 7,1–7,6 s przy 0,3 i 0,4 | spełnione w zaliczonych skalach |
+| Progi czasu odpowiedzi | – | spełnione do 0,4 na cichym hoście | – |
+
+Poziom ambitny jest trzy razy cięższy od podstawowego i nie był mierzony.
+
+### 9.6. Pozostałe ograniczenia
+
+1. **CPU węzła:** wszystkie skale od 0,6 wzwyż nasycają 8 vCPU. Progi łamią się powyżej ok. 62% zajętości
+   węzła (Q04 59–62% przechodzi, P04 67% nie), z powodu serii i kolejek.
+2. **4 shardy kosztują ok. 0,8 rdzenia ES przy 0,4** (9.3). Ich zalety z dnia 22.12, czyli 2,5–3,5 raza krótsze
+   zapytanie o fasety na pełnym węźle, nie przełożyły się na wyższą pojemność.
+3. **Host współdzielony:** od 23:56 do ok. 02:20 `steal` wynosił 6–9%. Wtedy nawet 0,4 nie przechodziło (W04, W04r,
+   W04rr), a pojemność spadała poniżej 0,4.
+4. **Strona produktu:** mediana 72–79 ms przy progu 80 ms już przy 0,4.
+5. **Render sklepu:** 42–45 ms CPU na wyrenderowaną stronę i 32% trafień cache HTML przy tym modelu ruchu. Zmiany
+   architektury frontendu nie są w zakresie.
+
+### 9.7. Operacje na serwerze i stan po oknie
+
+- **Przywrócone o 04:09:** ruch demo włączony, CronJoby wznowione, konta testowe panelu wyłączone. Żaden Job pomiarowy
+  ani sampler nie został.
+- **Stan serwera:** repliki jak przed oknem. Alias `products` jest na indeksie z 4 shardami
+  `products_20261222214701264_9a84e4`.
+- **Kontrola zdrowia:** `api.worf.pl/health` zwraca `ok` z wydaniem `19d36a196`, a sklep, kategoria i panel
+  odpowiadają 200.
+- **Dane surowe i skrypty:** `~/perf-out/root-cause-2026-12-21/final/`.
