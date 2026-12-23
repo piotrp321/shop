@@ -5,7 +5,7 @@ w sklepie. Kody rabatowe to część 2 (`docs/features/discount-codes/spec.md`).
 (Pricing), fronty tylko wyświetlają.
 
 Issues: #96 (PROMOTIONS), #1363 (PROMOTIONS-2)
-Zakres: `apps/api/src/Pricing`, `apps/api/src/Cart`, `apps/api/src/Ordering`, `apps/api/src/Catalog`, `apps/api/src/Shared`, `apps/api/tests`, `apps/api/config`, `apps/api/migrations`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/catalog`, `apps/store/app/p`, `apps/admin/src/promotions`, `apps/admin/src/prices`
+Zakres: `apps/api/src/Pricing`, `apps/api/src/Cart`, `apps/api/src/Ordering`, `apps/api/src/Catalog`, `apps/api/src/Shared`, `apps/api/tests`, `apps/api/config`, `apps/api/migrations`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/catalog`, `apps/store/app/[...path]`, `apps/admin/src/promotions`, `apps/admin/src/prices`
 
 **Zależności.** Pricing z historią cen (`docs/features/pricing/spec.md`), oferta produktów listy w Cart
 (`docs/features/cart/spec.md`), unieważnianie cache sklepu (`docs/features/product-page/spec.md`), zamówienie z kopią cen

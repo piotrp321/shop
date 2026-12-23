@@ -72,7 +72,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
   (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
   zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane
-  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/features/frontend-cache/plan.md`).
+  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/adr/storefront-framework.md`).
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
