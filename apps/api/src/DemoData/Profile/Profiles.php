@@ -98,21 +98,6 @@ final readonly class Profiles
         return new self(Uuid::fromString($namespace)->toRfc4122(), $this->partSize, $this->profiles);
     }
 
-    public function partCount(int $total): int
-    {
-        return intdiv($total + $this->partSize - 1, $this->partSize);
-    }
-
-    /**
-     * @return array{int, int} the first index of the part and its length
-     */
-    public function partRange(int $part, int $total): array
-    {
-        $first = $part * $this->partSize;
-
-        return [$first, max(0, min($this->partSize, $total - $first))];
-    }
-
     /**
      * @param array<mixed> $row
      */
