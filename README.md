@@ -30,7 +30,8 @@ shop: payments, shipping and order e-mails are simulated. It exists to show two 
 | [`infra/k8s`](infra/k8s) | k3s, Helm chart, Argo CD, Sealed Secrets | the demo server; the chart mirrors Compose |
 | [`e2e`](e2e), [`load`](load) | Playwright, Lighthouse CI, k6 | end-to-end tests and load tests against production images |
 
-About 840 PHPUnit test files, 330 Vitest files and 47 Playwright specs (`git ls-files`, 2026-12-22).
+842 PHPUnit test files, 332 Vitest files and 47 Playwright specs (`git ls-files`, 2026-12-23); one full CI run
+executes 15,269 PHPUnit, 6,676 Vitest and 153 Playwright tests.
 
 ## Architecture
 
@@ -101,7 +102,7 @@ The requirements were not lowered; the state of each one and the infrastructure 
 | Measurement | Result | Source |
 |---|---|---|
 | Stable capacity of the current release (`19d36a196`, search index on 4 shards), all scenarios at once | 30% of the basic level (3 of 3 runs pass, node 47% busy); 40% only on a quiet host, and it fails as soon as host steal rises | [perf-root-cause-2026-12-22](docs/reports/perf-root-cause-2026-12-22.md), §9.3, §10 |
-| 60% of the basic level | fails on the current release (node 77–91% busy, 0.7–2.5% browse errors); one run of the previous release passed on a very quiet host (node 53% busy) | perf-root-cause, §9.3, §10 |
+| 60% of the basic level | fails on the current release (node 77–91% busy; 2.5% browse errors in the final-window run Q06-1); one run of the previous release passed on a very quiet host (node 53% busy) | perf-root-cause, §9.3, §10 |
 | 1 vs 4 index shards on one release, one window | 1 shard saves 0.4–0.6 Elasticsearch cores, but node CPU is equal and pages are slower; the index stays on 4 shards | perf-root-cause, §10 |
 | All scenarios at 40% of the basic level, 30 min (daytime, previous release) | 0 errors, 42% idle CPU; two latency thresholds missed: filtered search p95 613 ms (limit 500), product page median 97 ms (limit 80) | [perf-final-2026-12-21](docs/reports/perf-final-2026-12-21.md), §3.6 |
 | Full basic level | node saturated (about 7 of 8 vCPUs); 0.4–11.5% of catalog reads refused with `503` depending on the run | both reports |
@@ -119,10 +120,14 @@ of 60,000 concurrent users from the [vision](docs/vision.md). Every measurement 
 
 The process is called ASH ("Agentic Software House"). It is plain Claude Code configuration, with no custom
 orchestrator: [decision record](docs/adr/agentic-software-house.md), [case study with numbers](docs/ash-case-study.md).
+In 58 days: 957 commits, 1,188 pull requests opened and 1,112 merged, 49 production deploys (47 promotions, 2
+hotfixes). 58 epics went into `develop` as one PR each, with a median per epic of 1.9 h of agent activity and $35 at
+API list prices (not the bill); their independent reviews reported 228 findings in 45 PRs, and in the PRs that give
+the full split 154 of 201 were fixed before merge. All priced sessions came to $9,636 at API list prices.
 
 - **Rules in the repo.** The root [`CLAUDE.md`](CLAUDE.md) holds universal working rules and project rules; every app
   and area has its own `CLAUDE.md` with what the code does not show.
-- **Skills** ([`.claude/skills/`](.claude/skills)): 15 packages of project knowledge loaded before work in their area,
+- **Skills** ([`.claude/skills/`](.claude/skills)): 16 packages of project knowledge loaded before work in their area,
   e.g. `search`, `persistence`, `messaging`, `security`, `perf`, `qa`, `store-caching`, `night`.
 - **Subagents** ([`.claude/agents/`](.claude/agents)): `implementer` (Sonnet) for routine, well-scoped work checked by
   the delegating session, and `verifier` (Sonnet) for independent QA on a running stack when a change touches money,
@@ -178,7 +183,9 @@ make down   # stops the stack, data stays in volumes
 ```
 
 Storefront at http://localhost:3000, admin panel at http://localhost:5173. Demo accounts, ports, several stacks side
-by side, tests and all `make` targets: [`docs/development.md`](docs/development.md).
+by side, tests and all `make` targets: [`docs/development.md`](docs/development.md). In the final audit a clean
+start took 15 s to clone, 47 s for `make up` with images already in the build cache and 21 s to seed
+([report](docs/reports/final-audit-2026-12-23.md)).
 
 ## Po polsku
 
