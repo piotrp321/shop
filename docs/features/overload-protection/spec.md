@@ -24,7 +24,8 @@ Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 - Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
 - Niespełnione kryterium K1–K10: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
 
-**Stan:** właściciel 2026-11-30 przyjął D1–D18. Specyfikacja jest gotowa do implementacji według planu.
+**Stan:** D1–D18 przyjęte 2026-11-30; R1–R6 zaimplementowane (#1024, #1029, #1033). Pomiar K1–K10 nie był wykonany
+i jest pozycją programu PERF (`docs/features/performance-program/plan.md`).
 
 Lokalny profil `server`, jeden przebieg na wariant, ruch bezpośrednio do API (sklep w trybie `dev`, bez Varnisha).
 Szczegóły i ograniczenia są w raporcie eksperymentów.
