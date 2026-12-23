@@ -3,9 +3,9 @@
 
 Every field has a pattern; a field that does not match is dropped, never cut or escaped. Exception messages,
 breadcrumbs, tags other than correlation_id, request and user data are never read. A frame survives only with a path
-that is a source file of the repository, and its function name only when every identifier of it is written in that
-file. The exception type survives only when the API logged that class in the request of the event (Loki), when it is a
-built-in error type or when every identifier of it is written in a file of the frames. The collector builds records
+that is a source file of the repository, and its function name only when every identifier of it is a name that file
+declares. The exception type survives only when the API logged that class in the request of the event (Loki), when it is a
+built-in error type or when every identifier of it is declared in a file of the frames. The collector builds records
 with sentry_record() and grafana_record(); the gate
 (tools/agent-security/github_trust.py autofix) reads them back with parse_body() and validates them again.
 
@@ -55,13 +55,24 @@ BUILTIN_TYPES = frozenset((
 SOURCE_SUFFIXES = ('.php', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue')
 SOURCE_DIRS = {'api': ('apps/api/src/',), 'store': ('apps/store/src/', 'apps/store/app/'), 'admin': ('apps/admin/src/',)}
 TEST_FILE = re.compile(r'(^|/)(tests?|__tests__)/|\.(test|spec)\.[a-z]+$')
-# What is not code in a source file: comments and string literals (a `#` comment only in PHP, where `#[` is an attribute
-# and drops with it), text between the tags of JSX, and in a Vue file everything outside its <script> blocks. Strings and comments are matched in one
-# pass, so a `//` inside a string stays part of the string; what is removed only shrinks the words of the file.
-NOT_CODE = re.compile(r'''/\*.*?\*/|//[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`''', re.S)
-NOT_CODE_PHP = re.compile(NOT_CODE.pattern + r'|#[^\n]*', re.S)
+# The names a source file declares: the only words that ground a name of a frame. Every other word of a file (a
+# comment, a string, a UI text, a call) can be prose, and stripping comments and strings is no tokenizer (a regular
+# expression literal or a multi-line string turns them inside out), so only declarations count: the namespace, a class,
+# interface, trait, enum, type, function or variable after its keyword; a method or a function-valued field or property
+# on a line of its own. A comment line (and in a Vue file everything outside its <script> blocks) declares nothing.
+_KEYWORD_DECLARATION = r'\b(?:%s)[ \t]+([A-Za-z_$][\w$\\]*)'
+DECLARED_PHP = re.compile(_KEYWORD_DECLARATION % 'namespace|class|interface|trait|enum|function|const')
+DECLARED_JS = re.compile(_KEYWORD_DECLARATION % r'namespace|class|interface|enum|type|function\*?|const|let|var')
+DECLARED = (
+    re.compile(r'^[ \t]*(?:(?:public|private|protected|static|async|readonly|override|abstract|final|get|set)[ \t]+)*'
+               r'(?!(?:if|elseif|else|for|foreach|while|do|switch|catch|with|return|function)\b)'
+               r'([A-Za-z_$][\w$]*)[ \t]*(?:<[^>\n]*>)?\([^;\n]*\)[^;\n]*\{[ \t]*$', re.M),
+    re.compile(r'^[ \t]*(?:(?:public|private|protected|static|readonly)[ \t]+)*([A-Za-z_$][\w$]*)[ \t]*[:=][ \t]*'
+               r'(?:async[ \t]+)?(?:function\b|\([^)\n]*\)[ \t]*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*[ \t]*=>)', re.M),
+)
+COMMENT_LINE = re.compile(r'^[ \t]*(?://|/\*|\*).*$', re.M)
+COMMENT_LINE_PHP = re.compile(r'^[ \t]*(?://|/\*|\*|#).*$', re.M)
 VUE_SCRIPT = re.compile(r'<script\b[^>]*>(.*?)</script>', re.S)
-JSX_TEXT = re.compile(r'>[^<>{}]*<')
 
 # Where the frames of each project live in the repository: Sentry gives the path inside the image (api: /app/src/...,
 # shown as /src/...) or a source-map URL (store, admin: app:///..., webpack://.../src/..., ./src/...).
@@ -103,8 +114,7 @@ def repo_path(project, filename, root):
 
 @functools.lru_cache(maxsize=256)
 def _words(file):
-    """The identifiers of the code of a source file of the checkout: without its comments and string literals, which
-    hold prose (and in a Vue file without its template)."""
+    """The identifiers of the names a source file of the checkout declares (DECLARED_PHP or DECLARED_JS, DECLARED)."""
     try:
         with open(file, encoding='utf-8', errors='replace') as stream:
             text = stream.read()
@@ -112,16 +122,16 @@ def _words(file):
         return frozenset()
     if file.endswith('.vue'):
         text = '\n'.join(VUE_SCRIPT.findall(text))
-    text = (NOT_CODE_PHP if file.endswith('.php') else NOT_CODE).sub(' ', text)
-    if file.endswith(('.tsx', '.jsx')):
-        text = JSX_TEXT.sub('><', text)
-    return frozenset(IDENTIFIER.findall(text))
+    text = (COMMENT_LINE_PHP if file.endswith('.php') else COMMENT_LINE).sub('', text)
+    patterns = (DECLARED_PHP if file.endswith('.php') else DECLARED_JS,) + DECLARED
+    return frozenset(word for pattern in patterns for name in pattern.findall(text)
+                     for word in IDENTIFIER.findall(name))
 
 
 def grounded_function(function, path, root):
-    """Whether every identifier of a frame's function name is written in the frame's file. The pattern alone lets
+    """Whether every identifier of a frame's function name is declared in the frame's file. The pattern alone lets
     through any text spelled as identifiers (an instruction with underscores for spaces, from a forged event of the
-    public DSN); a name made only of words of the file carries no text the file does not have."""
+    public DSN); a name made only of names the file declares carries no prose."""
     if not _match(FUNCTION, function):
         return False
     words = _words(os.path.join(root, path))
@@ -130,7 +140,7 @@ def grounded_function(function, path, root):
 
 def grounded_type(exception_type, frames, root):
     """Whether an exception type without a Loki confirmation is a built-in error type or every identifier of it is
-    written in one file of the frames. Without it the type is any text of the public DSN spelled as identifiers, which
+    declared in one file of the frames. Without it the type is any text of the public DSN spelled as identifiers, which
     would reach the public issue title and the fix session."""
     if exception_type in BUILTIN_TYPES:
         return True

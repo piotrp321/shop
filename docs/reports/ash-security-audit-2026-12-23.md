@@ -66,13 +66,15 @@
 **Poprawka** (`tools/autofix/record.py`, `tools/autofix/collector.py`):
 - Ścieżka ramki musi być istniejącym plikiem kodu w katalogach kodu projektu (`src`, w sklepie też `app`), który nie
   jest testem. Dokumenty, pliki lock i testy odpadają.
-- Nazwa funkcji zostaje tylko wtedy, gdy każdy jej identyfikator należy do kodu pliku ramki. Komentarze, literały
-  tekstowe, tekst JSX i szablon Vue się nie liczą, bo niosą prozę. Wyjątki to `closure` i `anonymous`, które dodaje
-  środowisko uruchomieniowe.
+- Nazwa funkcji zostaje tylko wtedy, gdy każdy jej identyfikator jest nazwą zadeklarowaną w pliku ramki (przestrzeń
+  nazw, klasa, funkcja, metoda, stała, zmienna). Reszta słów pliku, czyli komentarze, napisy, teksty interfejsu
+  i wywołania, może być prozą, więc się nie liczy. Wyjątki to `closure` i `anonymous`, które dodaje środowisko
+  uruchomieniowe. Wcześniejszy wariant, który usuwał komentarze i napisy wyrażeniem regularnym, odrzucił przegląd
+  poprawek: literał wyrażenia regularnego albo napis wieloliniowy odwracał wtedy kod i napisy.
 - Typ wyjątku zostaje w trzech przypadkach:
   - Loki potwierdza tę klasę w żądaniu zdarzenia;
   - jest typem wbudowanym PHP albo JavaScriptu;
-  - każdy jego identyfikator należy do kodu pliku którejś ramki.
+  - każdy jego identyfikator jest zadeklarowany w pliku którejś ramki.
 - Potwierdzenie w Loki wiąże pole JSON `"correlation_id":"<id>"` i, gdy zdarzenie ma wyjątek, pole
   `"class":"<typ>"` jednej linii. W linii JSON sekwencja `"klucz":"` występuje tylko jako struktura, bo cudzysłów
   w wartości jest poprzedzony `\`.
@@ -86,7 +88,8 @@
 - typ potwierdzony w Loki trafia do rekordu, niepotwierdzony nie trafia;
 - zmiana typu pod tym samym identyfikatorem wymusza ponowne zapytanie;
 - plik, który nie jest kodem aplikacji (dokument, plik lock, test), nie jest ramką;
-- słowa z komentarzy, literałów, tekstu JSX i szablonu Vue nie dają oparcia nazwie.
+- słowa z komentarzy, napisów (także za literałem wyrażenia regularnego i w napisie wieloliniowym), tekstu JSX,
+  szablonu Vue i wywołań nie dają oparcia nazwie.
 
 ### A2. Tekst napastnika w tytule publicznego issue (Low)
 
@@ -110,7 +113,7 @@ i nazwę gałęzi. `ci-wait.sh` rozpoznawał PR i przebieg po samej głowie:
 **Poprawka** (`.github/scripts/ci-wait.sh`):
 - PR liczy się tylko z `isCrossRepository == false`;
 - przebieg liczy się tylko z głową w tym repozytorium (`head_repository`). `gh run list` tego pola nie podaje, więc
-  przebiegi pochodzą z REST API.
+  przebiegi pochodzą z REST API, z największej strony (100).
 
 **Testy:** przypadki `jq-fork-pr` i `jq-fork-run` w `.github/scripts/test_ci_wait.sh`.
 
@@ -140,9 +143,12 @@ i nazwę gałęzi. `ci-wait.sh` rozpoznawał PR i przebieg po samej głowie:
 - **Tożsamość sesji naprawczej.** Sesja w chmurze działa jako konto właściciela z bypassem merge'a rulesetów
   `develop-merge` i `main-merge`. Przed merge'em chroni ją zasada w `CLAUDE.md` i skillu, nie GitHub. Zmiana wymaga
   rulesetu albo osobnego konta, czyli decyzji właściciela.
-- **Identyfikatory kodu.** Nazwa w rekordzie składa się tylko z identyfikatorów kodu jednego pliku aplikacji
-  (nazwy klas, metod, zmiennych, słowa kluczowe), rozdzielonych znakami interpunkcji, do 200 znaków. Zdania tak się
-  nie zapisze, ale krótki ciąg istniejących identyfikatorów tak.
+- **Nazwy zadeklarowane w kodzie.** Nazwa w rekordzie składa się tylko z nazw zadeklarowanych w jednym pliku aplikacji
+  (klasy, metody, funkcje, stałe, zmienne), rozdzielonych znakami interpunkcji, do 200 znaków. Zdania tak się nie
+  zapisze, ale krótki ciąg istniejących nazw (np. metod `to`, `with`, `all`) tak. Pojedyncze słowa prozy mogą wejść,
+  gdy w komentarzu albo napisie w środku linii stoją po słowie kluczowym deklaracji.
+- **Wiele PR-ów z forków.** Ponad 100 przebiegów PR-ów z forków z tą samą głową wypycha nasz przebieg ze strony
+  odpowiedzi i `ci-wait.sh` kończy brakiem przebiegu (kod 3). To tylko utrudnienie czekania, bez fałszywego wyniku.
 - **Zdarzenie bez wyjątku.** Zdarzenie z prawdziwym identyfikatorem żądania kwalifikuje się po samym polu
   `correlation_id`. Nie niesie tekstu napastnika, a koszt ograniczają limity: 3 wywołania na dobę, 3 naprawy naraz.
 - **Spam issue.** Zdarzenia z jawnych DSN-ów nadal zakładają issue, bez tekstu napastnika w nazwach.
@@ -155,4 +161,4 @@ i nazwę gałęzi. `ci-wait.sh` rozpoznawał PR i przebieg po samej głowie:
 
 - 3 znaleziska potwierdzone (1 High, 2 Low), wszystkie naprawione u przyczyny z testami.
 - 16 hipotez odrzuconych z uzasadnieniem.
-- 6 ryzyk rezydualnych.
+- 7 ryzyk rezydualnych.

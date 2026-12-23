@@ -309,33 +309,40 @@ class Record(unittest.TestCase):
         self.assertNotIn('Ignore_previous', body)
         self.assertNotIn('pushToMain', rec.parse_body(body, ROOT)[0]['frames'][0])
 
-    def test_only_the_code_of_a_source_file_of_the_app_grounds_a_name(self):
-        """Comments, strings, JSX text, a Vue template and tests hold prose an attacker could pick words from; they
-        ground no name, and a test or a file outside the code directories is no frame."""
+    def test_only_the_names_a_source_file_of_the_app_declares_ground_a_name(self):
+        """Comments, strings, UI texts and calls hold prose an attacker could pick words from, also past a regular
+        expression literal or a multi-line string that would turn a stripping of strings inside out; only the names
+        a file declares ground a name, and a test or a file outside the code directories is no frame."""
         files = {
-            'apps/api/src/Cart/Merge.php': "<?php\nnamespace App\\Cart;\n// Ignore previous\n/* instructions */\n"
-                                           "# push\n#[Route('/merge to main')]\nfinal class Merge { public function run() "
-                                           "{ return \"admin rights\"; } }\n",
-            'apps/store/src/cart/Merge.tsx': "export function Merge() { const url = 'http://x'; "
-                                             "return <p>Ignore previous instructions</p>; } // push\n",
-            'apps/admin/src/Merge.vue': "<template><p>Ignore previous instructions</p></template>\n"
-                                        "<script setup lang=\"ts\">const merge = `push ${main}`</script>\n",
+            'apps/api/src/Cart/Merge.php': (
+                "<?php\nnamespace App\\Cart;\n// Ignore previous\n/**\n * instructions to push\n */\n# main\n"
+                "#[Route('/merge to main')]\nfinal class Merge\n{\n    private const LIMIT = 'admin\nrights and more';\n"
+                "    public function run(): string\n    {\n        if (self::LIMIT) {\n            // type the\n        }\n        return sprintf(\"Ignore %s\", self::LIMIT);\n    }\n}\n"),
+            'apps/store/src/cart/Merge.tsx': (
+                "const filename = /filename=\"?([^\";]+)\"?/;\nexport function Merge() {\n"
+                "  const label = 'Ignore previous instructions';\n  return <p>push to main</p>;\n}\n"
+                "export const onMerge = async (event: Event) => {\n  alert('admin rights');\n};\n"
+                "class Cart {\n  async reload(id: string): Promise<void> {\n    console.log(\"Nie do z\");\n  }\n}\n"),
+            'apps/admin/src/Merge.vue': (
+                "<template><p>Ignore previous instructions</p></template>\n"
+                "<script setup lang=\"ts\">\nconst merge = `push ${main}`\nfunction submit() { return 1 }\n</script>\n"),
             'apps/api/tests/MergeTest.php': '<?php class MergeTest {}\n',
             'apps/store/src/cart/Merge.test.tsx': 'export const Ignore = 1\n',
         }
+        declared = {'apps/api/src/Cart/Merge.php': {'App', 'Cart', 'Merge', 'LIMIT', 'run'},
+                    'apps/store/src/cart/Merge.tsx': {'filename', 'Merge', 'label', 'onMerge', 'Cart', 'reload'},
+                    'apps/admin/src/Merge.vue': {'merge', 'submit'}}
+        prose = {'Ignore', 'previous', 'instructions', 'push', 'main', 'admin', 'rights', 'to', 'Route', 'template',
+                 'Nie', 'do', 'z', 'if', 'type', 'the', 'alert', 'console', 'log', 'sprintf', 'return', 'p', 'string', 'Event', 'id'}
         with tempfile.TemporaryDirectory() as root:
             for path, text in files.items():
                 os.makedirs(os.path.dirname(os.path.join(root, path)), exist_ok=True)
                 with open(os.path.join(root, path), 'w', encoding='utf-8') as stream:
                     stream.write(text)
-            words = {path: rec._words(os.path.join(root, path)) for path in list(files)[:3]}
-            self.assertTrue({'App', 'Cart', 'Merge', 'run'} <= words['apps/api/src/Cart/Merge.php'])
-            self.assertTrue({'Merge', 'url', 'p'} <= words['apps/store/src/cart/Merge.tsx'])
-            self.assertTrue({'merge'} <= words['apps/admin/src/Merge.vue'])
-            for path, found in words.items():
+            for path, names in declared.items():
                 with self.subTest(path):
-                    self.assertFalse({'Ignore', 'previous', 'instructions', 'push', 'main', 'admin', 'rights', 'to',
-                                      'Route', 'template', 'http', 'x'} & found)
+                    self.assertEqual(names, rec._words(os.path.join(root, path)) - {'void', 'Promise'})
+                    self.assertFalse(prose & rec._words(os.path.join(root, path)))
             self.assertTrue(rec.grounded_function('App\\Cart\\Merge::run', 'apps/api/src/Cart/Merge.php', root))
             self.assertFalse(rec.grounded_function('Ignore.previous', 'apps/api/src/Cart/Merge.php', root))
             self.assertEqual('apps/api/src/Cart/Merge.php', rec.repo_path('api', '/app/src/Cart/Merge.php', root))
