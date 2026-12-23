@@ -50,8 +50,18 @@ BUILTIN_TYPES = frozenset((
     'OutOfBoundsException', 'LengthException', 'OverflowException', 'UnderflowException', 'BadFunctionCallException',
     'BadMethodCallException', 'ValueError', 'ArithmeticError', 'DivisionByZeroError', 'ArgumentCountError',
     'JsonException'))
-# The files a frame of application code can be in; any other file of a project (a document, a lock file) is not code.
+# The files a frame of application code can be in: a source file under the code directories of its project, not a test
+# (any other file, such as a document, a lock file or a test, is no frame and grounds no name).
 SOURCE_SUFFIXES = ('.php', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue')
+SOURCE_DIRS = {'api': ('apps/api/src/',), 'store': ('apps/store/src/', 'apps/store/app/'), 'admin': ('apps/admin/src/',)}
+TEST_FILE = re.compile(r'(^|/)(tests?|__tests__)/|\.(test|spec)\.[a-z]+$')
+# What is not code in a source file: comments and string literals (a `#` comment only in PHP, where `#[` is an attribute
+# and drops with it), text between the tags of JSX, and in a Vue file everything outside its <script> blocks. Strings and comments are matched in one
+# pass, so a `//` inside a string stays part of the string; what is removed only shrinks the words of the file.
+NOT_CODE = re.compile(r'''/\*.*?\*/|//[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`''', re.S)
+NOT_CODE_PHP = re.compile(NOT_CODE.pattern + r'|#[^\n]*', re.S)
+VUE_SCRIPT = re.compile(r'<script\b[^>]*>(.*?)</script>', re.S)
+JSX_TEXT = re.compile(r'>[^<>{}]*<')
 
 # Where the frames of each project live in the repository: Sentry gives the path inside the image (api: /app/src/...,
 # shown as /src/...) or a source-map URL (store, admin: app:///..., webpack://.../src/..., ./src/...).
@@ -85,20 +95,27 @@ def repo_path(project, filename, root):
     if path.startswith('app/') and project == 'api':
         path = path[len('app/'):]
     path = '%s/%s' % (SOURCE_ROOTS[project], path)
-    if not PATH.match(path) or not path.endswith(SOURCE_SUFFIXES) \
-            or any(part in ('', '.', '..') for part in path.split('/')):
+    if not PATH.match(path) or not path.endswith(SOURCE_SUFFIXES) or not path.startswith(SOURCE_DIRS[project]) \
+            or TEST_FILE.search(path) or any(part in ('', '.', '..') for part in path.split('/')):
         return None
     return path if os.path.isfile(os.path.join(root, path)) else None
 
 
 @functools.lru_cache(maxsize=256)
 def _words(file):
-    """The identifiers written in a file of the checkout."""
+    """The identifiers of the code of a source file of the checkout: without its comments and string literals, which
+    hold prose (and in a Vue file without its template)."""
     try:
         with open(file, encoding='utf-8', errors='replace') as stream:
-            return frozenset(IDENTIFIER.findall(stream.read()))
+            text = stream.read()
     except OSError:
         return frozenset()
+    if file.endswith('.vue'):
+        text = '\n'.join(VUE_SCRIPT.findall(text))
+    text = (NOT_CODE_PHP if file.endswith('.php') else NOT_CODE).sub(' ', text)
+    if file.endswith(('.tsx', '.jsx')):
+        text = JSX_TEXT.sub('><', text)
+    return frozenset(IDENTIFIER.findall(text))
 
 
 def grounded_function(function, path, root):

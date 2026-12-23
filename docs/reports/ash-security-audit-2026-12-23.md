@@ -64,13 +64,15 @@
 - Efekt: sesja w chmurze dostawała do kilku KB tekstu napastnika jako ramki i typ wyjątku.
 
 **Poprawka** (`tools/autofix/record.py`, `tools/autofix/collector.py`):
-- Ścieżka ramki musi być istniejącym plikiem kodu projektu (lista rozszerzeń). Dokumenty i pliki lock odpadają.
-- Nazwa funkcji zostaje tylko wtedy, gdy każdy jej identyfikator jest zapisany w pliku ramki. Wyjątki to `closure`
-  i `anonymous`, które dodaje środowisko uruchomieniowe.
+- Ścieżka ramki musi być istniejącym plikiem kodu w katalogach kodu projektu (`src`, w sklepie też `app`), który nie
+  jest testem. Dokumenty, pliki lock i testy odpadają.
+- Nazwa funkcji zostaje tylko wtedy, gdy każdy jej identyfikator należy do kodu pliku ramki. Komentarze, literały
+  tekstowe, tekst JSX i szablon Vue się nie liczą, bo niosą prozę. Wyjątki to `closure` i `anonymous`, które dodaje
+  środowisko uruchomieniowe.
 - Typ wyjątku zostaje w trzech przypadkach:
   - Loki potwierdza tę klasę w żądaniu zdarzenia;
   - jest typem wbudowanym PHP albo JavaScriptu;
-  - każdy jego identyfikator jest zapisany w pliku którejś ramki.
+  - każdy jego identyfikator należy do kodu pliku którejś ramki.
 - Potwierdzenie w Loki wiąże pole JSON `"correlation_id":"<id>"` i, gdy zdarzenie ma wyjątek, pole
   `"class":"<typ>"` jednej linii. W linii JSON sekwencja `"klucz":"` występuje tylko jako struktura, bo cudzysłów
   w wartości jest poprzedzony `\`.
@@ -83,7 +85,8 @@
 - klasa zapisana w wartości, a nie jako klasa, nie potwierdza;
 - typ potwierdzony w Loki trafia do rekordu, niepotwierdzony nie trafia;
 - zmiana typu pod tym samym identyfikatorem wymusza ponowne zapytanie;
-- plik, który nie jest kodem, nie jest ramką.
+- plik, który nie jest kodem aplikacji (dokument, plik lock, test), nie jest ramką;
+- słowa z komentarzy, literałów, tekstu JSX i szablonu Vue nie dają oparcia nazwie.
 
 ### A2. Tekst napastnika w tytule publicznego issue (Low)
 
@@ -93,17 +96,23 @@ ręczną (`workflow_dispatch`) dla takiego issue uruchamia właściciel, więc t
 
 **Poprawka i testy:** wspólne z A1. Typ bez oparcia jest pomijany, a tytuł pokazuje wtedy „błąd <projekt>”.
 
-### A3. PR z forka zatrzymuje `ci-wait.sh` (Low)
+### A3. PR z forka myli `ci-wait.sh` (Low)
 
 **Klasa:** zaufanie do danych PR-a z forka.
 
-**Przyczyna:** `ci-wait.sh` szukał otwartego PR-a po samej głowie (`headRefOid`). PR z forka może mieć tę samą głowę,
-bo SHA jest publiczny po pushu, a do tego dowolną bazę i nazwę gałęzi. Taki PR zatrzymywał czekanie fałszywym
-konfliktem (kod 5), podsuwał agentowi wybraną przez napastnika nazwę gałęzi i mógł anulować przebiegi `quick`.
+**Przyczyna:** PR z forka może mieć tę samą głowę co nasz, bo SHA jest publiczny po pushu, a do tego dowolną bazę
+i nazwę gałęzi. `ci-wait.sh` rozpoznawał PR i przebieg po samej głowie:
+- PR z forka zatrzymywał czekanie fałszywym konfliktem (kod 5) i podsuwał agentowi nazwę gałęzi wybraną przez
+  napastnika;
+- nowszy przebieg PR-a z forka (czekający na zatwierdzenie albo czerwony na innej bazie) był brany za przebieg
+  naszego commita. Ta część istniała przed audytowanymi zmianami; znalazł ją niezależny przegląd.
 
-**Poprawka:** filtr `isCrossRepository == false` w `.github/scripts/ci-wait.sh`.
+**Poprawka** (`.github/scripts/ci-wait.sh`):
+- PR liczy się tylko z `isCrossRepository == false`;
+- przebieg liczy się tylko z głową w tym repozytorium (`head_repository`). `gh run list` tego pola nie podaje, więc
+  przebiegi pochodzą z REST API.
 
-**Test:** przypadek `jq-fork-pr` w `.github/scripts/test_ci_wait.sh`.
+**Testy:** przypadki `jq-fork-pr` i `jq-fork-run` w `.github/scripts/test_ci_wait.sh`.
 
 ## Odrzucone hipotezy
 
@@ -131,9 +140,9 @@ konfliktem (kod 5), podsuwał agentowi wybraną przez napastnika nazwę gałęzi
 - **Tożsamość sesji naprawczej.** Sesja w chmurze działa jako konto właściciela z bypassem merge'a rulesetów
   `develop-merge` i `main-merge`. Przed merge'em chroni ją zasada w `CLAUDE.md` i skillu, nie GitHub. Zmiana wymaga
   rulesetu albo osobnego konta, czyli decyzji właściciela.
-- **Słowa z plików kodu.** Nazwy w rekordzie mogą składać się tylko ze słów jednego pliku kodu repozytorium (także
-  z komentarzy), rozdzielonych znakami interpunkcji, do 200 znaków. Arbitralnego polecenia tak się nie zapisze, ale
-  krótki ciąg istniejących słów tak.
+- **Identyfikatory kodu.** Nazwa w rekordzie składa się tylko z identyfikatorów kodu jednego pliku aplikacji
+  (nazwy klas, metod, zmiennych, słowa kluczowe), rozdzielonych znakami interpunkcji, do 200 znaków. Zdania tak się
+  nie zapisze, ale krótki ciąg istniejących identyfikatorów tak.
 - **Zdarzenie bez wyjątku.** Zdarzenie z prawdziwym identyfikatorem żądania kwalifikuje się po samym polu
   `correlation_id`. Nie niesie tekstu napastnika, a koszt ograniczają limity: 3 wywołania na dobę, 3 naprawy naraz.
 - **Spam issue.** Zdarzenia z jawnych DSN-ów nadal zakładają issue, bez tekstu napastnika w nazwach.

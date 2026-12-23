@@ -65,10 +65,12 @@ stosu z kodu aplikacji (ścieżka, funkcja, linia), `correlation_id`, wynik potw
 fingerprint, nazwa reguły, etykiety z listy dozwolonych, czas odpalenia i ustąpienia oraz liczba odpaleń. Każde pole
 ma wzorzec (liczba, data, UUID, SHA, zbiór dozwolonych znaków i długość); pole niezgodne jest pomijane. Wzorzec nie
 wystarcza dla nazw, bo przepuszcza zdanie zapisane identyfikatorami, więc nazwy muszą mieć oparcie w repozytorium:
-ścieżka ramki jest istniejącym plikiem kodu projektu (`.php`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.vue`),
-funkcja ramki składa się wyłącznie z identyfikatorów zapisanych w tym pliku (poza `closure` i `anonymous`, które
-dodaje środowisko uruchomieniowe), a typ wyjątku zostaje tylko z potwierdzeniem w Loki, jako typ wbudowany PHP albo
-JavaScriptu albo gdy każdy jego identyfikator jest zapisany w pliku którejś ramki. Komunikat wyjątku, breadcrumbs, tagi, dane żądania i użytkownika nie
+ścieżka ramki jest istniejącym plikiem kodu w katalogach kodu projektu (`apps/api/src`, `apps/store/src`,
+`apps/store/app`, `apps/admin/src`; `.php`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.vue`), który nie jest
+testem; funkcja ramki składa się wyłącznie z identyfikatorów kodu tego pliku (bez komentarzy, literałów tekstowych,
+tekstu JSX i szablonu Vue; poza `closure` i `anonymous`, które dodaje środowisko uruchomieniowe), a typ wyjątku
+zostaje tylko z potwierdzeniem w Loki, jako typ wbudowany PHP albo JavaScriptu albo gdy każdy jego identyfikator
+należy do kodu pliku którejś ramki. Komunikat wyjątku, breadcrumbs, tagi, dane żądania i użytkownika nie
 przechodzą nigdy.
 
 Rekord leży w treści issue jako tabela i jako blok maszynowy razem ze stanem kolektora: bieżący numer próby, czasy
@@ -169,7 +171,8 @@ commitów z wydaniami w `deploy.yml`, a przy squashu powiązanie bywa gubione; k
 
 - **Treść telemetrii jest niezaufana.** DSN-y są jawne, więc każdy może wysłać do Sentry zdarzenie o dowolnej treści,
   a prawdziwy komunikat wyjątku też niesie dane z żądania. Chroni rekord (skrypt, nie prompt): nazwy przechodzą
-  tylko z oparciem w repozytorium albo w Loki, więc do issue i sesji trafiają wyłącznie słowa z plików kodu repo.
+  tylko z oparciem w repozytorium albo w Loki, więc do issue i sesji trafiają wyłącznie identyfikatory kodu
+  aplikacji, bez prozy z komentarzy, tekstów i testów.
   Potwierdzenie w Loki wiąże pole `correlation_id` i klasę wyjątku linii JSON API: w linii JSON `"klucz":"` występuje
   tylko jako jej struktura, bo cudzysłów w wartości jest poprzedzony `\`. Zdarzenie bez wyjątku z prawdziwym
   identyfikatorem żądania nadal się kwalifikuje, ale nie niesie tekstu napastnika, a koszt ograniczają limity.
