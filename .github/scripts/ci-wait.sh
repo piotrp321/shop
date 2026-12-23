@@ -135,13 +135,14 @@ stop_on_conflict() {
 
 # The newest run of the workflow for this commit and event, or nothing. Only a run whose head is in this repository
 # counts: a pull request of a fork can have the same head commit, and its run (waiting for approval, or red on a base of
-# its choice) would stand for ours. `gh run list` does not tell the head repository, so the runs come from the REST API.
+# its choice) would stand for ours. `gh run list` does not tell the head repository, so the runs come from the REST API,
+# the largest page of them (the filter runs after the page: more fork runs of the commit than a page only lose the run).
 # The waited time is counted in intervals, not read from the clock, so the limit does not depend on how long gh takes.
 waited=0
 run=""
 error=""
 while :; do
-    if answer="$(gh api "repos/{owner}/{repo}/actions/${workflow:+workflows/$workflow/}runs?head_sha=$sha&event=$event&per_page=20" \
+    if answer="$(gh api "repos/{owner}/{repo}/actions/${workflow:+workflows/$workflow/}runs?head_sha=$sha&event=$event&per_page=100" \
             -q '[.workflow_runs[] | select(.head_repository.full_name == .repository.full_name)]
                 | sort_by(.created_at) | last | .id // empty' 2>&1)"; then
         error=""
