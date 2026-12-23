@@ -317,7 +317,7 @@ span oprócz jej spanów potomnych oraz dostępność widoku „Insights” i wy
 
 - **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie, „Darmowy plan”): trace'y wyłączone poza oknami
   diagnostycznymi (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał na źródło; przekroczenie gubi zdarzenia do końca
-  miesiąca. Stałą stawkę ustala pomiar zużycia (`docs/features/performance-program/plan.md`, „Sentry”).
+  miesiąca. Stałą stawkę ustala pomiar zużycia (`docs/features/performance-program/spec.md`, „Sentry”).
 - **Narzut SDK.** Trace'y kosztują czas żądania api; zdarzenia błędów wysyłane synchronicznie (D5). Worker
   (`messenger:consume`) musi izolować zakres między wiadomościami (D6, kryterium 2).
 - **Filtr oparty na wzorcach** (jak maskowanie logów w Alloy): nowy format danych klienta może przejść; zasada

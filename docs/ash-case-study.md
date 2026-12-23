@@ -138,8 +138,9 @@ here.
   green once); without it a red test is treated as a regression.
 - **Performance.** Review does not measure. The basic performance level is not met on the 8-vCPU demo server, which
   only load tests on the server showed ([report](reports/perf-final-2026-12-21.md),
-  [root cause](reports/perf-root-cause-2026-12-22.md)). *The final performance window is in progress; its results
-  will be added here.*
+  [root cause](reports/perf-root-cause-2026-12-22.md)). The final window put the stable capacity of the current
+  release at 30% of the basic level (40% on a quiet host); the program ended on 2026-12-23 with the requirements
+  unchanged and unmet.
 
 The ADR's conclusion from these escapes: they came from deferred findings and from fixes applied at one spot instead
 of across the whole class of the bug, not from too few review rounds. Hence two rules in `CLAUDE.md`: a confirmed

@@ -128,7 +128,7 @@ albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właści
 1. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
    długość kolejki.
 2. **Stała stawka trace'ów w produkcji.** Okno diagnostyczne ma przełącznik `make -C infra/k8s traces RATE=`, ale stałej
-   niskiej stawki nie ma do pomiaru zużycia limitu spanów (`docs/features/performance-program/plan.md`, „Sentry”).
+   niskiej stawki nie ma do pomiaru zużycia limitu spanów (`docs/features/performance-program/spec.md`, „Sentry”).
 3. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
 4. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
    Mniej pilne: Lighthouse pokrywa laboratorium, a ruch demo jest mały.

@@ -25,7 +25,7 @@ Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 - Niespełnione kryterium K1–K10: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
 
 **Stan:** D1–D18 przyjęte 2026-11-30; R1–R6 zaimplementowane (#1024, #1029, #1033). Pomiar K1–K10 nie był wykonany
-i jest pozycją programu PERF (`docs/features/performance-program/plan.md`).
+i nie został wykonany do zakończenia programu PERF (`docs/features/performance-program/spec.md`, „Wynik programu”).
 
 Lokalny profil `server`, jeden przebieg na wariant, ruch bezpośrednio do API (sklep w trybie `dev`, bez Varnisha).
 Szczegóły i ograniczenia są w raporcie eksperymentów.
