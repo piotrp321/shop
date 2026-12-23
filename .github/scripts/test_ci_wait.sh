@@ -17,12 +17,14 @@ sha_fork=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'GH'
 #!/bin/sh
-# Fake gh: logs the call; `run list`, `run view`, `pr list` and `pr view` print the next file of their sequence. A
+# Fake gh: logs the call; `run list`, `run view`, `pr list` and `pr view` print the next file of their sequence; the
+# REST call for the runs of the commit (`gh api .../actions/.../runs?...`) is the kind run-list. A
 # `run list --branch` (the runs to cancel) is its own kind, run-list-branch. A file `<kind>.fail` makes every call of
 # that kind fail (`run cancel` too); a file `<kind>.failfirst` holding N makes only the first N calls of the kind fail
 # (a failed call does not advance the sequence of answers).
 echo "$*" >> "$CASE/calls"
 kind="$1-$2"
+case "$1 $2" in "api repos/{owner}/{repo}/actions/"*"runs?"*) kind=run-list ;; esac    # the runs of the commit (REST)
 case " $* " in *" --branch "*) [ "$kind" = run-list ] && kind=run-list-branch ;; esac
 if [ -f "$CASE/$kind.fail" ]; then echo "HTTP 500: fake failure" >&2; exit 1; fi
 if [ -f "$CASE/$kind.failfirst" ]; then
@@ -95,9 +97,9 @@ echo 111 > "$CASE/run-list.last"
 echo "completed success $sha https://example.test/runs/111" > "$CASE/run-view.last"
 run_script "$sha"
 expect "a green run of the commit" 0 "success sha=$sha run=111 https://example.test/runs/111"
-expect_calls "the run is looked up by the commit and the event" "run list .*--commit $sha .*--event pull_request"
+expect_calls "the run is looked up by the commit and the event" "api repos/{owner}/{repo}/actions/runs?head_sha=$sha&event=pull_request&"
 expect_calls "the run that was found is the one looked at" "run view 111 "
-if grep -q -- "run list .*--workflow" "$CASE/calls"; then
+if grep -q -- "actions/workflows/" "$CASE/calls"; then
     echo "FAIL a pull request is looked up in any workflow (quick.yml or ci.yml)"; failures=$((failures + 1)); else
     echo "ok   a pull request is looked up in any workflow (quick.yml or ci.yml)"; fi
 
@@ -129,8 +131,8 @@ echo 556 > "$CASE/run-list.last"
 echo "completed success $sha https://example.test/runs/556" > "$CASE/run-view.last"
 run_script --event workflow_dispatch "$sha"
 expect "a manual run is waited for" 0 "success sha=$sha run=556"
-expect_calls "the manual run is looked up by its event" "run list .*--event workflow_dispatch"
-expect_calls "a run that is not of a pull request is looked up in ci.yml" "run list --workflow ci.yml "
+expect_calls "the manual run is looked up by its event" "api .*runs?head_sha=$sha&event=workflow_dispatch&"
+expect_calls "a run that is not of a pull request is looked up in ci.yml" "api repos/{owner}/{repo}/actions/workflows/ci.yml/runs?"
 
 new_case red
 echo 333 > "$CASE/run-list.last"
@@ -168,12 +170,12 @@ echo 666 > "$CASE/run-list.last"
 echo "completed success $sha https://example.test/runs/666" > "$CASE/run-view.last"
 run_script --event push "$sha"
 expect "a push run (the merge commit on main)" 0 "success sha=$sha run=666"
-expect_calls "the push run is looked up by its event" "run list .*--event push"
+expect_calls "the push run is looked up by its event" "api .*runs?head_sha=$sha&event=push&"
 
 new_case list-error
 : > "$CASE/run-list.fail"
 run_script --register-timeout 20 --interval 10 "$sha"
-expect "gh failing while the run is looked up" 4 "gh run list failed"
+expect "gh failing while the run is looked up" 4 "gh api for the runs of the commit failed"
 
 new_case view-error
 echo 777 > "$CASE/run-list.last"
@@ -425,9 +427,9 @@ if command -v jq > /dev/null 2>&1; then
 
     new_case jq-red
     cat > "$CASE/run-list.json" <<'JSON'
-[{"databaseId": 10, "createdAt": "2026-01-01T10:00:00Z"},
- {"databaseId": 20, "createdAt": "2026-01-01T11:00:00Z"},
- {"databaseId": 15, "createdAt": "2026-01-01T10:30:00Z"}]
+{"workflow_runs": [{"id": 10, "created_at": "2026-01-01T10:00:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}},
+ {"id": 20, "created_at": "2026-01-01T11:00:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}},
+ {"id": 15, "created_at": "2026-01-01T10:30:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}}]}
 JSON
     cat > "$CASE/run-view.json" <<JSON
 {"status": "completed", "conclusion": "failure", "headSha": "$sha", "url": "https://example.test/runs/20",
@@ -451,7 +453,7 @@ JSON
     done
 
     new_case jq-green
-    echo '[{"databaseId": 30, "createdAt": "2026-01-01T10:00:00Z"}]' > "$CASE/run-list.json"
+    echo '{"workflow_runs": [{"id": 30, "created_at": "2026-01-01T10:00:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}}]}' > "$CASE/run-list.json"
     cat > "$CASE/run-view.json" <<JSON
 {"status": "completed", "conclusion": "success", "headSha": "$sha", "url": "https://example.test/runs/30",
  "jobs": [{"name": "checks", "conclusion": "success"}, {"name": "docs", "conclusion": "skipped"}]}
@@ -460,13 +462,26 @@ JSON
     expect "the queries on the JSON of a green run" 0 "success sha=$sha run=30 https://example.test/runs/30"
     expect_no_line "a green run lists no job" "failed job"
 
+    new_case jq-fork-run
+    cat > "$CASE/run-list.json" <<'JSON'
+{"workflow_runs": [{"id": 30, "created_at": "2026-01-01T10:00:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}},
+ {"id": 31, "created_at": "2026-01-01T11:00:00Z", "head_repository": {"full_name": "fork/shop"}, "repository": {"full_name": "o/shop"}}]}
+JSON
+    cat > "$CASE/run-view.json" <<JSON
+{"status": "completed", "conclusion": "success", "headSha": "$sha", "url": "https://example.test/runs/30",
+ "jobs": [{"name": "checks", "conclusion": "success"}]}
+JSON
+    run_script "$sha"
+    expect "a newer run of a fork pull request with the same commit is not the run" 0 "success sha=$sha run=30"
+    expect_calls "the run of this repository is the one looked at" "run view 30 "
+
     new_case jq-none
-    echo '[]' > "$CASE/run-list.json"
+    echo '{"workflow_runs": []}' > "$CASE/run-list.json"
     run_script --register-timeout 10 --interval 10 "$sha"
     expect "the query on an empty list of runs" 3 "no CI run"
 
     new_case jq-conflict
-    echo '[]' > "$CASE/run-list.json"
+    echo '{"workflow_runs": []}' > "$CASE/run-list.json"
     cat > "$CASE/pr-list.json" <<JSON
 [{"number": 1400, "mergeable": "MERGEABLE", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other", "isCrossRepository": false},
  {"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/admin-x", "isCrossRepository": false}]
@@ -492,7 +507,7 @@ JSON
         echo "ok   a run of another head commit (a fork) is not cancelled"; fi
 
     new_case jq-other-pr
-    echo '[]' > "$CASE/run-list.json"
+    echo '{"workflow_runs": []}' > "$CASE/run-list.json"
     cat > "$CASE/pr-list.json" <<'JSON'
 [{"number": 1400, "mergeable": "CONFLICTING", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other", "isCrossRepository": false}]
 JSON
@@ -500,7 +515,7 @@ JSON
     expect "a conflicting pull request of another commit is no reason to stop" 3 "no CI run"
 
     new_case jq-fork-pr
-    echo '[]' > "$CASE/run-list.json"
+    echo '{"workflow_runs": []}' > "$CASE/run-list.json"
     cat > "$CASE/pr-list.json" <<JSON
 [{"number": 1401, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "fork-chosen-name", "isCrossRepository": true}]
 JSON
@@ -512,7 +527,7 @@ JSON
     # the run view is read as "not over" whatever its conclusion field says.
     for conclusion in null '""'; do
         new_case "jq-progress-$conclusion"
-        echo '[{"databaseId": 40, "createdAt": "2026-01-01T10:00:00Z"}]' > "$CASE/run-list.json"
+        echo '{"workflow_runs": [{"id": 40, "created_at": "2026-01-01T10:00:00Z", "head_repository": {"full_name": "o/shop"}, "repository": {"full_name": "o/shop"}}]}' > "$CASE/run-list.json"
         cat > "$CASE/run-view.json" <<JSON
 {"status": "in_progress", "conclusion": $conclusion, "headSha": "$sha", "url": "https://example.test/runs/40",
  "jobs": [{"name": "checks", "conclusion": null}]}
