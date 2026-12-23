@@ -102,7 +102,7 @@ The requirements were not lowered; the state of each one and the infrastructure 
 | Measurement | Result | Source |
 |---|---|---|
 | Stable capacity of the current release (`19d36a196`, search index on 4 shards), all scenarios at once | 30% of the basic level (3 of 3 runs pass, node 47% busy); 40% only on a quiet host, and it fails as soon as host steal rises | [perf-root-cause-2026-12-22](docs/reports/perf-root-cause-2026-12-22.md), §9.3, §10 |
-| 60% of the basic level | fails on the current release (node 77–91% busy; 2.5% browse errors in the one run within the host-noise gate); one run of the previous release passed on a very quiet host (node 53% busy) | perf-root-cause, §9.3, §10 |
+| 60% of the basic level | fails on the current release (node 77–91% busy; 2.5% browse errors in the final-window run Q06-1); one run of the previous release passed on a very quiet host (node 53% busy) | perf-root-cause, §9.3, §10 |
 | 1 vs 4 index shards on one release, one window | 1 shard saves 0.4–0.6 Elasticsearch cores, but node CPU is equal and pages are slower; the index stays on 4 shards | perf-root-cause, §10 |
 | All scenarios at 40% of the basic level, 30 min (daytime, previous release) | 0 errors, 42% idle CPU; two latency thresholds missed: filtered search p95 613 ms (limit 500), product page median 97 ms (limit 80) | [perf-final-2026-12-21](docs/reports/perf-final-2026-12-21.md), §3.6 |
 | Full basic level | node saturated (about 7 of 8 vCPUs); 0.4–11.5% of catalog reads refused with `503` depending on the run | both reports |
