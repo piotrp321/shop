@@ -70,7 +70,7 @@ describe("CatalogListing", () => {
     const huge = { ...listing(10_000_000), products: { ...listing(10_000_000).products, pageCount: 417 } };
     render(<CatalogListing title="Wszystkie produkty" basePath="/" state={NO_FILTERS} mode="list" listing={huge} />);
     expect(screen.getByText("Strona 1 z 417")).toBeTruthy();
-    expect(screen.getByText("10000000 produktów")).toBeTruthy();
+    expect(screen.getByText("10 000 000 produktów")).toBeTruthy();
   });
 
   it("shows no pagination when the answer has no page count (an older API from the cache), however many products there are", () => {
@@ -121,6 +121,8 @@ describe("resultsText", () => {
     [1, 24, 1, 1, "Wyniki 1–1 z 1"],
     [1, 24, 24, 100, "Wyniki 1–24 z 100"],
     [5, 24, 4, 100, "Wyniki 97–100 z 100"],
+    [1, 24, 24, 2026407, "Wyniki 1–24 z 2\u00a0026\u00a0407"],
+    [500, 24, 24, 2026407, "Wyniki 11\u00a0977–12\u00a0000 z 2\u00a0026\u00a0407"],
   ])("page %i of %i with %i shown of %i: %s", (page, perPage, shown, total, expected) => {
     expect(resultsText(page, perPage, shown, total)).toBe(expected);
   });

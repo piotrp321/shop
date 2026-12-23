@@ -27,6 +27,9 @@ describe("formatProductCount", () => {
     [112, "112 produktów"],
     [114, "114 produktów"],
     [122, "122 produkty"],
+    [1842, "1842 produkty"],
+    [12345, "12\u00a0345 produktów"],
+    [1310992, "1\u00a0310\u00a0992 produkty"],
   ])("%i is written as %s", (count, text) => {
     expect(formatProductCount(count)).toBe(text);
   });

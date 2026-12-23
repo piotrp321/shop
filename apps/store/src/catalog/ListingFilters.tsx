@@ -7,6 +7,7 @@ import { CheckIcon, MinusIcon, PlusIcon, SlidersHorizontal, XIcon } from "lucide
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/reviews/format";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
 import { parameterToken } from "./catalog-href";
@@ -66,9 +67,9 @@ function Count({ value, kind = "option" }: { value: number; kind?: "category" | 
             : "ml-auto inline-grid min-w-7.5 place-items-center rounded-full border border-border px-1.75 text-2xs leading-[1.5] font-medium text-muted-foreground group-has-checked/option:border-foreground group-has-checked/option:bg-foreground group-has-checked/option:text-card"
         }
       >
-        {value}
+        {formatCount(value)}
       </span>
-      <span className="sr-only">{`(${value})`}</span>
+      <span className="sr-only">{`(${formatCount(value)})`}</span>
     </>
   );
 }
