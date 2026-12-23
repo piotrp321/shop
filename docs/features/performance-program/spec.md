@@ -194,7 +194,7 @@ zamówienia, zmiany cen i stanów) przechodzą progi czasu, bez niepowodzeń i b
 |---|---|---|---|---|---|
 | 0,3 | 15 | 4,5 | 1,5 | 15 | stabilnie: 3 z 3 przebiegów w bramce przeszły, węzeł zajęty w 47% |
 | 0,4 | 20 | 6 | 2 | 20 | tylko na cichym hoście (`steal` do ok. 2%): 3 przebiegi przeszły; przy `steal` 3,7% przebieg nie przeszedł, a w porównaniu shardów (23.12) żaden przebieg 0,4 nie przeszedł |
-| 0,6 | 30 | 9 | 3 | 30 | nie przechodzi: węzeł zajęty w 77–91%, błędy przeglądania 0,7–2,5% |
+| 0,6 | 30 | 9 | 3 | 30 | nie przechodzi: węzeł zajęty w 77–91%, 2,5% błędów przeglądania w przebiegu Q06-1 (`perf-root-cause`, §9) |
 
 Przy 0,4 zapas jest mały: mediana strony produktu wynosi 72–89 ms przy progu 80 ms i to ona najczęściej łamie próg.
 Poziomu ambitnego, trzy razy cięższego od podstawowego, nie mierzono.
