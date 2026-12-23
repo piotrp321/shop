@@ -22,7 +22,7 @@ rekruter znajdzie dowód w publicznym repozytorium.
 | Budowa agentów, skilli, workflowów wpiętych w repo, CI/CD, review i testy | 13 | `.claude/skills/` (16), `.claude/agents/` (2), hooki w `.claude/settings.json`, `.github/workflows/autofix.yml`, `tools/` | pokryte |
 | Kontekst agenta: pliki instrukcji, pamięć projektu, harness | 8 | `CLAUDE.md` w każdej aplikacji i obszarze, skille, [ADR ASH](../adr/agentic-software-house.md) | pokryte |
 | MCP (budowa serwera mile widziana w 5) | 25 | `tools/ash-mcp/`, `.mcp.json`, [spec](../features/ash-mcp/spec.md) | pokryte (#1615) |
-| Ewaluacje (zbiory testowe, regresja) | 22 | eval `/code-review` na zasianych błędach z historii repozytorium (gałąź `feat/review-eval`, sesja w toku); wcześniejsze evale skilli z i bez skilla (`ash-2-skill-evals-subsystems-2026-11-29`, w historii gita od `f9279ad4a`) | pokryte warunkowo: po merge'u evalu |
+| Ewaluacje (zbiory testowe, regresja) | 22 | eval `/code-review` na zasianych błędach z historii repozytorium (gałąź `feat/review-eval`, sesja w toku); wcześniejsze evale skilli z i bez skilla (`ash-2-skill-evals-subsystems-2026-11-29`, w historii gita od `f9279ad4a`) | brak na tej rewizji; zamyka go eval z `feat/review-eval`, jeśli trafi do `develop` |
 | CI/CD i testy automatyczne | 36 | `.github/workflows/quick.yml`, `ci.yml`, `deploy.yml`, rulesety w `tools/rulesets/`, `make check` | pokryte |
 | Bezpieczeństwo, sekrety, dane osobowe | 31 | [ADR agent-security](../adr/agent-security.md) (prompt injection przez treści z GitHuba, czego oferty przy agentach kodujących nie wymieniają), `tools/agent-security/`, reguła `deny` dla `gh pr merge --admin` | pokryte |
 | Guardrails i punkty kontroli człowieka | 11 | `CLAUDE.md` („Autonomia”, „Merge”, tryb nocny), hook archiwizacji, rulesety, bramka pochodzenia treści | pokryte |
@@ -52,7 +52,7 @@ poniżej policzono z `origin/main` i `origin/develop` na rewizji z nagłówka, d
 
 | Metryka (odpowiednik DORA) | Wartość | Jak policzono |
 |---|---|---|
-| Częstotliwość wdrożeń | 47 wdrożeń na produkcję w 22 dni (średnio 2,1 dziennie), w 17 różnych dniach | 42 merge commity `promote/*` i 5 squashowanych promocji w pierwszym rodzicu `origin/main`; każdy push do `main` wdraża |
+| Częstotliwość wdrożeń | 49 wdrożeń na produkcję w 22 dni (średnio 2,2 dziennie), w 17 różnych dniach; w tym 47 promocji `develop` → `main` | 49 commitów pierwszego rodzica `origin/main` (42 merge commity `promote/*`, 5 squashowanych promocji, 2 hotfixy); każdy push do `main` wdraża |
 | Czas od merge'a zmiany do produkcji | mediana 5,0 h, 90. percentyl 67,7 h | dla 387 z 392 commitów pierwszego rodzica `origin/develop` od 2026-12-01: czas od commita w `develop` do pierwszego commita `main`, który go zawiera; 5 commitów z 22–23.12 czeka na promocję i nie jest liczonych |
 | Wdrożenia naprawcze (hotfix) | 2 z 49 commitów do `main` (#1045 2026-12-02, #1310 2026-12-08) | commity pierwszego rodzica `origin/main` spoza `promote/*` |
 
@@ -64,20 +64,21 @@ wobec zespołu bez AI.
 
 Proponowane zdanie do case study (sekcja „Output”, wiersz tabeli; dopisuje sesja koordynująca):
 
-> | Delivery (DORA-style), 2026-12-01 to 2026-12-22 | 47 production deploys in 22 days; median 5 h from a merge
-> into `develop` to production (p90 68 h); 2 hotfixes. Failed deploys fixed by the next promotion are not counted, and
+> | Delivery (DORA-style), 2026-12-01 to 2026-12-22 | 49 production deploys in 22 days (47 promotions, 2 hotfixes); median 5 h from a merge
+> into `develop` to production (p90 68 h). Failed deploys fixed by the next promotion are not counted, and
 > git holds no restore times | `git log --first-parent origin/main`, method in `docs/reports/ash-job-market-final-2026-12-23.md` |
 
 ## 3. Czego świadomie nie robimy i dlaczego
 
-- **Żadnego nowego komponentu ASH.** Wszystkie wymagania ponad progiem mają dowód w repozytorium albo są poza
-  zakresem; nowy skill, agent, hook, workflow ani narzędzie nie zamyka żadnej luki z ofert.
+- **Żadnego nowego komponentu ASH.** Wszystkie wymagania ponad progiem poza ewaluacjami mają dowód w repozytorium albo
+  są poza zakresem, a ewaluacje zamyka trwająca sesja evalu; nowy skill, agent, hook, workflow ani narzędzie nie zamyka żadnej luki z ofert.
 - **RAG, LangGraph, LangChain, Langfuse, testy bezpieczeństwa GenAI produktu.** Wymagania ról, w których LLM jest
   produktem (klasa B raportu z 2026-11-18); poza zakresem decyzją właściciela.
 - **Materiały szkoleniowe i „playbook” wdrożenia ASH w innym repozytorium.** Transfer wiedzy (14 ofert) dotyczy głównie
   ról wdrożeniowych w dużych organizacjach (klasa C), a warsztaty i coaching rekruter oceni w rozmowie, nie w repo.
   README, ADR i case study już pełnią rolę materiału pisemnego; osobny podręcznik byłby dublem.
-- **Kolejny eval.** Eval `/code-review` prowadzi osobna sesja (`feat/review-eval`); drugi zbiór nie zmieniłby oceny.
+- **Własny eval w tej sesji.** Eval `/code-review` prowadzi osobna sesja (`feat/review-eval`); dublowanie go nie ma
+  sensu. Dopóki nie trafi do `develop`, ewaluacje (22 oferty) są jedynym otwartym istotnym brakiem.
 - **Uruchomienie autofixu na produkcji.** Wymaga promocji do `main` i kroków właściciela z sekcji „Wdrażanie”
   specyfikacji; promocja jest poza zakresem tej sesji.
 - **Pomiar MTTR i nieudanych wdrożeń.** Wymagałby nowego źródła danych (zdarzeń incydentów); liczby z gita wystarczą
@@ -91,6 +92,6 @@ Proponowane zdanie do case study (sekcja „Output”, wiersz tabeli; dopisuje s
 
 ## 5. Werdykt
 
-Po #1540, #1615, #1613 i evalu `/code-review` ASH pokrywa każde wymaganie z ofert dla roli Senior/Tech Lead
-AI-augmented engineering, które da się pokazać w repozytorium; jedyny istotny brak, pomiar dostarczania, uzupełnia
-ten raport liczbami z gita, bez nowego komponentu.
+Na rewizji `a38d3dd67` ASH pokrywa każde wymaganie z ofert dla roli Senior/Tech Lead AI-augmented engineering, które
+da się pokazać w repozytorium, z dwoma wyjątkami: pomiar dostarczania uzupełnia ten raport liczbami z gita, bez nowego
+komponentu, a ewaluacje pozostają brakiem do czasu merge'a evalu `/code-review` z osobnej sesji.
