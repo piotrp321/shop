@@ -5,21 +5,24 @@ numbers behind that sentence: how much was built, what it cost, what the indepen
 what the process missed. The process itself is described in the [README](../README.md#how-ai-agents-build-this-project)
 and decided in [`docs/adr/agentic-software-house.md`](adr/agentic-software-house.md).
 
-Numbers are as of 2026-12-22. Every number names its source; "telemetry" means the owner's local
+Numbers are as of 2026-12-23. Every number names its source; "telemetry" means the owner's local
 OpenTelemetry stack described in [`docs/features/telemetry/spec.md`](features/telemetry/spec.md). The dashboard
-itself is private, so the figures are copied here.
+itself is private, so the figures are copied here. The commands, queries and per-epic tables behind them are in the
+source data report [`ash-case-study-metrics-2026-12-23`](reports/ash-case-study-metrics-2026-12-23.md) (below: "source
+data").
 
 ## Output
 
 | What | Number | Source |
 |---|---|---|
-| Calendar time | 57 days, first commit 2026-10-27 | `git log origin/develop` |
-| Commits on `develop` | 946 (squashed epics count as one) | `git rev-list --count origin/develop` |
-| Pull requests | 1,174 opened, 1,101 merged: 390 into `develop`, 411 into `main`, 297 into epic branches | GitHub, read through `tools/agent-security/github_trust.py prs` |
-| Epics | 85 `epic/*` branches; 55 merged into `develop` as one squashed PR each since the `develop` workflow began on 2026-11-30 | same |
+| Calendar time | 58 days, first commit 2026-10-27 | `git log origin/develop` |
+| Commits on `develop` | 951 (squashed epics count as one) | `git rev-list --count origin/develop` |
+| Pull requests | 1,181 opened, 1,106 merged: 398 into `develop` (3 by Dependabot), 411 into `main`, 297 into epic branches | GitHub, read through `tools/agent-security/github_trust.py prs --state all` |
+| Epics | 87 `epic/*` branches with a PR; 58 merged into `develop` as one squashed PR each, 2026-12-07 to 2026-12-22 | same |
 | Releases to production | 47 `promote/*` merges into `main`, each one deployed | same |
 | Issues | 438, of which 276 were filed by agents (label `agent`, triaged by the owner), 83 labelled `bug`, 25 `flaky` | `github_trust.py issues` |
-| Tests in the repo | about 840 PHPUnit files, 330 Vitest files, 47 Playwright specs | `git ls-files` |
+| Tests in the repo | 842 PHPUnit files, 332 Vitest files, 47 Playwright specs | `git ls-files` |
+| Tests run by one full CI run | 15,271 PHPUnit, 6,669 Vitest (store 2,674, admin 3,995), 153 Playwright; green | log of `ci.yml` run [51286388996](https://github.com/piotrp321/shop/actions/runs/51286388996) on `develop`, 2026-12-23 |
 | Process versions | ASH 1.0 (2026-11-19) to ASH 2.5 (2026-12-18), nine tagged versions | `git tag 'ash-v*'` |
 
 ## Cost and time
@@ -30,14 +33,13 @@ sessions before that date have time and token data but no cost.
 
 | What | Number | Source |
 |---|---|---|
-| Priced cost of all Shop sessions, 2026-11-24 to 2026-12-22 | $9,506 over 349 sessions | telemetry, Prometheus `claude_code_cost_usage_USD_total` joined with the Shop session list |
-| By model | Opus 5.5 $6,673 · Fable 5.2 $1,630 · Sonnet 5.5 $1,166 · Haiku 5.5 $35 | same |
-| By process version | ASH 1.1 $550 · 1.2 $2,250 · 2.0 $3,144 · 2.1 $213 · 2.2 $218 · 2.3 $930 · 2.4 $1,321 · 2.5 $784 (plus $91 under 1.0) | same, version = the latest `ash-v*` tag when the session started |
-| Feature epics merged into `develop` | 52 with telemetry: median $36 per epic, total $2,053; most expensive `admin-totp` $114, `promotions-2` $108, `staff-rbac` $104 | same, epic = session's git branch |
-| Session activity per epic | median 1.9 h and 4 context compactions | session files written by `tools/telemetry/telemetry.py session` |
-| All Shop sessions with session files (2026-10-27 to 2026-12-21) | 572 sessions, 851 h of activity summed over parallel sessions, 849 compactions | same |
+| Priced cost of all Shop sessions, 2026-11-24 to 2026-12-23 | $9,156 over 338 sessions | telemetry, Prometheus `claude_code_cost_usage_USD_total` joined with the session files of project `shop` |
+| By model | Opus 5.5 $6,504 · Fable 5.2 $1,492 · Sonnet 5.5 $1,121 · Haiku 5.5 $35 · Sonnet 5.6 $4 | same |
+| By process version | ASH 1.1 $229 · 1.2 $2,250 · 2.0 $3,144 · 2.1 $213 · 2.2 $218 · 2.3 $930 · 2.4 $1,321 · 2.5 $850 | same, version = the latest `ash-v*` tag when the session started |
+| Epics merged into `develop` | 53 of 58 with session files: median $37 per epic, total $2,093; most expensive `admin-totp` $114, `promotions-2` $108, `staff-rbac` $105 | same, epic = session's git branch |
+| All Shop sessions with session files (2026-10-27 to 2026-12-21) | 572 sessions, 851 h of activity summed over parallel sessions, 849 compactions | session files written by `tools/telemetry/telemetry.py session` |
 
-Feature epics are only about a fifth of the priced cost. The rest went to performance work on the server (measurement
+Epics are less than a quarter of the priced cost. The rest went to performance work on the server (measurement
 windows, profiling, root-cause audits), architecture, security and QA audits, infrastructure, and the process itself.
 Activity time is the sum of gaps of up to 10 minutes between transcript entries, so it counts agent time, not the
 owner's time; parallel sessions add up.
@@ -47,6 +49,30 @@ mandatory TDD and repeated review rounds after they cost more than they returned
 subagents, and each session now states its model and effort in its first message. The reasoning is in the ADR,
 section "Uzasadnienie".
 
+## Delivery per epic
+
+Medians over the 58 epic PRs merged into `develop` (53 with session files). An epic is one feature or audit
+follow-up: specification, implementation in the API and the fronts, tests, review and fixes, delivered as one PR.
+
+| What | Median | Source |
+|---|---|---|
+| Agent activity per epic | 1.9 h active, 5.3 h from the first to the last transcript entry | session files |
+| Context compactions per epic | 4 | same |
+| Output tokens written by subagents | 18% (`implementer`, reviewers, `verifier`) | same |
+| Priced cost per epic | $37 at API prices, middle half $23 to $48 | telemetry |
+| Size of the squashed epic | 74 files, +2,116 / −324 lines (56 PRs) | `git show --shortstat` of the squash commit |
+| PR opened → merged | 1.45 h; by the rules the PR is opened after tests, review and fixes | GitHub |
+| `quick` CI runs per PR | 2; the first completed run was green in 51 of 55 PRs | `gh run list --workflow quick.yml` (history from 2026-12-09) |
+
+Activity time counts the agents' work, not the owner's; the owner's part is the scope decisions before the epic and
+the merge after it, which the data do not measure. The numbers describe this project's epics; they are not a
+comparison with a human team, and no time saving is derived from them.
+
+**Process versions.** Only ASH 2.3 (21 epics) and 2.4 (20 epics) have samples large enough to compare: median
+1.9 h vs 1.7 h of activity, $31 vs $37, 3 vs 4 compactions, i.e. no clear difference given that epics differ in scope.
+ASH 2.5 has 7 epics and 2.0–2.2 together 5, too few for a median. The process changes listed above were judged by
+the owner's audit, not by these medians.
+
 An agent session can reproduce these per-epic numbers without Grafana: the MCP server
 [`ash-metrics`](../tools/ash-mcp) has the tools `list_epics`, `epic_metrics` (with the priced cost) and
 `compare_ash_versions` over the same session files and Prometheus counters
@@ -55,10 +81,19 @@ An agent session can reproduce these per-epic numbers without Grafana: the MCP s
 ## What the review caught before merge
 
 Each epic gets one `/code-review` of its whole diff by a subagent in a fresh context, which receives only the diff
-range and the effort level. In the 19 epic PRs whose description gives a count, that review reported at least 114
-findings; each was verified first, and most were fixed in the same PR, the rest rejected with a reason. In the
-audit that led to this rule, a fresh-context review found confirmed bugs in two epics that two `high`-effort reviews
-by the authoring session had missed (ADR, "Uzasadnienie").
+range and the effort level. The PR descriptions of the 58 epics merged into `develop` (tally per PR in the source
+data):
+
+- A review is described in 56 of them; 45 state the number of findings: **228 findings**, median 6 per epic; 4 epics
+  had none.
+- In the 37 PRs that give all three numbers, **154 of 201 findings were fixed before merge**; the other 47 were
+  rejected with a reason or left with the owner's consent and recorded in the PR.
+- The review ran at `high` effort in 7 epics judged risky; the `verifier` agent checked the running stack in 24.
+- In 10 epics an additional review by the owner or an external tool reported at least 43 more findings (see the next
+  section).
+
+Each finding is verified before it is fixed. In the audit that led to this rule, a fresh-context review found
+confirmed bugs in two epics that two `high`-effort reviews by the authoring session had missed (ADR, "Uzasadnienie").
 
 Examples, from the PR descriptions:
 
@@ -76,6 +111,11 @@ Examples, from the PR descriptions:
 - **Data handling** ([#1535](https://github.com/piotrp321/shop/pull/1535), demo traffic simulator): the review and
   the `verifier` found four bugs, e.g. a rejected order left goods in the generated customer's cart, and a flag was
   written in a separate transaction after the command.
+
+### Review quality evaluation
+
+*Pending.* An evaluation of `/code-review` on this repository's past bugs is in progress; its results will be added
+here.
 
 ## What the process did not catch
 
@@ -97,7 +137,8 @@ Examples, from the PR descriptions:
   green once); without it a red test is treated as a regression.
 - **Performance.** Review does not measure. The basic performance level is not met on the 8-vCPU demo server, which
   only load tests on the server showed ([report](reports/perf-final-2026-12-21.md),
-  [root cause](reports/perf-root-cause-2026-12-22.md)).
+  [root cause](reports/perf-root-cause-2026-12-22.md)). *The final performance window is in progress; its results
+  will be added here.*
 
 The ADR's conclusion from these escapes: they came from deferred findings and from fixes applied at one spot instead
 of across the whole class of the bug, not from too few review rounds. Hence two rules in `CLAUDE.md`: a confirmed
@@ -110,3 +151,9 @@ guarantee violation is fixed in the same change, and it is fixed everywhere `git
 - Epic attribution comes from git branch names; work done outside an epic branch counts under its own branch.
 - Finding counts come from PR descriptions written by the agents, not from a separate tally.
 - Merge results, CI rounds and review rounds are not in telemetry; they are in the PR descriptions.
+- The sample is one project, one owner and 58 days; per-epic data cover only the 58 epics merged into `develop` from
+  2026-12-07 (ASH 2.0 to 2.5). 874 older session files have no project block and are not counted; costs exist only
+  from 2026-11-24.
+- The finding tally was made by an agent from free-text PR descriptions and spot-checked; descriptions without an
+  unambiguous number are left out, so the totals are lower bounds.
+- Medians hide very different epics: active time per epic ranges from 0.6 h to 8.3 h.
