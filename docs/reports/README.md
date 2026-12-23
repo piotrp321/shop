@@ -71,3 +71,4 @@ historia gita (commit `67f69761a`).
 | [perf-stage3c-diagnosis-2026-12-20](perf-stage3c-diagnosis-2026-12-20.md) | PERF, etap 3c: diagnoza kosztów W10 (profile API, PostgreSQL, Elasticsearch, Node.js, CPU i pamięć węzła) i korekta W15 | `7e5a8a4b6` |
 | [perf-final-2026-12-21](perf-final-2026-12-21.md) | raport końcowy sesji PERF na worf.pl: poziom podstawowy niespełniony, koszt odczytów i luka CPU; epik PERF otwarty | `4449ed1f` |
 | [perf-root-cause-2026-12-22](perf-root-cause-2026-12-22.md) | niezależny audyt przyczyn niespełnienia poziomu podstawowego na worf.pl, z rozdziałem ustaleń i hipotez oraz eksperymentami z jednym i czterema shardami | `4449ed1f` |
+| [ash-job-market-final-2026-12-23](ash-job-market-final-2026-12-23.md) | końcowe porównanie ASH z 56 ofertami pracy z 2026-11-18: macierz wymagań i dowodów w repozytorium, metryki dostarczania typu DORA z gita, czego świadomie nie robimy | `a38d3dd67` |
