@@ -19,7 +19,8 @@ data").
 | Commits on `develop` | 951 (squashed epics count as one) | `git rev-list --count origin/develop` |
 | Pull requests | 1,181 opened, 1,106 merged: 398 into `develop` (3 by Dependabot), 411 into `main`, 297 into epic branches | GitHub, read through `tools/agent-security/github_trust.py prs --state all` |
 | Epics | 87 `epic/*` branches with a PR; 58 merged into `develop` as one squashed PR each, 2026-12-07 to 2026-12-22 | same |
-| Releases to production | 47 `promote/*` merges into `main`, each one deployed | same |
+| Releases to production | 49 deploys since 2026-12-01: 47 `promote/*` merges into `main` and 2 hotfixes; every push to `main` deploys | same; `git log --first-parent origin/main` |
+| Delivery (DORA-style), 2026-12-01 to 2026-12-22 | 49 production deploys in 22 days (47 promotions, 2 hotfixes); median 5 h from a merge into `develop` to production (p90 68 h). Failed deploys fixed by the next promotion are not counted, and git holds no restore times | `git log --first-parent origin/main`, method in [`ash-job-market-final-2026-12-23`](reports/ash-job-market-final-2026-12-23.md) |
 | Issues | 438, of which 276 were filed by agents (label `agent`, triaged by the owner), 83 labelled `bug`, 25 `flaky` | `github_trust.py issues` |
 | Tests in the repo | 842 PHPUnit files, 332 Vitest files, 47 Playwright specs | `git ls-files` |
 | Tests run by one full CI run | 15,271 PHPUnit, 6,669 Vitest (store 2,674, admin 3,995), 153 Playwright; green | log of `ci.yml` run [51286388996](https://github.com/piotrp321/shop/actions/runs/51286388996) on `develop`, 2026-12-23 |
