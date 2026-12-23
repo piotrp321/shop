@@ -61,7 +61,8 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
 - `autofix <nr>` (sesja naprawcza, `docs/features/observability-autofix/spec.md`) czyta issue przez REST (sesja
   w chmurze nie ma GraphQL) i przyjmuje tylko issue z etykietą `autofix`, autora `github-actions[bot]` typu `Bot`
   (kolektor), niebędące PR. Zwraca wyłącznie rekord z bloku maszynowego po ponownej walidacji wzorców
-  (`tools/autofix/record.py`, ścieżki ramek muszą istnieć w checkoucie), numer bieżącej próby i stan (`open`,
+  (`tools/autofix/record.py`: ścieżki ramek to pliki kodu aplikacji w checkoucie, nazwy funkcji i typ wyjątku
+  z oparciem w nazwach zadeklarowanych w tych plikach albo w Loki), numer bieżącej próby i stan (`open`,
   `needs_info`); bez tytułu, treści, komentarzy i nazw etykiet.
 - Miejsca używające bramki: sesja, skille (`qa`, `ui`, `debugging`, `autofix`), agent `verifier`. Bezpośrednie `gh … --json body,title,comments`
   w miejscach, które podają treść agentom, jest błędem.

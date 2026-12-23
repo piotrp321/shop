@@ -24,7 +24,8 @@ testy), `.mcp.json`, `make/ash-mcp.mk`, ten dokument.
     nie przemapowuje właściciela);
   - katalog `sessions/` stanu telemetrii zamontowany tylko do odczytu;
   - sieć stosu (`agent-observability_default`), gdy istnieje; bez niej kontener nie ma sieci, a wycena jest pusta
-    z powodem.
+    z powodem. Sieć stosu nie jest wewnętrzna: kontener widzi usługi stosu i ma wyjście do internetu, więc kod
+    serwera i jego zależności (przypięte hashami) są granicą zaufania.
 - **Dane:**
   - Liczą się wyłącznie sesje projektu ASH `shop` (blok `ash` pliku sesji).
   - Pomijane są sesje innego projektu, pliki bez bloku `ash` i pliki nieczytelne. Ich liczbę podaje wynik

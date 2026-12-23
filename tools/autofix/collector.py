@@ -283,9 +283,15 @@ class Grafana:
         alerts = self._get('/api/alertmanager/grafana/api/v2/alerts?active=true&silenced=false&inhibited=false') or []
         return [a for a in alerts if isinstance(a, dict) and (a.get('labels') or {}).get('alertname') in rule_names]
 
-    def in_loki(self, correlation_id, moment):
-        """Whether the logs of the namespace shop have a line with the correlation id around the moment."""
-        query = '{namespace="shop"} |= "%s"' % correlation_id
+    def in_loki(self, correlation_id, moment, exception_type=None):
+        """Whether the logs of the namespace shop have, around the moment, a JSON line of the API whose correlation_id
+        field is the id and, for an event with an exception, whose logged exception class is its type. The id alone
+        proves nothing: a client reads it in X-Correlation-ID of its own request and a forged event of the public DSN
+        can carry it. The class binds the type of the record to an exception the API threw in that request, and
+        `"key":"` occurs in a JSON line only as its structure (a quote inside a value is escaped)."""
+        query = '{namespace="shop"} |= `"correlation_id":"%s"`' % correlation_id
+        if exception_type:    # the pattern of the type has no backtick; in the JSON line a backslash is doubled
+            query += ' |= `"class":"%s"`' % exception_type.replace('\\', '\\\\')
         params = urllib.parse.urlencode({'query': query, 'limit': '1',
                                          'start': str(int((moment - LOKI_WINDOW).timestamp())) + '000000000',
                                          'end': str(int((moment + LOKI_WINDOW).timestamp())) + '000000000'})
@@ -419,18 +425,26 @@ class Collector:
                 self.source_gone(issue)
 
     def confirm(self, record, issue, event):
-        """The Loki confirmation, asked once per correlation id and only for an error that qualifies otherwise."""
+        """The Loki confirmation, asked once per correlation id and exception type and only for an error that
+        qualifies otherwise. It asks with the type of the event as it came: a confirmed type enters the record even
+        when nothing else grounds it (record.validate)."""
         previous = issue.record if issue else {}
         if 'correlation_id' not in record:
             return record
-        if previous.get('correlation_id') == record['correlation_id'] and 'loki' in previous:
-            record['loki'] = previous['loki']
+        raw_type = rec.exception_type(event)
+        if previous.get('correlation_id') == record['correlation_id'] and 'loki' in previous \
+                and previous.get('exception_type') == raw_type:
+            loki = previous['loki']
+        elif not self.qualifies(record, check_loki=False):
             return record
-        if not self.qualifies(record, check_loki=False):
-            return record
-        moment = rec.time((event or {}).get('dateCreated')) or record.get('last_seen')
-        if moment:
-            record['loki'] = self.grafana.in_loki(record['correlation_id'], parse_time(moment))
+        else:
+            moment = rec.time((event or {}).get('dateCreated')) or record.get('last_seen')
+            if not moment:
+                return record
+            loki = self.grafana.in_loki(record['correlation_id'], parse_time(moment), raw_type)
+        record['loki'] = loki
+        if loki is True and raw_type:
+            record['exception_type'] = raw_type
         return record
 
     def qualifies(self, record, check_loki=True):
