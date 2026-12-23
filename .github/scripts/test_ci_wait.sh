@@ -468,8 +468,8 @@ JSON
     new_case jq-conflict
     echo '[]' > "$CASE/run-list.json"
     cat > "$CASE/pr-list.json" <<JSON
-[{"number": 1400, "mergeable": "MERGEABLE", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other"},
- {"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/admin-x"}]
+[{"number": 1400, "mergeable": "MERGEABLE", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other", "isCrossRepository": false},
+ {"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/admin-x", "isCrossRepository": false}]
 JSON
     cat > "$CASE/run-list-branch.json" <<JSON
 [{"databaseId": 81, "status": "completed", "headSha": "$sha_old"}, {"databaseId": 82, "status": "in_progress", "headSha": "$sha_old"},
@@ -494,10 +494,19 @@ JSON
     new_case jq-other-pr
     echo '[]' > "$CASE/run-list.json"
     cat > "$CASE/pr-list.json" <<'JSON'
-[{"number": 1400, "mergeable": "CONFLICTING", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other"}]
+[{"number": 1400, "mergeable": "CONFLICTING", "headRefOid": "ffffffffffffffffffffffffffffffffffffffff", "headRefName": "other", "isCrossRepository": false}]
 JSON
     run_script --register-timeout 10 --interval 10 "$sha"
     expect "a conflicting pull request of another commit is no reason to stop" 3 "no CI run"
+
+    new_case jq-fork-pr
+    echo '[]' > "$CASE/run-list.json"
+    cat > "$CASE/pr-list.json" <<JSON
+[{"number": 1401, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "fork-chosen-name", "isCrossRepository": true}]
+JSON
+    run_script --register-timeout 10 --interval 10 "$sha"
+    expect "a conflicting pull request of a fork with the same commit is no reason to stop" 3 "no CI run"
+    expect_no_line "the branch name of a fork is not printed" "fork-chosen-name"
 
     # The run never completes here: the wait ends only because the pull request of the commit conflicts, so the answer of
     # the run view is read as "not over" whatever its conclusion field says.
@@ -509,7 +518,7 @@ JSON
  "jobs": [{"name": "checks", "conclusion": null}]}
 JSON
         cat > "$CASE/pr-list.json" <<JSON
-[{"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/x"}]
+[{"number": 1405, "mergeable": "CONFLICTING", "headRefOid": "$sha", "headRefName": "epic/x", "isCrossRepository": false}]
 JSON
         run_script "$sha"
         expect "a run in progress with the conclusion $conclusion is not a result" 5 "pull request #1405 conflicts with its base"

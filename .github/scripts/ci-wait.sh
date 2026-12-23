@@ -82,8 +82,12 @@ pr_number=""
 pr_branch=""
 check_pull_request() {
     pr_state=""
-    line="$(gh pr list --state open --search "$sha" --limit 10 --json number,mergeable,headRefOid,headRefName \
-        -q '.[] | select(.headRefOid == "'"$sha"'") | "\(.number) \(.mergeable) \(.headRefName)"' 2>/dev/null | head -n 1)" || return 0
+    # Only a pull request of this repository: a fork can open one with the same head commit and choose its branch name
+    # and base, which would print a name of its choice and stop the wait on a conflict of its own.
+    line="$(gh pr list --state open --search "$sha" --limit 10 \
+        --json number,mergeable,headRefOid,headRefName,isCrossRepository \
+        -q '.[] | select(.headRefOid == "'"$sha"'" and .isCrossRepository == false)
+            | "\(.number) \(.mergeable) \(.headRefName)"' 2>/dev/null | head -n 1)" || return 0
     [ -n "$line" ] || return 0
     pr_number="${line%% *}"
     line="${line#* }"

@@ -68,7 +68,8 @@ pominiętego joba z wyrażeniem nie jest udokumentowana). Skutki:
   testy, przegląd, poprawki), od razu jako gotowy, i czeka na `quick` raz: na commit, który idzie do merge'a.
   Kolejne poprawki pushuje jednym wsadem; każdy push do gotowego PR anuluje poprzedni przebieg (`concurrency`).
 - PR w konflikcie z bazą nie dostaje przebiegu, a przebieg rozpoczęty przed konfliktem sprawdza merge, którego już
-  nie ma. `.github/scripts/ci-wait.sh <sha>` sprawdza stan PR-a z tą głową przy każdym odczycie, przed rejestracją
+  nie ma. `.github/scripts/ci-wait.sh <sha>` sprawdza stan PR-a tego repozytorium z tą głową (PR z forka
+  może mieć tę samą głowę, ale nie zatrzymuje czekania) przy każdym odczycie, przed rejestracją
   przebiegu i w jego trakcie: przy `CONFLICTING` anuluje niezakończone przebiegi commitów tego PR-a i kończy kodem 5. Sesja rozwiązuje
   konflikt na tej samej gałęzi (`git merge origin/develop`), kończy poprawki, pushuje i dopiero wtedy czeka; nowego
   PR-a nie otwiera. Kody skryptu: 0 sukces, 1 inny wynik, 2 złe użycie, 3 brak przebiegu w czasie oczekiwania, 4 błąd
