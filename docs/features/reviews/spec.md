@@ -116,7 +116,8 @@ Panel (realm `backoffice`, uprawnienie `catalog.reviews.moderate`):
 - Podsumowanie i pierwsza strona są w HTML strony: `loadProduct` czyta je razem z ofertą (jedno żądanie przez Varnish na
   wejście), a nieudany odczyt rzuca wyjątek jak pozostałe odczyty katalogu.
 - „Twoja opinia” ładuje Client Component przez BFF `GET`/`PUT /api/reviews/{productId}` (sesja klienta, `pickFields`
-  `rating`, `body`, adres klienta dla limitera, `Origin` jak inne zapisy BFF): gość widzi zaproszenie do logowania
+  `rating`, `body`, adres klienta dla limitera, `Origin` jak inne zapisy BFF; `GET` bez ciasteczka sesji to 204 bez
+  wywołania API, nie błąd w konsoli gościa): gość widzi zaproszenie do logowania
   z powrotem do `#opinie`, klient bez prawa informację, kto wystawia opinię, uprawniony formularz (grupa radio pięciu
   gwiazdek, pole „Treść (opcjonalnie)” z licznikiem znaków do 2000, „Wystaw opinię” albo „Zapisz zmiany”), z opinią
   także jej status. Pola są zablokowane na czas zapisu; po zapisie fokus na podziękowaniu, po 422 na pierwszym błędnym

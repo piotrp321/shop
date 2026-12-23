@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 import { type AccountDeps, type Outcome, withSession } from "@/account/orders-bff";
 import { createCatalogClient } from "@/api/client";
-import { json } from "@/auth/responses";
+import { SESSION_COOKIE } from "@/auth/cookies";
+import { json, noStore } from "@/auth/responses";
 import { invalidBody, readJsonObject, refuseForeignWrite } from "@/cart/bff";
 import { isUuid } from "@/cart/cookies";
 import { pickFields } from "@/checkout/api";
@@ -51,12 +52,16 @@ function outcomeOf(status: number, body: unknown, headers: Headers, isExpected: 
 
 /**
  * `GET /api/reviews/<productId>`: whether the signed-in customer may review the product and their review with its
- * status (`GET /api/v1/me/reviews/{productId}`). 200 with the state, 404 for an id that is no UUID or a product the API
- * does not know, 401 without a session, 503 for the rest.
+ * status (`GET /api/v1/me/reviews/{productId}`). 200 with the state, 204 without a session cookie (a guest on every
+ * product page is no error), 404 for an id that is no UUID or a product the API does not know, 401 for a session that
+ * is over, 503 for the rest.
  */
 export function runOwnReviewRead(request: NextRequest, deps: AccountDeps, productId: string): Promise<Response> {
   if (!isUuid(productId)) {
     return Promise.resolve(json({ detail: PRODUCT_NOT_FOUND }, 404));
+  }
+  if (request.cookies.get(SESSION_COOKIE) === undefined) {
+    return Promise.resolve(noStore(new Response(null, { status: 204 })));
   }
   return withSession(
     request,
