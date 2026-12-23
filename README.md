@@ -94,19 +94,23 @@ target levels; the **basic level** is 50 page views/s, 15 uncached API listings/
 updates/s at the same time, for 30 minutes, with per-path latency thresholds
 ([requirements](docs/features/performance-program/spec.md)).
 
-**The basic level is not met on this server.** What was measured:
+**The basic level is not met on this server.** The performance program ended on 2026-12-23 without meeting it.
+The requirements were not lowered; the state of each one and the infrastructure limits are in the
+[program result](docs/features/performance-program/spec.md#wynik-programu). What was measured:
 
 | Measurement | Result | Source |
 |---|---|---|
-| All scenarios at 40% of the basic level, 30 min (daytime) | 0 errors, 42% idle CPU; two latency thresholds missed: filtered search p95 613 ms (limit 500), product page median 97 ms (limit 80) | [perf-final-2026-12-21](docs/reports/perf-final-2026-12-21.md), §3.6 |
-| All scenarios at 60% of the basic level (quiet host at night) | all thresholds met, 0 errors, node 53% busy | [perf-root-cause-2026-12-22](docs/reports/perf-root-cause-2026-12-22.md), §1 |
+| Stable capacity of the current release (`19d36a196`, search index on 4 shards), all scenarios at once | 30% of the basic level (3 of 3 runs pass, node 47% busy); 40% only on a quiet host, and it fails as soon as host steal rises | [perf-root-cause-2026-12-22](docs/reports/perf-root-cause-2026-12-22.md), §9.3, §10 |
+| 60% of the basic level | fails on the current release (node 77–91% busy, 0.7–2.5% browse errors); one run of the previous release passed on a very quiet host (node 53% busy) | perf-root-cause, §9.3, §10 |
+| 1 vs 4 index shards on one release, one window | 1 shard saves 0.4–0.6 Elasticsearch cores, but node CPU is equal and pages are slower; the index stays on 4 shards | perf-root-cause, §10 |
+| All scenarios at 40% of the basic level, 30 min (daytime, previous release) | 0 errors, 42% idle CPU; two latency thresholds missed: filtered search p95 613 ms (limit 500), product page median 97 ms (limit 80) | [perf-final-2026-12-21](docs/reports/perf-final-2026-12-21.md), §3.6 |
 | Full basic level | node saturated (about 7 of 8 vCPUs); 0.4–11.5% of catalog reads refused with `503` depending on the run | both reports |
 | 50 catalog updates/s alone | pass; cost about 1 CPU core (21 ms CPU per write) | perf-final, §3.4–3.5 |
 | Optimisation session 2026-12-20/21 | CPU per page view down from 129 to 86 ms | perf-final, §3.1 |
 
 The root-cause audit explains why: facet aggregations over broad search phrases cost 250–900 ms even on an idle node,
-most catalog reads miss the cache because of the 10-million-product long tail, server-side rendering costs about
-63 ms CPU per page against 37–48 ms for the whole backend, and noisy neighbours on the shared host change the cost of
+most catalog reads miss the cache because of the 10-million-product long tail, server-side rendering costs 42–45 ms CPU per
+rendered page under load (63 ms if every page missed the cache), and noisy neighbours on the shared host change the cost of
 the same work by 25–40% within one night. The measurements describe this server and this data, not the target scale
 of 60,000 concurrent users from the [vision](docs/vision.md). Every measurement is an immutable report in
 [`docs/reports/`](docs/reports/README.md).

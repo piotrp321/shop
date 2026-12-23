@@ -413,8 +413,10 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
    zostają newsletter i powiadomienia o dostępności.
 
-Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
-w backlogu.
+Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem. Program wydajności
+zakończył się 2026-12-23 i ich nie spełnił. Serwer demo utrzymuje stabilnie 30% poziomu podstawowego (40% na cichym
+hoście). Stan wymagań i ograniczenia infrastruktury opisuje `docs/features/performance-program/spec.md`,
+„Wynik programu”.
 
 ## Środowisko wdrożeniowe
 

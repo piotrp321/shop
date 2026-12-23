@@ -43,7 +43,7 @@ load-logic:
 	sh load/test/write-state.sh
 	sh load/test/traffic.sh
 
-# The unit cost of every path of the shop (docs/features/performance-program/plan.md, "Koszt jednostkowy") on the running stack
+# The unit cost of every path of the shop (docs/features/performance-program/spec.md, "Koszt jednostkowy") on the running stack
 # (`make up`, the data loaded): each path alone at UNIT_RATE views per second, the counters of PostgreSQL, Elasticsearch, Redis,
 # Caddy, Varnish and the CPU of the containers before and after it, the table in UNIT_OUT/unit.md. It writes guest carts and orders
 # (the rows cart and checkout). The settings: load/README.md, "Koszt jednostkowy"; the cluster: make -C infra/k8s measure MEASURE_STAGES=unit.

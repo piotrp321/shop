@@ -409,7 +409,7 @@ ze skalą 1).
 
 ## Koszt jednostkowy
 
-Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
+Program wydajności (`docs/features/performance-program/spec.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
 odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (10/s) przez
 `UNIT_SECONDS` (90 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
 podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na
