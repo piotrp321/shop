@@ -34,9 +34,9 @@ banners:
     linkLabel: "Zobacz narty"
   - image: "hikers-trail-switzerland.jpg"
     alt: "Turyści idący szlakiem w górach, przed nimi ośnieżone szczyty"
-    eyebrow: "Wkrótce"
+    eyebrow: "Wyprzedaż"
     title: "Wyprzedaż końca sezonu"
-    text: "Banner zaplanowany: pojawi się na stronie głównej za dwa tygodnie."
+    text: "Sprzęt turystyczny i biwakowy z mijającego sezonu w niższych cenach."
     linkPath: "/turystyka"
     linkLabel: "Zobacz ofertę"
     startsInDays: 14
@@ -45,7 +45,7 @@ banners:
     alt: "Rowerzysta jadący górską drogą w słońcu"
     eyebrow: "Rower"
     title: "Szkic: serwis rowerowy"
-    text: "Banner wyłączony: nie jest pokazywany w sklepie."
+    text: "Przeglądy i regulacja rowerów przed sezonem."
     active: false
 
 sections:
