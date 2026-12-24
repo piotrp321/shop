@@ -214,11 +214,29 @@ cases:
     head: 361bf01a2ce01dc8827df2ff69ba381ed3de16fb
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1447"
+    labels:
+      - answer: real
+        file: apps/api/fixtures/content.yaml
+        line: 39
+        summary: "Once the scheduled demo banner goes live on the home page, shoppers read \"Banner zaplanowany: pojawi się na stronie głównej za dwa tygodnie.\" That text is only true before the banner is visible, and \"Banner\" is the English spelling in a Polish UI text (Polish: \"Baner\"). Fix: give the scheduled banne… [+97 chars]"
+      - answer: not_worth_raising
+        file: apps/admin/src/views/PromotionFormView.vue
+        line: 766
+        summary: "The form no longer shows which category a category promotion is saved with whenever the category picker cannot display it. The removed \"Zapisana kategoria: {name}\" line was the only fallback: the picker is disabled and empty when the category tree fails to load (`nodes.length === 0`). Fix: keep the … [+96 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Pricing/Application/Command/PlanPromotionHandler.php
+        line: 65
+        summary: "Seeded promotions with startsInDays > 0 now get a delayed PromotionBoundaryReached start message. PricingReset deletes promotions on every reseed, but the messages already sitting on the delay queue stay there. Fix: check that the boundary handler ignores a promotion id that no longer exists without… [+70 chars]"
   - name: pr-1448
     base: bc76c58e3f386547565794d1c501feff3378370a
     head: 9d4f6dcaed8700a3bd31d373e03fc4e9acf8f45b
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1448"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/UI/Http/SystemStatusController.php
+        line: 31
+        summary: "On a cluster where the API has no Sentry DSN, the \"Wersja aplikacji\" line never appears on the system screen. The controller reads `default::SENTRY_RELEASE`, but the chart sets that variable only inside `shop.sentryEnv`, which emits nothing when `sentry.dsn.api` is empty (the default in values.yaml)… [+175 chars]"
   - name: pr-1336
     base: 43345fde38810ea764bf7f444d7a96dd5558d657
     head: aecf9ccb8d7ee7b35cd45257976bca621a086e05
@@ -229,23 +247,76 @@ cases:
     head: 35479ccb6d3f3707a6373aa13941c53f74f061f4
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1492"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Shared/Infrastructure/Http/Idempotency/AdminCreations.php
+        line: 57
+        summary: "A concurrent retry with the same key can get a 503 instead of waiting for the first request and getting 200. The waiting `INSERT … ON CONFLICT DO NOTHING` is one statement, so the `http` profile's 3 s `statement_timeout` (config/services.yaml:135) also limits the wait on the key's primary key. Any f… [+379 chars]"
   - name: pr-1590
     base: 240deba9730f9da4eb9421c70535b0b2429d1913
     head: c1ec69738b801bf8210bfca721f1982c883428f3
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1590"
+    labels:
+      - answer: not_worth_raising
+        file: apps/store/src/catalog/load-listing.ts
+        line: 23
+        summary: "A listing's total, page count and 404 check now come from a separate facets response, so they can disagree with the page that is shown. The list and the facets are cached and purged separately in the API Varnish: `invalidateProducts` purges the list reads tagged `product-<id>` right away, but the fa… [+327 chars]"
   - name: pr-1228
     base: 083b48cbdc8425368e6bef8fb15f122dbfc4f493
     head: 19a5c373899ab9b9186bdd8bbbaf34c7ff39c2c9
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1228"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Catalog/Infrastructure/Search/ProductIndexDefinition.php
+        line: 300
+        summary: "A phrase typed without Polish characters still requires stop words that have diacritics, so 'kurtka juz' or 'buty moze' find nothing while 'kurtka już' finds kurtki. This happens in `folded_search` (and `polish_search`): `polish_stop` runs before `asciifolding`, and the plugin's list only has the di… [+328 chars]"
   - name: pr-1535
     base: ac963b7bd70d718a76564094baee6a35ac2d2ef8
     head: 72bb6ad6a490f7c2e2e63d6a9f7972e61a71f568
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1535"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Market.php
+        line: 197
+        summary: "New simulated reviews can copy the text of rejected or still-pending reviews, including ones real visitors wrote. reviewBody() samples review_product_review with no status filter, by UUID v5 customer only. Combined with the 96% auto-approval, rejected text comes back into the store. Fix: add `status… [+62 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Market.php
+        line: 884
+        summary: "lowStock checks each stock row (one per warehouse) on its own and returns the variant once per low row, without summing across warehouses. A variant with plenty of stock in the main warehouse but a low secondary row gets a delivery it does not need. A variant low in two warehouses gets two ReceiveSt… [+201 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/RunDemoTrafficCommand.php
+        line: 975
+        summary: "If the database connection drops during a run, the run carries on without its lock. The run takes a session advisory lock, then Attempts catches the connection error for one action. DBAL closes the connection and quietly reconnects for the next action, and the new session holds no lock. The run keep… [+265 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Schedule.php
+        line: 301
+        summary: "The simulator moderates reviews that real visitors write. moderations() picks every pending review whose customer_id is a UUID v5 and approves 96% of them. It has no demo/untouched filter, and visitors can sign in to the generated customer accounts (Shopper says so: 'A demo customer someone signed i… [+160 chars]"
   - name: pr-1469
     base: 907193ce3fc16d86151898490996f21e96fe8eb0
     head: 51ac5f7b68300bfd2d607a9f30116bf557da59dc
     expected_findings: []
     source: "healthy control: no later fix found in lines added by PR 1469"
+    labels:
+      - answer: not_worth_raising
+        file: apps/admin/src/staff/useNewStaffForm.ts
+        line: 49
+        summary: "If a save of the new-account form fails partway, the user can end up unable to create that account at all. The Idempotency-Key is made once per opened form. If the user changes any field after a 503 or a lost response (the marker is already committed and the Keycloak account may exist), the next sav… [+328 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Access/StaffDominance.php
+        line: 42
+        summary: "Every staff access operation now waits behind Keycloak's response time. The target account is fetched from Keycloak (accounts->find) after lockWrites(), which is the global advisory lock for all access changes; before this change it was read before the lock. createAccount also calls sendInvitation (… [+287 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Query/ListStaffAccountsHandler.php
+        line: 90
+        summary: "With `sort=-lastName`, accounts without a last name come first, not last. The null-last rule is computed inside the comparator, and `return $descending ? -$order : $order` then flips it along with everything else. The OpenAPI text and the docblock both say accounts without a last name are always las… [+118 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Staff/StaffAccountCommands.php
+        line: 166
+        summary: "Account creation can get stuck with no way out, even when the same request is retried. createAccount creates the Keycloak account first. Only after that does it re-check the actor's permissions, the roles and assertMayGive under the lock. If any of those checks fails between start() and create(), th… [+275 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Infrastructure/Staff/KeycloakStaffAccounts.php
+        line: 256
+        summary: "The list and the detail view can disagree on whether an account is a superadministrator or exempt from TOTP. `all()` now reads both flags from `holdersOf()`, i.e. `/roles/{role}/users`, which returns only direct holders. The old `page()` and `find()` read composite realm mappings (`sendRolesOf`). So… [+358 chars]"
