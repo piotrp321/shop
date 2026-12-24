@@ -22,6 +22,11 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
 3. **Przegląd** (D9): jeden `/code-review` całego epiku na `medium` (`high` przy rzeczywiście ryzykownej zmianie),
    wykonany przez niezależnego subagenta w świeżym kontekście zamiast sesji autora; po poprawkach najwyżej przegląd
    diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
+   Skuteczność przeglądu mierzy eval na znanych błędach repo (`docs/features/review-eval/spec.md`): wbudowany
+   `claude code-review eval` recenzuje na `medium` zmiany sprzed poprawki (błędy znalezione przeglądem przed merge'em
+   i błędy, które uciekły do `develop`) oraz zdrowe PR-y, a sędzia liczy recall i fałszywe alarmy; wynik w
+   `docs/reports/review-eval-<data>.md`. Zmiana poziomu przeglądu, modelu albo `REVIEW.md` przechodzi przez dwa
+   przebiegi evalu bez zmian i porównanie (`make review-eval`), zanim zmieni tę zasadę.
 4. **Migracje** (D1): tylko schematu, potem regeneracja danych demo; bez backfilli i zgodności wstecznej.
    Migrację, której nie ma jeszcze w `develop`, poprawia się na gałęzi epiku, bez migracji naprawczej.
 5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`, także epiku; pełne CI obowiązkowe dopiero przed wydaniem na
@@ -95,6 +100,8 @@ zapaść przed wydaniem tokenów.
 ## Konsekwencje
 
 - Jakość poza CI zależy od instrukcji i jednego przeglądu; regres widać w poprawkach po merge'u.
+- Przegląd na `medium` łapie część znanych błędów, nie wszystkie (`docs/reports/review-eval-2026-12-23.md`: 8 z 25,
+  w tym 4 z 6 błędów, które uciekły do `develop`), więc gwarancje pilnują testy i CI, a nie sam przegląd.
 - Sesja w worktree aplikacji desktopowej czyta skille, agentów, hooki i `.claude/settings.json` z głównego
   checkoutu: zmiana działa po jego aktualizacji i od razu dla wszystkich sesji. Hook dostaje katalog worktree sesji
   w polu `cwd` wejścia. Główny checkout na innej gałęzi niż `develop` albo z lokalną zmianą kolidującą z `develop`
