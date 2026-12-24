@@ -5,8 +5,8 @@ Zakres: `e2e/lighthouse`, `e2e/package.json`, `e2e/package-lock.json`, `e2e/entr
 
 Punkt 4 „Zakresu MVP” (SEO sklepu), sekcja „Sklep: renderowanie i SEO” w `docs/vision.md`, punkt „Wydajność”: Core
 Web Vitals jako wymaganie, pomiar przez Lighthouse w CI. Funkcja mierzy trzy strony sklepu na buildzie produkcyjnym
-lokalnie (`make lighthouse`) i w jobie `e2e` CI. Blokuje tylko wynik SEO. Pozostałe progi ostrzegają i dają wartości
-wyjściowe do decyzji o progach blokujących (#290).
+lokalnie (`make lighthouse`) i w jobie `e2e` CI. Blokuje tylko wynik SEO. Pozostałe progi (w tym LCP i CLS) są
+raportowane jako ostrzeżenia i nie blokują (D11).
 
 ## Cel i zakres
 
@@ -16,8 +16,8 @@ wyjściowe do decyzji o progach blokujących (#290).
 
 ## Poza zakresem
 
-- poprawa wydajności stron, gdy pomiar nie spełnia progów (osobne zgłoszenie po #290);
-- decyzja o blokujących progach LCP, CLS, Performance i TBT oraz o liczbie przebiegów w PR: #290;
+- poprawa wydajności stron, gdy pomiar nie spełnia progów;
+- blokujące progi LCP, CLS, Performance i TBT oraz pomiar w PR (D11);
 - pomiar w terenie (RUM, CrUX) i serwer LHCI (publiczny ani własny);
 - profil desktopowy, inne strony (wyszukiwarka, koszyk, konto, panel).
 
@@ -39,6 +39,7 @@ Ustalenia D1–D5 zatwierdził użytkownik (issue #289).
 | D8 | Przebieg pomiaru jest w skrypcie `e2e/lighthouse/run.sh`, montowanym do kontenera razem z konfiguracją, nie w `e2e/entrypoint.sh`: poprawka pomiaru nie zmienia klucza obrazu `e2e` (`E2E_IMAGE_FILES`) i nie wymaga przebudowy. `entrypoint.sh` dostaje tylko przejście do tego skryptu dla argumentu `lighthouse` po postawieniu przekierowań socat. |
 | D9 | `run.sh` woła `npx lhci autorun --config=/app/lighthouse/lighthouserc.cjs --failOnUploadFailure` (collect, assert, upload): bez tej opcji błąd zapisu raportu jest tylko ostrzeżeniem. `autorun` zapisuje raport także wtedy, gdy asercja SEO nie przechodzi, a kod wyjścia pomiaru to kod `lhci`. Po pomiarze `run.sh` sprawdza, że `manifest.json` jest w katalogu wyników; brak to kod 1, także gdy asercja przeszła. |
 | D10 | Mediany liczy mały skrypt Node bez zależności (`e2e/lighthouse/summary.mjs`). Wejście: `manifest.json`, który zapisuje `lhci upload` (`url` i `jsonPath` każdego przebiegu). Dla każdego adresu mediana każdej z pięciu metryk z jego przebiegów: wynik SEO i Performance w skali 0–100, LCP i TBT w ms (liczby całkowite), CLS z trzema miejscami po przecinku; w tabeli liczba przebiegów adresu. Przebieg bez pliku albo z wartością `null` (błąd Lighthouse) nie wchodzi do mediany danej metryki; metryka bez żadnej wartości to „—”. Brak `manifest.json`, manifest, który nie jest poprawnym JSON-em, albo pusty: komunikat bez tabeli, kod 0. Zapisuje tabelę Markdown jako `medians.md` w katalogu wyników i wypisuje ją na standardowe wyjście. Kod skryptu nie wpływa na kod wyjścia pomiaru (`run.sh` go ignoruje): blokuje tylko asercja. Testy `node --test` (`e2e/lighthouse/summary.test.mjs`) uruchamia `make e2e-check` (bez usług). |
+| D11 | LCP, CLS, Performance i TBT zostają ostrzeżeniami (`warn`), raportowanymi w podsumowaniu kroku, bez progów blokujących (decyzja właściciela, #290). Powód: wyniki na współdzielonych runnerach CI są niestabilne, a throttling symulowany nie odpowiada telefonowi, więc próg blokujący dawałby fałszywie czerwone CI. |
 
 ## Przebieg `make lighthouse`
 
@@ -123,7 +124,7 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 
 - Wyniki na współdzielonych runnerach GitHub są niestabilne; dlatego tylko SEO blokuje, a mediana z 3 przebiegów
   ogranicza wpływ pojedynczego przebiegu.
-- Throttling symulowany na runnerze CI nie odpowiada prawdziwemu telefonowi; mediany są wartością wyjściową dla #290,
+- Throttling symulowany na runnerze CI nie odpowiada prawdziwemu telefonowi; mediany są obserwacją laboratoryjną,
   nie dowodem spełnienia Core Web Vitals.
 - Pomiar nie biegnie w PR: regresję wyniku SEO widać dopiero przed wdrożeniem albo przy ręcznym uruchomieniu
   (`docs/features/ci/spec.md`, „Zestawy poza standardowym CI”). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
