@@ -124,6 +124,9 @@ In 58 days: 957 commits, 1,188 pull requests opened and 1,112 merged, 49 product
 hotfixes). 58 epics went into `develop` as one PR each, with a median per epic of 1.9 h of agent activity and $35 at
 API list prices (not the bill); their independent reviews reported 228 findings in 45 PRs, and in the PRs that give
 the full split 154 of 201 were fixed before merge. All priced sessions came to $9,636 at API list prices.
+Replayed on 25 cases from the repository's history, `/code-review` caught about a third of the known bugs (8 of 25
+findings; 4 of 6 bugs that had escaped past merge) and raised 0.9 important comments per review of a healthy PR, almost
+all not worth raising ([evaluation](docs/reports/review-eval-2026-12-23.md)).
 
 - **Rules in the repo.** The root [`CLAUDE.md`](CLAUDE.md) holds universal working rules and project rules; every app
   and area has its own `CLAUDE.md` with what the code does not show.
