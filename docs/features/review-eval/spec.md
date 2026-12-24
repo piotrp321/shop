@@ -72,8 +72,9 @@ make review-eval
 
 `review-eval-show` drukuje rozmiar zbioru, szacunek kosztu i ostatni przebieg. `review-eval` uruchamia przebieg
 (`SAMPLE=<n>` część przypadków, połowa zdrowych; `MAX_COST=<dolary>` limit; `CONTINUE=1` dokończenie przerwanego).
-Przebieg trwa dłużej niż 2 minuty: sesja agenta uruchamia go jako zadanie w tle. `CLAUDE=<ścieżka>` wskazuje binarkę
-Claude Code, gdy `claude` w `PATH` jest inną wersją.
+Przebieg trwa dłużej niż 2 minuty: sesja agenta uruchamia go jako zadanie w tle. Cele wymagają Claude Code 2.1.355 lub
+nowszego (opcja `--model` w `code-review eval`) i przy starszej binarce kończą się komunikatem przed uruchomieniem;
+`CLAUDE=<ścieżka>` wskazuje binarkę Claude Code, gdy `claude` w `PATH` jest starszą wersją.
 
 ## Utrzymanie
 
