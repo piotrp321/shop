@@ -116,8 +116,22 @@ Examples, from the PR descriptions:
 
 ### Review quality evaluation
 
-*Pending.* An evaluation of `/code-review` on this repository's past bugs is in progress; its results will be added
-here.
+On 2026-12-23 `/code-review` (`medium`, Opus 5.5) was replayed on 25 cases from this repository's history: 17 with a
+known bug (25 expected findings) and 8 healthy PRs, three reviews per case, 75 reviews in 58 minutes
+([report](reports/review-eval-2026-12-23.md)). A finding counts as caught when it is raised as important in at least
+2 of 3 reviews.
+
+- **Recall about one third:** 8 of 25 findings caught and 5 more mostly only as a nit; the margin is 17% to 52%.
+- **By origin:** of 6 bugs that escaped past merge, 4 were caught, 1 only as a nit and 1 missed; of 19 findings that
+  the original pre-merge review had once found, 4 were caught, 4 only as a nit and 11 missed.
+- **Noise:** 5.6 comments per review of a healthy PR, 0.9 of them important. Of the 23 important comments on healthy
+  PRs (16 distinct issues), one issue was a real minor bug (a demo banner text, fixed in
+  [#1628](https://github.com/piotrp321/shop/pull/1628)) and the other 22 comments were not worth raising. The labels
+  come from two independent subagents in a fresh context, not from the owner.
+- **Cost:** $100.01 for 75 reviews at API list prices (not the bill), about $1.33 per review.
+- **Limits:** the set is small and unbalanced, there was one run, and the variance between runs is not measured.
+
+The review is a useful but not a sufficient gate; tests and checks on the running application stay mandatory.
 
 ## What the process did not catch
 
