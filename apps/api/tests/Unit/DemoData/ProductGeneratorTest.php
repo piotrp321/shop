@@ -72,7 +72,8 @@ final class ProductGeneratorTest extends TestCase
         if (null === self::$small) {
             $generator = self::generator();
             $specs = [];
-            for ($part = 0; $part < self::profiles()->partCount(2000); ++$part) {
+            $partSize = self::profiles()->partSize;
+            for ($part = 0; $part < intdiv(2000 + $partSize - 1, $partSize); ++$part) {
                 foreach ($generator->part($part) as $spec) {
                     $specs[] = $spec;
                 }

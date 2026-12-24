@@ -82,8 +82,12 @@ pr_number=""
 pr_branch=""
 check_pull_request() {
     pr_state=""
-    line="$(gh pr list --state open --search "$sha" --limit 10 --json number,mergeable,headRefOid,headRefName \
-        -q '.[] | select(.headRefOid == "'"$sha"'") | "\(.number) \(.mergeable) \(.headRefName)"' 2>/dev/null | head -n 1)" || return 0
+    # Only a pull request of this repository: a fork can open one with the same head commit and choose its branch name
+    # and base, which would print a name of its choice and stop the wait on a conflict of its own.
+    line="$(gh pr list --state open --search "$sha" --limit 10 \
+        --json number,mergeable,headRefOid,headRefName,isCrossRepository \
+        -q '.[] | select(.headRefOid == "'"$sha"'" and .isCrossRepository == false)
+            | "\(.number) \(.mergeable) \(.headRefName)"' 2>/dev/null | head -n 1)" || return 0
     [ -n "$line" ] || return 0
     pr_number="${line%% *}"
     line="${line#* }"
@@ -129,14 +133,18 @@ stop_on_conflict() {
     exit 5
 }
 
-# The newest run of the workflow for this commit and event, or nothing. The waited time is counted in intervals, not
-# read from the clock, so the limit does not depend on how long gh takes.
+# The newest run of the workflow for this commit and event, or nothing. Only a run whose head is in this repository
+# counts: a pull request of a fork can have the same head commit, and its run (waiting for approval, or red on a base of
+# its choice) would stand for ours. `gh run list` does not tell the head repository, so the runs come from the REST API,
+# the largest page of them (the filter runs after the page: more fork runs of the commit than a page only lose the run).
+# The waited time is counted in intervals, not read from the clock, so the limit does not depend on how long gh takes.
 waited=0
 run=""
 error=""
 while :; do
-    if answer="$(gh run list ${workflow:+--workflow} ${workflow:+"$workflow"} --commit "$sha" --event "$event" --limit 20 \
-            --json databaseId,createdAt -q 'sort_by(.createdAt) | last | .databaseId // empty' 2>&1)"; then
+    if answer="$(gh api "repos/{owner}/{repo}/actions/${workflow:+workflows/$workflow/}runs?head_sha=$sha&event=$event&per_page=100" \
+            -q '[.workflow_runs[] | select(.head_repository.full_name == .repository.full_name)]
+                | sort_by(.created_at) | last | .id // empty' 2>&1)"; then
         error=""
         run="$answer"
         [ -n "$run" ] && break
@@ -150,7 +158,7 @@ while :; do
 done
 if [ -z "$run" ]; then
     if [ -n "$error" ]; then
-        echo "ci-wait: gh run list failed: $error" >&2
+        echo "ci-wait: gh api for the runs of the commit failed: $error" >&2
         exit 4
     fi
     if [ "$event" = workflow_dispatch ]; then
@@ -167,7 +175,7 @@ if [ -z "$run" ]; then
 fi
 case "$run" in
     *[!0-9]*)
-        echo "ci-wait: gh run list answered '$run', not a run id" >&2
+        echo "ci-wait: gh api for the runs answered '$run', not a run id" >&2
         exit 4 ;;
 esac
 

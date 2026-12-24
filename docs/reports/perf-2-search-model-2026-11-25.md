@@ -1,5 +1,8 @@
 # PERF-2 etap A: model wyszukiwania i facetów na 10 mln produktów (2026-11-25)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Eksperyment z [`docs/features/performance-program/plan.md`](../features/performance-program/plan.md) (PERF-2, etap A),
 rewizja `ef6f6473`. Nie zmienia aplikacji, worf.pl ani ASH. Skrypty i surowe wyniki:
 [`perf-2-search-model-2026-11-25/`](perf-2-search-model-2026-11-25/) (`scripts/`, `results/`).

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The unit cost of every path of the shop (docs/features/performance-program/plan.md, "Koszt jednostkowy"): each path alone, at a
+# The unit cost of every path of the shop (docs/features/performance-program/spec.md, "Koszt jednostkowy"): each path alone, at a
 # constant rate below saturation, its cache miss and its cache hit apart; the counters of the stack before and after every row,
 # their difference divided by the views of the row, less the background of the stack idle. Only native counters of the stack:
 # pg_stat_statements (SQL statements and their time), the search statistics of Elasticsearch by group (_stats/search?groups=*,

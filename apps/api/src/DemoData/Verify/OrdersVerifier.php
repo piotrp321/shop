@@ -339,47 +339,72 @@ final readonly class OrdersVerifier
              FROM '.$orders.' o JOIN ordering_order_line l ON l.order_id = o.id'.CatalogPromotionRows::join('l.variant_id', 'o.placed_at', 'p').$sample.'
              ORDER BY o.number, l.position',
         );
-        /** @var array<string, array{row: array<string, mixed>, promotions: list<CatalogPromotion>}> $lines */
-        $lines = [];
+        // The rows of one line are next to each other (the order of the statement): each line is checked once its last row
+        // has come, so the memory holds one line, not every line of the scope (#1607).
+        /** @var array<string, true> $numbers */
+        $numbers = [];
+        $key = null;
+        $line = null;
+        $promotions = [];
         foreach ($rows as $row) {
-            $key = Sql::string($row['number']).'/'.Sql::int($row['position']);
-            $lines[$key] ??= ['row' => $row, 'promotions' => []];
+            $rowKey = Sql::string($row['number']).'/'.Sql::int($row['position']);
+            if ($rowKey !== $key) {
+                if (null !== $line) {
+                    $this->checkLinePrice($line, $promotions, $numbers);
+                }
+                $key = $rowKey;
+                $line = $row;
+                $promotions = [];
+            }
             $promotion = CatalogPromotionRows::promotion($row, 'active_');
             if (null !== $promotion) {
-                $lines[$key]['promotions'][] = $promotion;
+                $promotions[] = $promotion;
             }
         }
-        $numbers = [];
-        foreach ($lines as ['row' => $row, 'promotions' => $promotions]) {
-            $number = Sql::string($row['number']);
-            if (isset($numbers[$number])) {
-                continue;
-            }
-            if (null === $row['regular']) {
-                $numbers[$number] = true;
-                continue;
-            }
-            $regular = GrossPrice::pln(Sql::int($row['regular']));
-            [$effective, $winner] = EffectivePrice::best($regular, $promotions);
-            $copy = [
-                null === $row['promotion_id'] ? null : Sql::string($row['promotion_id']),
-                null === $row['promotion_percent_off'] ? null : Sql::int($row['promotion_percent_off']),
-                null === $row['promotion_amount_off'] ? null : Sql::int($row['promotion_amount_off']),
-                null === $row['regular_unit_gross'] ? null : Sql::int($row['regular_unit_gross']),
-            ];
-            $expected = null === $winner ? [null, null, null, null] : [
-                $winner->id->toString(),
-                BenefitKind::Percent === $winner->benefit->kind() ? $winner->benefit->value() : null,
-                BenefitKind::Amount === $winner->benefit->kind() ? $winner->benefit->value() : null,
-                $regular->amount(),
-            ];
-            if (Sql::int($row['unit_gross']) !== $effective->amount() || $copy !== $expected) {
-                $numbers[$number] = true;
-            }
+        if (null !== $line) {
+            $this->checkLinePrice($line, $promotions, $numbers);
         }
 
         $numbers = array_map('strval', array_keys($numbers));
 
         return Listing::counted('The unit price of a line is not the effective price of its variant at the placement', $numbers, \count($numbers));
+    }
+
+    /**
+     * Adds the number of the order of a line to $numbers when the unit price of the line or its copy of the promotion is
+     * not the effective price of its variant at the placement (see linePrices).
+     *
+     * @param array<string, mixed>   $row        the first row of the line
+     * @param list<CatalogPromotion> $promotions the promotions covering its variant at the placement
+     * @param array<string, true>    $numbers
+     */
+    private function checkLinePrice(array $row, array $promotions, array &$numbers): void
+    {
+        $number = Sql::string($row['number']);
+        if (isset($numbers[$number])) {
+            return;
+        }
+        if (null === $row['regular']) {
+            $numbers[$number] = true;
+
+            return;
+        }
+        $regular = GrossPrice::pln(Sql::int($row['regular']));
+        [$effective, $winner] = EffectivePrice::best($regular, $promotions);
+        $copy = [
+            null === $row['promotion_id'] ? null : Sql::string($row['promotion_id']),
+            null === $row['promotion_percent_off'] ? null : Sql::int($row['promotion_percent_off']),
+            null === $row['promotion_amount_off'] ? null : Sql::int($row['promotion_amount_off']),
+            null === $row['regular_unit_gross'] ? null : Sql::int($row['regular_unit_gross']),
+        ];
+        $expected = null === $winner ? [null, null, null, null] : [
+            $winner->id->toString(),
+            BenefitKind::Percent === $winner->benefit->kind() ? $winner->benefit->value() : null,
+            BenefitKind::Amount === $winner->benefit->kind() ? $winner->benefit->value() : null,
+            $regular->amount(),
+        ];
+        if (Sql::int($row['unit_gross']) !== $effective->amount() || $copy !== $expected) {
+            $numbers[$number] = true;
+        }
     }
 }

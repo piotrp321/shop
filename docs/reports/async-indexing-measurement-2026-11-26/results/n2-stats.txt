@@ -1,3 +1,0 @@
-async-idx-m1-api-1 57.23%
-async-idx-m1-postgres-1 109.72%
-async-idx-m1-elasticsearch-1 49.99%

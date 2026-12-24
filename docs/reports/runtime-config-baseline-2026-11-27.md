@@ -1,7 +1,10 @@
 # PERF-1, zadanie 1: pomiar przed zmianą konfiguracji (2026-11-27)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Zadanie RUNTIME-CONFIG-1 (`docs/features/runtime-config/plan.md`). Linia bazowa `server`: raport PERF-0
-[`server-profile-baseline-worf-2026-11-26.md`](server-profile-baseline-worf-2026-11-26.md) (PR #972), przyjęty przez
+`server-profile-baseline-worf-2026-11-26.md` (PR #972), przyjęty przez
 właściciela jako częściowa linia bazowa tego zadania. Raport go nie powtarza; uzupełnia go o dane historyczne
 z Grafany i Lokiego (sekcja 1) i o pomiar lokalny na `medium` (sekcje 2–).
 
@@ -135,12 +138,12 @@ max(max_over_time({namespace="shop", container="postgres"} |= "checkpoint comple
 
 ## 2. Generowanie `medium` na lokalnym stosie [medium]
 
-Stos `perf1`: [`perf1.override.yaml`](runtime-config-baseline-2026-11-27/perf1.override.yaml) (obraz `prod` API
+Stos `perf1`: `perf1.override.yaml` (obraz `prod` API
 i workerów, `STORE_MODE=production`, limity pamięci i sterty z `environments/prod/values.yaml`, Postgres z domyślną
 konfiguracją, czyli 2 GiB i `shared_buffers` 128 MB, oraz `pg_stat_statements` i `track_io_timing`; API ma 4 GiB jak
 Job `demo-data` w `prod`). Rewizja `main` 98ac711b; późniejszy #977 zmienia tylko ostrzeżenie `catalog:setup` o definicji indeksu, nie generator, weryfikator ani Postgresa. Host: Mac, Docker
 Desktop, VM z dyskiem na SSD hosta; czasy nie przenoszą się 1:1 na `server`, porównywalne są proporcje faz i pamięć.
-Próbki: [`sample.sh`](runtime-config-baseline-2026-11-27/sample.sh) co 10 s.
+Próbki: `sample.sh` co 10 s.
 
 ```sh
 make up STORE_MODE=production           # z COMPOSE_FILE i PERF1_API_MEMORY=4g w lokalnym .env
@@ -206,7 +209,7 @@ Maksimum z próbek, MiB: nieodzyskiwalna = `anon + shmem + slab_unreclaimable + 
 ## 3. Weryfikator danych (`demo-data:verify`) [medium]
 
 Sam weryfikator, bez reindeksu i bez innego ruchu na stosie, na danych z sekcji 2:
-[`verify-run.sh`](runtime-config-baseline-2026-11-27/verify-run.sh) (`--no-accounts`, Keycloak nie jest mierzony).
+`verify-run.sh` (`--no-accounts`, Keycloak nie jest mierzony).
 Przebieg zimny: Postgres utworzony od nowa z konfiguracją z `.env` i opróżniony cache stron maszyny wirtualnej Dockera;
 ciepły: zaraz po zimnym, bez restartu. Na hoście w czasie bloków stały tylko bezczynne stosy innych sesji (najwyżej ok.
 1 rdzeń z 16, zapis obciążenia co 15 s obok wyników). Konfiguracje Postgresa przez zmienne `PERF1_PG_*` nadpisania:
@@ -238,7 +241,7 @@ Wszystkie przebiegi kończą się „the generated data is consistent”. W gene
 trwał 16,9 min. **Hipoteza:** wtedy host był współdzielony z testami innych sesji (uzgodnione, bo generowania nie
 mierzyliśmy czasem); obciążenia hosta w tym czasie nie zapisano.
 
-- **Potwierdzone:** cztery zapytania dają 87% (zimny) i 96% (ciepły) czasu weryfikatora przy A (pełne plany: [`verifier-plans-a-cold.txt`](runtime-config-baseline-2026-11-27/verifier-plans-a-cold.txt), wyniki przebiegów: [`verifier-runs.tsv`](runtime-config-baseline-2026-11-27/verifier-runs.tsv)):
+- **Potwierdzone:** cztery zapytania dają 87% (zimny) i 96% (ciepły) czasu weryfikatora przy A (pełne plany: `verifier-plans-a-cold.txt`, wyniki przebiegów: `verifier-runs.tsv`):
 
   | Zapytanie (plik) | co sprawdza | A zimny | bloki odczytane | pętle |
   |---|---|---|---|---|
@@ -252,7 +255,7 @@ mierzyliśmy czasem); obciążenia hosta w tym czasie nie zapisano.
   wyszukiwanie w indeksie drugiej tabeli. Plan jest tani, gdy naruszeń jest dużo (koniec po 11 wierszach), a przy
   poprawnych danych wynik ma 0 wierszy, więc pętla przechodzi wszystkie wiersze: 22 mln odczytów bloków na bazę 10 GB.
 - **Potwierdzone:** te same wyniki (0 wierszy) innym planem, w konfiguracji A po zimnym starcie, z `enable_nestloop = off`
-  (hash anti join, każda tabela czytana raz sekwencyjnie; [`verifier-plans-alternative.txt`](runtime-config-baseline-2026-11-27/verifier-plans-alternative.txt)): produkty bez wariantów 0,57 s zamiast 14 s (ciepły 80 s),
+  (hash anti join, każda tabela czytana raz sekwencyjnie; `verifier-plans-alternative.txt`): produkty bez wariantów 0,57 s zamiast 14 s (ciepły 80 s),
   warianty bez historii 0,74 s zamiast 66 s (ciepły 152 s). Dla dwóch zapytań „ostatni wpis” (`LATERAL … LIMIT 1`)
   zapis z `DISTINCT ON` nie pomógł (142 s i 126 s): potrzebny jest inny zapis, którego tu nie szukano.
 - **Potwierdzone:** przy A różnica między przebiegiem zimnym i ciepłym bierze się z cache plików cgroupy Postgresa
@@ -293,7 +296,7 @@ Konfiguracja `prod` (Postgres 2 GiB i 128 MB, API 2 GiB), 2026-11-27 19:15–19:
    pamięć imgproxy co 1 s.
 6. `varnishstat`, `INFO` Redisa, `pg_test_timing`.
 
-Cały przebieg: [`concurrent-run.sh`](runtime-config-baseline-2026-11-27/concurrent-run.sh) (lista adresów 1600, jak w powtórzonej fazie 3); plany alternatywne z sekcji 3: [`verifier-alternative-plans.sql`](runtime-config-baseline-2026-11-27/verifier-alternative-plans.sql).
+Cały przebieg: `concurrent-run.sh` (lista adresów 1600, jak w powtórzonej fazie 3); plany alternatywne z sekcji 3: `verifier-alternative-plans.sql`.
 
 ```sh
 python3 load/baseline.py urls http://localhost:<API_PORT> http://localhost:<STORE_PORT> urls.json --listings 400 --products 400 --seed 20261128

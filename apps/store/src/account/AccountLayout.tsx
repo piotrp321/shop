@@ -14,7 +14,7 @@ import { HISTORY_PATH } from "./order-format";
 
 /** A link of the account menu as the template's `.account-nav a`; the current page tinted primary. */
 const NAV_ITEM =
-  "flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-ui font-medium whitespace-nowrap text-soft-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-chip aria-[current=page]:font-semibold aria-[current=page]:text-chip-foreground";
+  "flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-ui font-medium whitespace-nowrap text-soft-foreground lg:whitespace-normal transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-chip aria-[current=page]:font-semibold aria-[current=page]:text-chip-foreground";
 
 const PAGES: { href: string; label: string; icon: LucideIcon }[] = [
   { href: HISTORY_PATH, label: "Zamówienia", icon: PackageIcon },
@@ -48,7 +48,7 @@ export function AccountLayout({ children }: { children: ReactNode }) {
                 {PAGES.map(({ href, label, icon: Icon }) => (
                   <li key={href}>
                     <Link href={href} prefetch={false} aria-current={pathname.startsWith(href) ? "page" : undefined} className={NAV_ITEM}>
-                      <Icon aria-hidden className="size-5" />
+                      <Icon aria-hidden className="size-5 shrink-0" />
                       {label}
                     </Link>
                   </li>
@@ -57,14 +57,14 @@ export function AccountLayout({ children }: { children: ReactNode }) {
                   {/* A full load: /auth/account sends the browser on to the account console of Keycloak. */}
                   {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- route handler, not a page: the catch-all app/[...path] matches every path, and /auth/* needs a full load */}
                   <a href="/auth/account" className={NAV_ITEM}>
-                    <UserCogIcon aria-hidden className="size-5" />
+                    <UserCogIcon aria-hidden className="size-5 shrink-0" />
                     Dane konta i usunięcie konta
                   </a>
                 </li>
                 <li>
                   <form method="post" action="/auth/logout">
                     <button type="submit" className={cn(NAV_ITEM, "cursor-pointer")}>
-                      <LogOutIcon aria-hidden className="size-5" />
+                      <LogOutIcon aria-hidden className="size-5 shrink-0" />
                       Wyloguj się
                     </button>
                   </form>

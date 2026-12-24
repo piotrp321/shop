@@ -26,8 +26,8 @@ Poza zakresem:
 - zdjęcia w mapie strony (rozszerzenie `image:`), kolejne strony listingu (`/<n>`, `/<ścieżka>/<n>`) i wyszukiwarka (`/szukaj/<fraza>`) w mapie;
 - logo graficzne w `Organization` (marka to znak słowny; D3);
 - przełącznik indeksowania środowiska demo (D6): decyzja o indeksowaniu publicznego demo należy do wdrożenia;
-- Lighthouse w CI (`@lhci/cli`, mediana z 3 przebiegów, blokuje tylko wynik SEO): LIGHTHOUSE (#289); decyzja
-  o blokujących LCP i CLS: #290.
+- Lighthouse w CI (`@lhci/cli`, mediana z 3 przebiegów, blokuje tylko wynik SEO, LCP i CLS nieblokujące):
+  LIGHTHOUSE (#289).
 
 ## Decyzje
 

@@ -286,7 +286,10 @@ export type CustomerOrder = components["schemas"]["CustomerOrder"];
 export type CustomerOrderStatus = components["schemas"]["CustomerOrderStatus"];
 export type CustomerInvoice = components["schemas"]["CustomerInvoice"];
 
-/** Why a call to the store's order history endpoints did not give data: `unauthorized` is a session that is over. */
+/**
+ * Why a call to the store's account endpoints did not give data: `unauthorized` is a session that is over or, for a
+ * 204 of an endpoint that answers a guest without an error (the own review), nobody signed in.
+ */
 export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthorized" | "not_found" | "failed" };
 
 async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
@@ -296,6 +299,7 @@ async function callAccount<T>(path: string, headers?: Record<string, string>): P
     switch (response.status) {
       case 200:
         return { status: "ok", data: (await response.json()) as T };
+      case 204:
       case 401:
         return { status: "unauthorized" };
       case 404:

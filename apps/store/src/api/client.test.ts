@@ -12,6 +12,7 @@ import {
   loadCustomerOrder,
   loadCustomerOrders,
   loadGuestOrder,
+  loadOwnReview,
   loadSearchSuggestions,
   loadCartSummary,
   placeOrder,
@@ -664,6 +665,12 @@ describe("the order history calls", () => {
 
     expect(await loadCustomerOrders()).toEqual(expected);
     expect(await loadCustomerOrder(ORDER)).toEqual(expected);
+  });
+
+  it("reports the 204 of the own review for a guest as signed out", async () => {
+    stubFetch(async () => new Response(null, { status: 204 }));
+
+    expect(await loadOwnReview(ORDER)).toEqual({ status: "unauthorized" });
   });
 
   it("reports a network error and a body that is not JSON as failed", async () => {

@@ -14,7 +14,7 @@ use Doctrine\DBAL\ParameterType;
  * exclusive session lock of a rebuild exclude each other.
  *
  * An asynchronous rebuild holds the lock only while it starts: it writes its active run under it. So both methods also
- * refuse while a run is active (docs/features/async-indexing/plan.md, "Dostosowanie do PERF-2B"); the run is read by a
+ * refuse while a run is active (docs/features/search/spec.md, "Zapisy w trakcie przebudowy"); the run is read by a
  * statement of its own after the lock is taken, so it sees a run committed before the lock was released.
  */
 final readonly class PostgresSearchIndexRebuildLock implements SearchIndexRebuildLock

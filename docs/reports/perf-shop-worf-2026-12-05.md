@@ -1,5 +1,8 @@
 # Wydajność sklepu na worf.pl po PERF-6 (2026-12-05)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Wdrożona rewizja: `main` 5d41e19e (promocja #1152: PERF-6, etapy 1–2 listingu z Elasticsearcha #1121 i #1126,
 FrankenPHP w trybie worker, cache ISR na tagach, 32 wątki PHP i 16 slotów wyszukiwania). Narzędzia pomiaru: 28224a55
 (`dirty_tools=0`; `load/` i `infra/k8s/scripts` takie jak na `develop` 750604d8). Dane: profil `server` (10 mln

@@ -45,6 +45,14 @@ describe("GET /api/reviews/[productId]", () => {
     expect(setup.requests).toEqual([{ method: "GET", path: API, search: "", authorization: "Bearer access-9" }]);
   });
 
+  it("answers a guest without a session cookie with 204, not an error, and does not ask the API", async () => {
+    const response = await read("");
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(setup.requests).toEqual([]);
+  });
+
   it("answers 404 for an id that is no UUID and does not ask the API", async () => {
     const response = await read(await signedIn(), "p1");
 

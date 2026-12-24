@@ -20,6 +20,10 @@
 #      <outdir>/exporters-real-sink.jsonl, exporters-real-alloy.log   as above
 #      <outdir>/exporters-real-sessions.txt   one line per group of sessions of shopdb (as Postgres sees them): usename|application_name|
 #                                             state|wait_event_type|wait_event|count
+#      <outdir>/exporters-real-connections.txt   one line per connection that came to Postgres over the network (from Alloy,
+#                                             not the psql of this script): <role> <database>. The query of the sessions
+#                                             leaves out the session that runs it (pid <> pg_backend_pid()), so the role of
+#                                             Alloy is read from the log of the connections, not from the series.
 #
 # Usage: exporters.sh <outdir>   (outdir inside TOOLS_CACHE; needs monitoring-render.sh to have run there)
 set -eu
@@ -131,7 +135,7 @@ start_sink "$sink_real" sink-real.jsonl "$network_real"
 postgres_image="$(yq '.images.postgres' < "$TOOLS_REPO/infra/k8s/charts/shop/values.yaml")"
 docker run -d --name "$postgres" --network "$network_real" --network-alias postgres.shop.svc.cluster.local \
   -v "$TOOLS_REPO/infra/postgres/init:/init:ro" -e POSTGRES_PASSWORD="$superuser_password" "$postgres_image" \
-  -c shared_preload_libraries=pg_stat_statements -c track_io_timing=on > /dev/null
+  -c shared_preload_libraries=pg_stat_statements -c track_io_timing=on -c log_connections=on > /dev/null
 psql_super() {
   docker exec -e PGPASSWORD="$superuser_password" "$postgres" psql -h localhost -U postgres -X -v ON_ERROR_STOP=1 "$@"
 }
@@ -174,8 +178,8 @@ run_alloy() {
 run_alloy "$alloy" "$network" config.alloy
 run_alloy "$alloy_real" "$network_real" config-real.alloy
 
-# Done when the control metric and every target (up) have arrived at the receiver, with the series of the exporter's own session
-# that the test checks (#1264: the first series of pg_stat_activity_count can come before it), or after 150 s.
+# Done when the control metric and every target (up) have arrived at the receiver, with the sessions of the real Postgres
+# (pg_stat_activity_count), or after 150 s.
 waited=0
 while [ "$waited" -lt 150 ]; do
   for container in "$alloy" "$alloy_real"; do
@@ -188,7 +192,7 @@ while [ "$waited" -lt 150 ]; do
   if grep -q '"alloy_build_info"' "$work/sink.jsonl" && grep -q '"job": "integrations/postgres"' "$work/sink.jsonl" &&
     grep -q '"job": "integrations/elasticsearch"' "$work/sink.jsonl" && grep -q '"job": "integrations/redis"' "$work/sink.jsonl" &&
     grep -q '"job": "shop/api"' "$work/sink.jsonl" && grep -q '"job": "shop/rabbitmq"' "$work/sink.jsonl" &&
-    grep '"pg_stat_activity_count"' "$work/sink-real.jsonl" | grep -q '"usename": "exporter"'; then
+    grep -q '"pg_stat_activity_count"' "$work/sink-real.jsonl"; then
     break
   fi
   sleep 1
@@ -198,6 +202,15 @@ done
 sleep 5
 docker logs "$alloy" > "$out/exporters-alloy.log" 2>&1 || true
 docker logs "$alloy_real" > "$out/exporters-real-alloy.log" 2>&1 || true
+# The role and the database of every connection from another host (log_connections: "connection received: host=…" and then
+# "connection authorized: user=… database=…", by the process id in brackets); the psql of this script and the init scripts of the
+# image connect from localhost or the socket ([local]).
+docker logs "$postgres" 2>&1 | awk '
+  /connection received: host=/ { match($0, /\[[0-9]+\]/); pid = substr($0, RSTART, RLENGTH); host = $0; sub(/.*host=/, "", host); sub(/ .*/, "", host)
+    if (host != "[local]" && host != "127.0.0.1" && host != "::1") remote[pid] = 1 }
+  /connection authorized: user=/ { match($0, /\[[0-9]+\]/); pid = substr($0, RSTART, RLENGTH)
+    if (pid in remote) { user = $0; sub(/.*user=/, "", user); sub(/ .*/, "", user); db = $0; sub(/.*database=/, "", db); sub(/ .*/, "", db); print user, db; delete remote[pid] } }
+' > "$out/exporters-real-connections.txt"
 if [ "$(docker inspect -f '{{.State.Running}}' "$alloy")" = true ]; then
   echo running > "$out/exporters-state.txt"
 else

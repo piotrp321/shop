@@ -56,7 +56,7 @@ final class ProfilesTest extends TestCase
         self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', $profiles->namespace);
         self::assertGreaterThan(0, $profiles->partSize);
         // The small profile has to span several parts, or the process count of the tests would not matter.
-        self::assertGreaterThanOrEqual(3, $profiles->partCount($profiles->get('small')->products));
+        self::assertGreaterThan(2 * $profiles->partSize, $profiles->get('small')->products);
     }
 
     public function testTheNamespaceIsNotTheOneOfTheSeedCatalog(): void
@@ -65,28 +65,6 @@ final class ProfilesTest extends TestCase
         $seed = Yaml::parseFile(\dirname(__DIR__, 3).'/fixtures/catalog.yaml');
 
         self::assertNotSame($seed['namespace'], $this->real()->namespace);
-    }
-
-    public function testPartCountRoundsUp(): void
-    {
-        $profiles = $this->real();
-        $size = $profiles->partSize;
-
-        self::assertSame(0, $profiles->partCount(0));
-        self::assertSame(1, $profiles->partCount(1));
-        self::assertSame(1, $profiles->partCount($size));
-        self::assertSame(2, $profiles->partCount($size + 1));
-    }
-
-    public function testAPartCoversAContiguousRangeAndTheLastOneIsShort(): void
-    {
-        $profiles = $this->real();
-        $size = $profiles->partSize;
-        $total = 2 * $size + 7;
-
-        self::assertSame([0, $size], $profiles->partRange(0, $total));
-        self::assertSame([$size, $size], $profiles->partRange(1, $total));
-        self::assertSame([2 * $size, 7], $profiles->partRange(2, $total));
     }
 
     public function testAnUnknownProfileIsRejectedWithTheKnownNames(): void

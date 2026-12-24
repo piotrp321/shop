@@ -701,7 +701,7 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   `crop-right`, `crop-top`, `crop-bottom`, `crop-center`, `mirror-crop-left`, `mirror-crop-right` albo
   `mirror-crop-center`, źródło to strona pliku `https://commons.wikimedia.org/wiki/File:…`, a licencja to `CC0 1.0`
   albo `Public domain`. Para `sourceId` i `variant` jest unikalna (to samo zdjęcie może wystąpić w wielu wariantach,
-  każdy wariant ma własny plik i sumę). Schemat jest zamknięty: nieznany klucz to błąd. Bez adresu bucketu i bez
+  każdy wariant ma własny plik i sumę), a wszystkie warianty jednego `sourceId` mają ten sam tekst alternatywny. Schemat jest zamknięty: nieznany klucz to błąd. Bez adresu bucketu i bez
   danych dostępu.
 - **Dostęp.** Dwa tokeny API R2 ograniczone do tego bucketu: zapis i odczyt dla wysyłki puli, tylko odczyt dla
   generatora. Endpoint, nazwa bucketu i klucze są w pliku użytkownika poza repo (domyślnie

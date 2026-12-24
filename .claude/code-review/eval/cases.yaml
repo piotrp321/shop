@@ -1,0 +1,322 @@
+cases:
+  - name: sha-33f29c57f
+    base: 72bb6ad6a490f7c2e2e63d6a9f7972e61a71f568
+    head: 33f29c57fff2bb30b8e97f0672a3e973e86dd290
+    expected_findings:
+      - file: tools/autofix/collector.py
+        line: 440
+        severity: important
+        summary: "source_gone() asks Sentry for an issue that left the unresolved list, but Sentry._get turns the 404 of an issue deleted (or merged) in Sentry into a CollectorError, which aborts the whole run. The GitHub issue stays open with the same record, so every later run hits the same 404 and the collector stops working for good."
+        failure_scenario: "Issue #812 tracks Sentry issue 4471002; someone deletes that issue in Sentry. On the next run it is missing from the unresolved list, source_gone() calls GET /issues/4471002/, Sentry answers 404, main() prints \"Przebieg przerwany: Sentry GET ...: HTTP 404\" and exits 1; no other issue is synced, closed or fixed, on this run and on every following one."
+      - file: tools/autofix/collector.py
+        line: 276
+        severity: important
+        summary: "rule_names() keeps only the groups named in RULE_GROUPS and returns an empty set when they are missing (a token that lost access, a renamed group), so active_alerts() matches nothing and sync_grafana() writes resolved_at into every open Grafana issue although the alerts still fire; when the group is back each alert counts as a new firing."
+        failure_scenario: "The group shop-orders is renamed to shop-orders-v2 in Grafana while alert OrdersStuck is firing (issue #640). The next run gets no rule names, marks #640 with resolved_at=now, and when the name is fixed the following run sees resolved_at set, treats it as a new firing and bumps fire_count from 1 to 2 although the alert never stopped."
+    source: "epic/observability-autofix, review fix 15ae1f7b7"
+  - name: sha-a0bb2aff2
+    base: 62e8a76d4c4cc7b7f950c9bdd6a1191c731b270c
+    head: a0bb2aff2770c715f12ed23bb4f75cefaaabf6fd
+    expected_findings:
+      - file: docs/features/ci/spec.md
+        line: 112
+        severity: important
+        summary: "The promotion recipe does not chain the merge of main with the push: when `git merge --no-ff origin/main` stops on a conflict nothing is committed, HEAD still equals origin/develop, the tree diff is empty and the candidate is pushed without the tip of main, contrary to D1/D6 and to the text below it (\"the candidate is not pushed\")."
+        failure_scenario: "main has hotfix commit abc123 that develop lacks and that conflicts in apps/api/composer.lock. A session runs the recipe: the merge reports a conflict, the next line finds no diff between origin/develop and HEAD and pushes promote/2026-12-18 = develop tip; the PR to main is opened and full CI is run on a candidate that lacks the hotfix and cannot be merged, while the conflicted working tree is left behind."
+    source: "epic/ash-v2-5, review fix d0a5e62cf"
+  - name: sha-be94739b5
+    base: 0e000c9c495cf2fc16cc2076024439c144909606
+    head: be94739b553af282336f1f8095596e7bc73f4d45
+    expected_findings:
+      - file: infra/keycloak/realms/shop.json
+        line: 23
+        severity: important
+        summary: "quickLoginCheckMilliSeconds 1000 turns on the separate Keycloak quick-login lock: two failed logins within one second lock the account for minimumQuickLoginWaitSeconds (60 s), not after 10 failures as docs/features/identity-hardening/spec.md states, so anyone can lock a customer or staff account with two requests a minute. The same value is in backoffice.json."
+        failure_scenario: "An attacker sends two wrong passwords for jan@example.test 300 ms apart; Keycloak locks the account for 60 s, and repeating the pair every minute keeps the real customer from logging in with the correct password."
+      - file: infra/k8s/scripts/server-bootstrap.sh
+        line: 88
+        severity: important
+        summary: "The guard that refuses opening the k3s API to every address only matches a prefix written as /0; the address pattern accepts two-digit prefixes, so 0.0.0.0/00 passes and ufw (which reads the prefix as a number) opens port 6443 to the whole internet."
+        failure_scenario: "An operator runs bootstrap with API_ALLOW_FROM='0.0.0.0/00'; both case checks pass, the script runs `ufw allow from 0.0.0.0/00 to any port 6443 proto tcp`, and the API server of k3s is reachable from any address."
+    source: "epic/security-final, review fix 1d167b54c"
+  - name: sha-eb72bd694
+    base: cbd11df787eaff1900c83661643292a47d8f0b58
+    head: eb72bd694d938c0502a1c0aa2e294079ed719cd2
+    expected_findings:
+      - file: apps/admin/src/categories/CategoryMoveDialog.vue
+        line: 72
+        severity: important
+        summary: "chooseParent resets the position to the end of the children on every combobox update, including when the staff member re-picks the parent that is already selected (CategoryCombobox re-emits the same value), so the current place opened by the dialog is lost and \"Przenieś\" becomes enabled with a command that moves the category to the end."
+        failure_scenario: "\"Namioty\" is 2nd of 5 children of \"Turystyka\"; the move dialog opens with parent \"Turystyka\" and position \"Za: Plecaki\". The staff member opens the parent combobox and clicks \"Turystyka\" again; the position jumps to \"Za: Śpiwory\" (the end) and pressing \"Przenieś\" moves \"Namioty\" to the last place although nothing was meant to change."
+    source: "epic/admin-categories-paces, review fix 02d571c95"
+  - name: sha-d6b163054
+    base: cbd11df787eaff1900c83661643292a47d8f0b58
+    head: d6b1630542459281d4ad344c404dd0660a31ee66
+    expected_findings:
+      - file: apps/admin/src/inventory/useStockList.ts
+        line: 73
+        severity: important
+        summary: "The `warehouse` address parameter is taken verbatim (parse: raw => raw) and sent as warehouseId, which the API refuses with 400 for anything that is not a UUID, so a damaged or hand-edited link turns the whole stock list into an error screen whose retry repeats the same 400, unlike the other list params that fall back on bad input."
+        failure_scenario: "A staff member opens /inventory?warehouse=WAW-1 (a warehouse code instead of its id); GET /api/v1/admin/stock?warehouseId=WAW-1 answers 400 \"Identyfikator magazynu musi być poprawnym UUID.\", the table is hidden, \"Spróbuj ponownie\" fails again and the filter shows \"Wybrany magazyn\"."
+      - file: apps/admin/src/views/InventoryView.vue
+        line: 171
+        severity: important
+        summary: "The \"Magazyn\" filter is filled from useWarehouses(), but its error and loading state are never shown: a failed GET /api/v1/admin/warehouses leaves a select with only \"Wszystkie\" and no message or retry, breaking the CLAUDE.md quality rule \"Stany: loading, empty i error dla każdego zapytania\"."
+        failure_scenario: "The warehouses request answers 503; the inventory screen shows the \"Magazyn\" select with just \"Wszystkie\", so the staff member cannot scope the list to \"WAW-1 — Warszawa\" and gets no hint that the list of warehouses failed or how to retry."
+    source: "epic/admin-inventory-paces, review fix 8665d7d9e"
+  - name: sha-32cc6fc17
+    base: cbd11df787eaff1900c83661643292a47d8f0b58
+    head: 32cc6fc17c46a64356d673fdacf1847d917484eb
+    expected_findings:
+      - file: apps/admin/src/views/ReviewsView.vue
+        line: 100
+        severity: important
+        summary: "The ratings summary is refreshed only after a successful decision; on a 409/404 conflict the list is reloaded with the other moderator's decision, but ratings.refresh() is not called, so the summary card shows counts and the average that no longer match the reloaded list."
+        failure_scenario: "Two moderators open the pending review of \"Kurtka zimowa\" (5 stars); A publishes it, B clicks \"Opublikuj\" and gets 409. B's list now shows the review as published, but the summary still says 120 published ratings, average 4.1, instead of 121 and 4.11, until the page is reloaded."
+    source: "epic/admin-reviews-paces, review fix e0ce9dbe3"
+  - name: sha-d398db2ce
+    base: bc76c58e3f386547565794d1c501feff3378370a
+    head: d398db2cee7367b3a6e70fc79060c6f3adf43be0
+    expected_findings:
+      - file: apps/admin/src/csv/ImportForm.vue
+        line: 90
+        severity: important
+        summary: "While a file is being sent, dragOver returns without event.preventDefault(), so the drop zone is no longer a drop target and a file dropped on it is handled by the browser, which opens the file in place of the panel and abandons the upload in progress instead of ignoring the drop."
+        failure_scenario: "A staff member uploads ceny.csv (40 MB, \"Wysłano 12 MB z 40 MB\") and drags stany.csv onto the drop zone; the browser navigates to file:///…/stany.csv, the admin SPA unloads and the multipart upload of ceny.csv is cut off."
+    source: "epic/admin-transfers, review fix 4819aa9cd"
+  - name: sha-5bf4b324d
+    base: 404d1d8411733116ff2e644a05797233045b68d4
+    head: 5bf4b324d7546c16a12fc7334e61b100c0adc584
+    expected_findings:
+      - file: apps/api/src/DemoData/Accounts/PersonDictionaries.php
+        line: 25
+        severity: important
+        summary: "GENERATOR_VERSION is bumped although the way a person or an account is drawn did not change (the extra addresses use their own Prng streams), and the version feeds the fingerprint inside every demo customer and staff UUID, so all ids change and diverge from the accounts already in Keycloak; this breaks the rule in its own comment (\"Bump it when the way a person or an account is drawn ... changes\") and forces the separate accounts reconciliation (demo-data spec W1)."
+        failure_scenario: "After the next generate on the demo server, customer 42 is customer:<new fingerprint>:42 in the orders while Keycloak still holds the old id; the data no longer matches the realm until `demo-data:accounts` re-imports about 1M customers and 500 staff accounts, an operation that needs separate owner consent."
+    source: "epic/customers-admin, review fix 260ad72f9"
+  - name: sha-8afe842e6
+    base: 9579dedeeb78c987bf5f5db822f83bb8029b7fb9
+    head: 8afe842e6da7bc1f75f0f1a6fa1acd7e3c1b594a
+    expected_findings:
+      - file: apps/store/src/components/QuantityStepper.tsx
+        line: 72
+        severity: important
+        summary: "The quantity input is controlled by `value` and its onChange drops an empty string and clamps every keystroke, so a customer cannot clear the field to type a new number: Backspace restores the old value and a typed digit is appended and clamped to max. This contradicts the component's own doc (\"goes back to the bounds when the field loses the focus\")."
+        failure_scenario: "A delivered line has requestableQuantity 3 and the field shows 1. The customer presses Backspace (the field snaps back to \"1\") and types \"2\"; the input becomes \"12\", is clamped to 3, and the request is sent for 3 pieces instead of 2."
+      - file: apps/store/src/account/OrderReturnRequests.tsx
+        line: 411
+        severity: important
+        summary: "The return request dialog has no Radix trigger, so when it closes without a submitted request (Anuluj, Escape, X) Radix's default onCloseAutoFocus focuses a null triggerRef and the keyboard focus falls to the body. This breaks the root CLAUDE.md quality rule \"po akcji focus według jednego wzorca, nigdy na body\" (WCAG applies to the store)."
+        failure_scenario: "A keyboard user tabs to \"Zgłoś zwrot lub reklamację\", presses Enter, then Escape; the dialog closes and the focus is on document.body, so the next Tab starts again from the top of the page instead of the button."
+    source: "epic/post-sale-store, review fix fd0f5ed8f"
+  - name: sha-812fedaf5
+    base: 20a843fe9b7294fb08e531c538e5c67f4dcc6745
+    head: 812fedaf54a95205fb40692065faf99b693400f0
+    expected_findings:
+      - file: apps/api/src/Backoffice/UI/Http/ProfileAvatarController.php
+        line: 29
+        severity: important
+        summary: "The avatar upload allows 10 MiB, but Caddy (and the ingress) only lift the 1 MiB body limit for /api/v1/admin/product-images, so any avatar over 1 MiB is refused with 413 before PHP and the panel shows the generic \"Nie udało się zapisać zdjęcia\" instead of saving or a 422 with the size rule."
+        failure_scenario: "A staff member uploads a 2.4 MB phone photo as the avatar; Caddy answers 413, the controller never runs, and the profile page says the photo could not be saved, although the documented limit is 10 MB."
+      - file: apps/admin/src/notifications/notifications.ts
+        line: 20
+        severity: important
+        summary: "DbalExportJobs::fail() emits the same ExportFinished notification as a completed export, and the panel renders export_finished as \"Twój eksport jest gotowy\", so the owner of a failed export is told the file is ready."
+        failure_scenario: "An orders export fails mid-way with the error \"Nie udało się zapisać pliku\"; the bell shows \"Twój eksport jest gotowy\", the staff member opens the exports list expecting a download and finds a failed job with no file."
+      - file: apps/admin/src/notifications/notifications.ts
+        line: 109
+        severity: important
+        summary: "markedRead only lowers the unread count when the notification is among the bell's last 10, but the /notifications page also marks older ones through store.markRead, so reading them there leaves the bell count unchanged until the next poll."
+        failure_scenario: "A member has 14 unread notifications; on the page of all they open the 12th one (not in the bell's recent 10); the API marks it read but the bell still shows 14 for up to 60 s."
+    source: "epic/staff-profile, review fix f2901f852"
+  - name: sha-b2f62b46c
+    base: e117445dda6805bd89d1fa37fe3b0a18c49e7e10
+    head: b2f62b46c0364247d02b2c7b81410b06bb0c37c1
+    expected_findings:
+      - file: apps/api/src/Customer/Domain/AddressBook.php
+        line: 50
+        severity: important
+        summary: "`defaultId ??= $id` makes any address added while the book has no default the new default, but remove() clears the default on purpose; spec D2 and the class doc say removing the default leaves the customer without one, so the next address added (by hand or saved from an order) silently becomes the default."
+        failure_scenario: "A customer with addresses A (default) and B removes A, leaving no default; later they place an order with \"Zapisz adres na koncie\" to a one-off address C; C becomes the default and is pre-filled in every next checkout."
+      - file: apps/store/src/checkout/CheckoutPage.tsx
+        line: 549
+        severity: important
+        summary: "Choosing a pickup point method fills the invoice details and sets wanted=true, but going back to a courier keeps them, so a courier order is sent with billingDetails the customer never asked for, or is refused with 422 on blank invoice fields when the form was still empty at the time."
+        failure_scenario: "A guest opens the checkout, clicks the pickup point method first (form empty, billing filled with empty name and address, wanted=true), then switches to the courier, fills contact and address and orders; the API answers 422 on billingDetails.name for an invoice they never wanted."
+      - file: apps/api/src/Ordering/Application/Command/PlaceOrderHandler.php
+        line: 199
+        severity: important
+        summary: "The address book write (which takes the customer's advisory lock) runs after the order is added, breaking the apps/api/CLAUDE.md rule for PlaceOrder (\"zamówienie zapisuje się na końcu\" and the documented lock order, which has no address book lock), so a lock or failure here comes after the order write instead of before it."
+        failure_scenario: "A signed-in customer places an order with saveAddress=true while their address book is being edited in another tab; the PlaceOrder transaction has already written the order and then waits on the address book's advisory lock, holding the cart, discount and stock locks it took earlier for the whole wait."
+    source: "epic/checkout-delivery, review fix f23be7da8"
+  - name: pr-1192
+    base: 9277b328b235181df35734313bb324620dff6fdf
+    head: 42d17b909e115dd3bea74bcabbc8e86bc28db51a
+    expected_findings:
+      - file: apps/store/instrumentation.ts
+        line: 3
+        severity: important
+        summary: "instrumentation.ts now statically imports readMetricsPort from observability/process-metrics, a module that imports node:http, node:perf_hooks and node:v8. Next.js also compiles instrumentation.ts for the Edge runtime, and Turbopack does not drop static imports used only inside the NEXT_RUNTIME === \"nodejs\" branch. The Edge instrumentation therefore fails to compile. Node-only code must be loaded with import() inside that branch, as the Sentry SDK already is."
+        failure_scenario: "A developer runs `make up` (STORE_MODE=dev) and opens http://localhost:3000/c/bieganie. Every request logs a compile error of the Edge instrumentation saying the Edge runtime does not support the Node.js module 'v8'. The dev store floods its log and each request pays for a failed compile."
+    source: fixed in PR 1359
+  - name: pr-1164
+    base: 692be7857a9d604714ebe00b63a92616be078c31
+    head: 2ae7abd76f431d493b05a25356422d89936cec10
+    expected_findings:
+      - file: infra/k8s/environments/prod/values.yaml
+        line: 204
+        severity: important
+        summary: "Two store-checkout replicas, each with a 500m CPU request instead of one at 200m, add 800m of requests. The deployment scenario (steady pods, the reindex Job, the release Jobs and one maxSurge pod per Deployment of the wave) then needs about 8.9-9.1 vCPU on the 8 vCPU node. This breaks the node budget rule (runtime-config Z1/Z2, enforced by infra/k8s/tests/budget.py), so the scheduler cannot place every pod."
+        failure_scenario: "A release is synced to worf.pl while make reindex runs. Wave 1 creates the surge pod of store (300m) after both store-checkout replicas already hold 1000m. Total requests reach ~8.9 vCPU of 8 allocatable. The surge pod stays Pending with \"Insufficient cpu\", and the rollout (and the Argo CD sync) hangs until someone frees CPU."
+    source: fixed in PR 1169
+  - name: pr-1038
+    base: 31ff68d79956683e212a7f8ff85d4442af9f73ad
+    head: d1032a6d522b62ae15b5782bea3b3bfac5ed4ed6
+    expected_findings:
+      - file: infra/k8s/scripts/measure.sh
+        line: 502
+        severity: important
+        summary: "The Job of the stage shop gets STORE_URL=http://store:3000 but no CHECKOUT_URL. load/lib/config.js then falls back to STORE_URL for every path in CHECKOUT_PATHS, so k6 sends cart, checkout, auth and /api/site traffic to the catalog pods. In production the ingress sends those routes to store-checkout, so the measurement of W5/W6 does not match how the cluster routes traffic."
+        failure_scenario: "`make -C infra/k8s measure MEASURE_STAGES=shop` drives 20 guest orders/s plus browse traffic. Every POST /api/checkout and GET /api/site lands on the 4 store replicas, which saturate, while store-checkout idles at 0.01 core. The report attributes the catalog slowdown and the checkout p99 to the wrong deployment, and capacity decisions are made on false numbers."
+    source: fixed in PR 1122
+  - name: pr-1326
+    base: f644c21c3c16533ca881d14a0857ed1702a061f8
+    head: 813dd74a3d873333c50a31717c41452dfb840edb
+    expected_findings:
+      - file: .github/workflows/ci.yml
+        line: 34
+        severity: important
+        summary: "ci.yml no longer runs for pull requests into develop (that level moved to quick.yml), but .github/scripts/ci-wait.sh still defaults to --workflow ci.yml. For a PR into develop it finds no run and exits 3 (\"no CI run\"). The CLAUDE.md rule says to wait for quick with `.github/scripts/ci-wait.sh <sha>`, and that rule now always fails."
+        failure_scenario: "A session opens PR #1330 into develop and runs `.github/scripts/ci-wait.sh 3f2a...` in the background as CLAUDE.md says. quick.yml runs and turns green, but ci-wait polls `gh run list --workflow ci.yml` for 300 s, then prints \"no CI run of pull_request ... the event may be lost (push again)\" and exits 3. The session pushes again or reports a lost event instead of seeing the green result."
+    source: fixed in PR 1332
+  - name: pr-1506
+    base: 8f709e1cb396cbef0c35bc27f4a86eaad54643c8
+    head: 5520c3846f6f0d9f3424562f66998ee1040a428a
+    expected_findings:
+      - file: infra/k8s/charts/shop/templates/00-alerts.yaml
+        line: 151
+        severity: important
+        summary: "PostgresExporterDown matches pg_up{job=\"shop/postgres\"}, but the series of Alloy's embedded prometheus.exporter.postgres carry job=\"integrations/postgres\" (the label exporters.sh and test_monitoring.py check at this HEAD; the job_name of the scrape does not replace it). absent(...) is therefore always true. The alert fires permanently while Postgres is ready, and it can never report a real exporter failure."
+        failure_scenario: "After the deploy, Postgres on worf.pl is healthy and pg_up{job=\"integrations/postgres\"} = 1. After 15 minutes PostgresExporterDown starts firing (\"Brak metryk Postgresa\") and never resolves. On-call learns to ignore it, so a real case where the exporter cannot connect (all 150 connections taken) goes unnoticed."
+    source: fixed in PR 1526
+  - name: pr-1062
+    base: be0ce6c95b7c9a97a065d5c96d26cfb4ac6522a5
+    head: a4b4b4da2894b42df25e8883e68bfe8f818262a9
+    expected_findings:
+      - file: infra/k8s/charts/shop/templates/network-policies.yaml
+        line: 11
+        severity: important
+        summary: "The postgres-clients policy admits only the api-image pods, keycloak and backup. The W13 Job of infra/k8s/scripts/measure.sh carries app.kubernetes.io/name=perf-measure and connects to Postgres (queue-check's init wait, demo-data:verify, app:messaging:check), so its connections are dropped. Every `make measure` run ends without W13 (exit 1)."
+        failure_scenario: "`make -C infra/k8s measure MEASURE_STAGES=shop` finishes the k6 stage on worf.pl and creates perf-measure-20261203-w13. Its init container loops on `nc -z postgres 5432`, which the policy drops, until activeDeadlineSeconds. The run records w13=failed (\"check could not run\"), so the order and stock consistency check (W13) of the load test is never verified."
+    source: fixed in PR 1161
+  - name: pr-1447
+    base: 9d4f6dcaed8700a3bd31d373e03fc4e9acf8f45b
+    head: 361bf01a2ce01dc8827df2ff69ba381ed3de16fb
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1447"
+    labels:
+      - answer: real
+        file: apps/api/fixtures/content.yaml
+        line: 39
+        summary: "Once the scheduled demo banner goes live on the home page, shoppers read \"Banner zaplanowany: pojawi się na stronie głównej za dwa tygodnie.\" That text is only true before the banner is visible, and \"Banner\" is the English spelling in a Polish UI text (Polish: \"Baner\"). Fix: give the scheduled banne… [+97 chars]"
+      - answer: not_worth_raising
+        file: apps/admin/src/views/PromotionFormView.vue
+        line: 766
+        summary: "The form no longer shows which category a category promotion is saved with whenever the category picker cannot display it. The removed \"Zapisana kategoria: {name}\" line was the only fallback: the picker is disabled and empty when the category tree fails to load (`nodes.length === 0`). Fix: keep the … [+96 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Pricing/Application/Command/PlanPromotionHandler.php
+        line: 65
+        summary: "Seeded promotions with startsInDays > 0 now get a delayed PromotionBoundaryReached start message. PricingReset deletes promotions on every reseed, but the messages already sitting on the delay queue stay there. Fix: check that the boundary handler ignores a promotion id that no longer exists without… [+70 chars]"
+  - name: pr-1448
+    base: bc76c58e3f386547565794d1c501feff3378370a
+    head: 9d4f6dcaed8700a3bd31d373e03fc4e9acf8f45b
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1448"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/UI/Http/SystemStatusController.php
+        line: 31
+        summary: "On a cluster where the API has no Sentry DSN, the \"Wersja aplikacji\" line never appears on the system screen. The controller reads `default::SENTRY_RELEASE`, but the chart sets that variable only inside `shop.sentryEnv`, which emits nothing when `sentry.dsn.api` is empty (the default in values.yaml)… [+175 chars]"
+  - name: pr-1336
+    base: 43345fde38810ea764bf7f444d7a96dd5558d657
+    head: aecf9ccb8d7ee7b35cd45257976bca621a086e05
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1336"
+  - name: pr-1492
+    base: 27c55d63a3fa3026eef52180cb5f5e9c4509b6f3
+    head: 35479ccb6d3f3707a6373aa13941c53f74f061f4
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1492"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Shared/Infrastructure/Http/Idempotency/AdminCreations.php
+        line: 57
+        summary: "A concurrent retry with the same key can get a 503 instead of waiting for the first request and getting 200. The waiting `INSERT … ON CONFLICT DO NOTHING` is one statement, so the `http` profile's 3 s `statement_timeout` (config/services.yaml:135) also limits the wait on the key's primary key. Any f… [+379 chars]"
+  - name: pr-1590
+    base: 240deba9730f9da4eb9421c70535b0b2429d1913
+    head: c1ec69738b801bf8210bfca721f1982c883428f3
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1590"
+    labels:
+      - answer: not_worth_raising
+        file: apps/store/src/catalog/load-listing.ts
+        line: 23
+        summary: "A listing's total, page count and 404 check now come from a separate facets response, so they can disagree with the page that is shown. The list and the facets are cached and purged separately in the API Varnish: `invalidateProducts` purges the list reads tagged `product-<id>` right away, but the fa… [+327 chars]"
+  - name: pr-1228
+    base: 083b48cbdc8425368e6bef8fb15f122dbfc4f493
+    head: 19a5c373899ab9b9186bdd8bbbaf34c7ff39c2c9
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1228"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/Catalog/Infrastructure/Search/ProductIndexDefinition.php
+        line: 300
+        summary: "A phrase typed without Polish characters still requires stop words that have diacritics, so 'kurtka juz' or 'buty moze' find nothing while 'kurtka już' finds kurtki. This happens in `folded_search` (and `polish_search`): `polish_stop` runs before `asciifolding`, and the plugin's list only has the di… [+328 chars]"
+  - name: pr-1535
+    base: ac963b7bd70d718a76564094baee6a35ac2d2ef8
+    head: 72bb6ad6a490f7c2e2e63d6a9f7972e61a71f568
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1535"
+    labels:
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Market.php
+        line: 197
+        summary: "New simulated reviews can copy the text of rejected or still-pending reviews, including ones real visitors wrote. reviewBody() samples review_product_review with no status filter, by UUID v5 customer only. Combined with the 96% auto-approval, rejected text comes back into the store. Fix: add `status… [+62 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Market.php
+        line: 884
+        summary: "lowStock checks each stock row (one per warehouse) on its own and returns the variant once per low row, without summing across warehouses. A variant with plenty of stock in the main warehouse but a low secondary row gets a delivery it does not need. A variant low in two warehouses gets two ReceiveSt… [+201 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/RunDemoTrafficCommand.php
+        line: 975
+        summary: "If the database connection drops during a run, the run carries on without its lock. The run takes a session advisory lock, then Attempts catches the connection error for one action. DBAL closes the connection and quietly reconnects for the next action, and the new session holds no lock. The run keep… [+265 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/DemoTraffic/Schedule.php
+        line: 301
+        summary: "The simulator moderates reviews that real visitors write. moderations() picks every pending review whose customer_id is a UUID v5 and approves 96% of them. It has no demo/untouched filter, and visitors can sign in to the generated customer accounts (Shopper says so: 'A demo customer someone signed i… [+160 chars]"
+  - name: pr-1469
+    base: 907193ce3fc16d86151898490996f21e96fe8eb0
+    head: 51ac5f7b68300bfd2d607a9f30116bf557da59dc
+    expected_findings: []
+    source: "healthy control: no later fix found in lines added by PR 1469"
+    labels:
+      - answer: not_worth_raising
+        file: apps/admin/src/staff/useNewStaffForm.ts
+        line: 49
+        summary: "If a save of the new-account form fails partway, the user can end up unable to create that account at all. The Idempotency-Key is made once per opened form. If the user changes any field after a 503 or a lost response (the marker is already committed and the Keycloak account may exist), the next sav… [+328 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Access/StaffDominance.php
+        line: 42
+        summary: "Every staff access operation now waits behind Keycloak's response time. The target account is fetched from Keycloak (accounts->find) after lockWrites(), which is the global advisory lock for all access changes; before this change it was read before the lock. createAccount also calls sendInvitation (… [+287 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Query/ListStaffAccountsHandler.php
+        line: 90
+        summary: "With `sort=-lastName`, accounts without a last name come first, not last. The null-last rule is computed inside the comparator, and `return $descending ? -$order : $order` then flips it along with everything else. The OpenAPI text and the docblock both say accounts without a last name are always las… [+118 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Application/Staff/StaffAccountCommands.php
+        line: 166
+        summary: "Account creation can get stuck with no way out, even when the same request is retried. createAccount creates the Keycloak account first. Only after that does it re-check the actor's permissions, the roles and assertMayGive under the lock. If any of those checks fails between start() and create(), th… [+275 chars]"
+      - answer: not_worth_raising
+        file: apps/api/src/Backoffice/Infrastructure/Staff/KeycloakStaffAccounts.php
+        line: 256
+        summary: "The list and the detail view can disagree on whether an account is a superadministrator or exempt from TOTP. `all()` now reads both flags from `holdersOf()`, i.e. `/roles/{role}/users`, which returns only direct holders. The old `page()` and `find()` read composite realm mappings (`sendRolesOf`). So… [+358 chars]"
