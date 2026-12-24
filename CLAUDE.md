@@ -8,7 +8,8 @@ techniczną. Przed planowaniem funkcji przeczytaj `docs/vision.md`. Decyzje o sp
 
 ## Język i komunikacja
 
-- Dokumentacja, specyfikacje i rozmowa po polsku; kod, komentarze i commity po angielsku.
+- Dokumentacja, specyfikacje i rozmowa po polsku; kod, komentarze i commity po angielsku. Wyjątek: `README.md`
+  (z sekcją „Po polsku”) i `docs/ash-case-study.md` są po angielsku, jako wizytówka projektu.
 - Jedna decyzja na wiadomość, kilka zdań, z rekomendacją. Research na życzenie, do 2 minut. Krótka wiadomość przy
   zdarzeniu (otwarty PR, blokada, gotowe do merge'a), przed długą operacją przewidywana godzina końca. Godzinę
   bierzesz z zegara hosta (`date`) tuż przed jej podaniem: kontenery, testy i CI pokazują UTC.
