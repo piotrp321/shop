@@ -19,11 +19,18 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   kontrola po operacji i poranny raport.
 - Agent zmienia reguły repozytorium (rulesety, środowiska, workflowy wdrożeniowe). Chroni brak aktorów bypass
   w rulesetach zakazu usuwania i force-pusha i zasada w `CLAUDE.md`.
+- Treść telemetrii (Sentry, Grafana) steruje sesją naprawczą autofix: DSN-y są jawne, więc każdy może wysłać do Sentry
+  zdarzenie o dowolnej treści. Chronią rekord budowany skryptem z pól o wzorcach i nazw z oparciem w deklaracjach
+  kodu aplikacji (wzorzec sam przepuszcza zdanie zapisane identyfikatorami), potwierdzenie w Loki wiążące pole
+  `correlation_id` z klasą wyjątku linii API i bramka R1 (`autofix <nr>`), która przyjmuje tylko issue kolektora
+  (`docs/features/observability-autofix/spec.md`).
 
 ## Decyzja
 
 - **R1. Bramka pochodzenia.** `tools/agent-security/github_trust.py` to jedyne miejsce, w którym skrypty i skille pobierają
-  treść issues, PR i komentarzy dla agentów (CLI `issues`, `issue`, `prs`, `comments` z `--repo` i moduł `Gate` do importu).
+  treść issues, PR i komentarzy dla agentów (CLI `issues`, `issue`, `prs`, `comments`, `autofix` z `--repo` i moduł `Gate`
+  do importu). `autofix` przyjmuje tylko issue kolektora autofix (autor `github-actions[bot]`) i zwraca sam rekord po
+  ponownej walidacji.
   Zaufany autor to konto z `role_name` `admin`, `maintain` albo `write` z `gh api repos/<repo>/collaborators/<login>/permission`;
   `404`, `read`, `triage`, inne role, boty, `ghost` i brak autora są niezaufane. Rekord niezaufany ma tylko `number`,
   `author`, `url` i `trusted: false`. Komentarze są oceniane każdy po swoim autorze. Błąd `gh` albo nieoczekiwana odpowiedź
@@ -76,6 +83,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 
 - Wdrożenie poza trybem nocnym przez agenta (pomyłka albo prompt injection): GitHub go nie blokuje, bo środowisko
   `production` nie wymaga zatwierdzenia. Chroni zasada w `CLAUDE.md`; wdrożyć da się tylko czubek `main`.
+- Sesja naprawcza autofix w chmurze działa jako `piotrp321`, z tym samym bypassem merge'a (`current_user_can_bypass`
+  `pull_requests_only` dla `develop-merge` i `main-merge`) i pełną siecią środowiska `autofix`. Przed merge'em chroni
+  zasada w `CLAUDE.md` i skillu `autofix`, nie GitHub; sekretów i konektorów konta sesja nie ma.
 
 ## Zalecenia dla użytkownika
 

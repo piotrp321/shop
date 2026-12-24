@@ -168,6 +168,7 @@ uzupełnianie plików obejmuje też sesje, które go nie uruchomiły:
   z Prometheusa, czas pracy, czas realizacji i kompakcje z transkryptu. Sesja bez pliku (trwająca, przed pierwszym
   końcem sesji po jej starcie) jest w wierszu „(bez pliku sesji)”. Kwota USD to wycena zużycia według cennika API,
   którą liczy klient; przy abonamencie nie jest rachunkiem, a rzeczywistego kosztu telemetria nie zna.
+  Te same pliki i wycenę czyta sesja Claude Code przez serwer MCP `ash-metrics` (`docs/features/ash-mcp/spec.md`).
   Liczniki mają trzy źródła żądań w etykiecie `query_source`: `main`, `subagent` i `auxiliary` (żądania, które klient
   wysyła sam: kompaktowanie, tytuły, podpowiedzi promptów); dashboard „ASH: sesje” pokazuje każde osobno.
 - **Zgodność:** nikt nie sprawdza jej ręcznie. Zgodność tokenów z transkryptem i sesje bez telemetrii pokazują panele

@@ -132,11 +132,11 @@ final class RedisRateLimitTest extends WebTestCase
         $started = hrtime(true);
         self::assertSame(422, $this->placeFrom($client, self::randomAddress()), 'the request passes, not 500');
 
+        self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
         self::assertNull(InterruptibleStorage::$beforeFetch, 'the counter was read after the lock');
         self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, (hrtime(true) - $started) / 1e9);
         self::assertTrue($logs->hasWarningThatContains('Failed to fetch key'), 'the counter fails open');
         self::assertTrue($logs->hasWarningThatContains(self::RELEASE_FAILED), 'the release warns');
-        self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
     }
 
     public function testTheLockAndTheCounterOfARequestShareOneConnection(): void

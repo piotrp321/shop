@@ -5,7 +5,8 @@ wydajności w każdym epiku osobno. Mapping jest `dynamic: strict`, więc każda
 przebudowa i ponowny pomiar.
 
 Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
-tylko według zasad planu, ostateczne zamrożenie w #781. Tabela pól jest opisem dokumentu; działanie dzisiejszych
+tylko według zasad planu. Program wydajności (#781) zakończył się 2026-12-23 bez zmiany mappingu, z indeksem na
+4 shardach (`docs/features/performance-program/spec.md`, „Wynik programu”). Tabela pól jest opisem dokumentu; działanie dzisiejszych
 zapytań opisuje `docs/features/search/spec.md`, a zapytania Z5–Z9 epiku #1213 `docs/features/search-completeness/spec.md`.
 
 Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,

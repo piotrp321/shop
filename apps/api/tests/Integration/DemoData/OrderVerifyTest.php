@@ -310,6 +310,16 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The unit price of a line is not the effective price of its variant at the placement: '.$number);
     }
 
+    public function testItListsAWrongPriceOnTheLastLineOfTheLastOrder(): void
+    {
+        $this->allSteps();
+        // The lines are checked as their rows stream in: the last one is checked after the last row.
+        $number = $this->text($this->connection()->fetchOne('SELECT number FROM ordering_order ORDER BY number DESC LIMIT 1'));
+        $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 100, unit_net = unit_net + 100 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND position = (SELECT max(position) FROM ordering_order_line WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?))', [$number, $number]);
+
+        $this->assertViolation('The unit price of a line is not the effective price of its variant at the placement: '.$number.'; 1 in all.');
+    }
+
     public function testItListsALineInAPromotionWithoutItsCopy(): void
     {
         $this->allSteps();

@@ -1,5 +1,5 @@
 // One path of the shop that writes, alone, at a constant rate below saturation: the rows cart and checkout of the unit cost
-// (load/unit-cost.sh, docs/features/performance-program/plan.md, "Koszt jednostkowy"). The store pages read with baseline.py and
+// (load/unit-cost.sh, docs/features/performance-program/spec.md, "Koszt jednostkowy"). The store pages read with baseline.py and
 // the panel with panel.js; this script only adds the flows of lib/flows.js that change a cart.
 //
 //   UNIT_FLOW (required)   cart: add one unit, read the cart (/api/cart) and its page (/cart) of a new guest cart (W5);

@@ -22,6 +22,11 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
 3. **Przegląd** (D9): jeden `/code-review` całego epiku na `medium` (`high` przy rzeczywiście ryzykownej zmianie),
    wykonany przez niezależnego subagenta w świeżym kontekście zamiast sesji autora; po poprawkach najwyżej przegląd
    diffu poprawek; `verifier` na Sonnecie tylko przy ryzykownej zmianie.
+   Skuteczność przeglądu mierzy eval na znanych błędach repo (`docs/features/review-eval/spec.md`): wbudowany
+   `claude code-review eval` recenzuje na `medium` zmiany sprzed poprawki (błędy znalezione przeglądem przed merge'em
+   i błędy, które uciekły do `develop`) oraz zdrowe PR-y, a sędzia liczy recall i fałszywe alarmy; wynik w
+   `docs/reports/review-eval-<data>.md`. Zmiana poziomu przeglądu, modelu albo `REVIEW.md` przechodzi przez dwa
+   przebiegi evalu bez zmian i porównanie (`make review-eval`), zanim zmieni tę zasadę.
 4. **Migracje** (D1): tylko schematu, potem regeneracja danych demo; bez backfilli i zgodności wstecznej.
    Migrację, której nie ma jeszcze w `develop`, poprawia się na gałęzi epiku, bez migracji naprawczej.
 5. **CI** (D5, D6): szybkie `quick` dla PR do `develop`, także epiku; pełne CI obowiązkowe dopiero przed wydaniem na
@@ -61,7 +66,9 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
     robocza, bez niej gałąź samej sesji; sesja bez własnej gałęzi roboczej, uruchomiona przez sesję epiku, liczy się
     do tego epiku, a każda inna zostaje osobno. Epik, projekt, czas i kompakcje pochodzą z transkryptu. Zapis robi
     `make session-end`, a zgodność z transkryptem pokazują panele Grafany. Kwota w telemetrii to wycena według cennika
-    API, nie rachunek. Sesja telemetrii nie sprawdza (`docs/features/telemetry/spec.md`).
+    API, nie rachunek. Sesja telemetrii nie sprawdza (`docs/features/telemetry/spec.md`). Sesja czyta metryki epików
+    (czas, tokeny, subagenty, wycena, porównanie wersji ASH) narzędziami serwera MCP `ash-metrics`, który tylko czyta
+    (`docs/features/ash-mcp/spec.md`).
 13. **Twarde granice** zostają technicznie wymuszone: CI z rulesetami, bramka pochodzenia treści z GitHuba
    ([`agent-security.md`](agent-security.md)), sekrety środowisk, merge i wdrożenie po stronie właściciela poza
    trybem nocnym (D13), bez Auto-fix, `/ship` i `/steward`.
@@ -69,6 +76,11 @@ decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają
 **Backlog** to GitHub Issues: etykiety `epic`, `bug`, `ux`, `tech-debt`; pole „Backlog” `app` albo `ash`; zgłoszenie
 agenta ma etykietę `agent` i czeka na triage właściciela; zgłoszenie z brakami dostaje `needs-info` (formularze
 w `.github/ISSUE_TEMPLATE/`). Kolejność ustala właściciel na tablicy „Backlog sklepu”.
+
+**Autofix** (`docs/features/observability-autofix/spec.md`): błędy Sentry i alerty Grafany zakłada jako issues
+z etykietami `bug`, `agent`, `autofix` kolektor w GitHub Actions (skrypt bez modelu), a potwierdzony błąd API dostaje
+sesję Claude Code w chmurze (skill `autofix`). To jedyna sesja uruchamiana bez właściciela: kończy się na PR do
+`develop` z zielonym `quick` albo diagnozie z `needs-info`, bez `/session-end`; merge robi właściciel jak przy każdym PR.
 
 ## Uzasadnienie
 
@@ -88,6 +100,8 @@ zapaść przed wydaniem tokenów.
 ## Konsekwencje
 
 - Jakość poza CI zależy od instrukcji i jednego przeglądu; regres widać w poprawkach po merge'u.
+- Przegląd na `medium` łapie część znanych błędów, nie wszystkie (`docs/reports/review-eval-2026-12-23.md`: 8 z 25,
+  w tym 4 z 6 błędów, które uciekły do `develop`), więc gwarancje pilnują testy i CI, a nie sam przegląd.
 - Sesja w worktree aplikacji desktopowej czyta skille, agentów, hooki i `.claude/settings.json` z głównego
   checkoutu: zmiana działa po jego aktualizacji i od razu dla wszystkich sesji. Hook dostaje katalog worktree sesji
   w polu `cwd` wejścia. Główny checkout na innej gałęzi niż `develop` albo z lokalną zmianą kolidującą z `develop`

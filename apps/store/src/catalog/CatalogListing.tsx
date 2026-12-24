@@ -1,6 +1,7 @@
 import { PackageSearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { SectionHead } from "@/components/SectionHead";
+import { formatCount } from "@/reviews/format";
 import { ActiveFilters, activeFilterCount } from "./ActiveFilters";
 import { type BreadcrumbItem, Breadcrumbs } from "./Breadcrumbs";
 import { EmptyResults } from "./EmptyResults";
@@ -100,12 +101,12 @@ export function CatalogListing({
 
 /** „Wyniki 1–24 z 120”: the products of this page among all of them; „Brak wyników” without any. */
 export function resultsText(page: number, perPage: number, shown: number, total: number): string {
-  return shown === 0 ? "Brak wyników" : `Wyniki ${resultsRange(page, perPage, shown)} z ${total}`;
+  return shown === 0 ? "Brak wyników" : `Wyniki ${resultsRange(page, perPage, shown)} z ${formatCount(total)}`;
 }
 
 function resultsRange(page: number, perPage: number, shown: number): string {
   const first = (page - 1) * perPage + 1;
-  return `${first}–${first + shown - 1}`;
+  return `${formatCount(first)}–${formatCount(first + shown - 1)}`;
 }
 
 /** The same text with the range in bold ink, as „Showing 1–24 of 24” of the template. */
@@ -113,7 +114,7 @@ function ResultsText({ page, perPage, shown, total }: { page: number; perPage: n
   if (shown === 0) return "Brak wyników";
   return (
     <>
-      Wyniki <strong className="font-bold text-foreground">{resultsRange(page, perPage, shown)}</strong> z {total}
+      Wyniki <strong className="font-bold text-foreground">{resultsRange(page, perPage, shown)}</strong> z {formatCount(total)}
     </>
   );
 }

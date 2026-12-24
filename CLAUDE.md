@@ -8,7 +8,8 @@ techniczną. Przed planowaniem funkcji przeczytaj `docs/vision.md`. Decyzje o sp
 
 ## Język i komunikacja
 
-- Dokumentacja, specyfikacje i rozmowa po polsku; kod, komentarze i commity po angielsku.
+- Dokumentacja, specyfikacje i rozmowa po polsku; kod, komentarze i commity po angielsku. Wyjątek: `README.md`
+  (z sekcją „Po polsku”) i `docs/ash-case-study.md` są po angielsku, jako wizytówka projektu.
 - Jedna decyzja na wiadomość, kilka zdań, z rekomendacją. Research na życzenie, do 2 minut. Krótka wiadomość przy
   zdarzeniu (otwarty PR, blokada, gotowe do merge'a), przed długą operacją przewidywana godzina końca. Godzinę
   bierzesz z zegara hosta (`date`) tuż przed jej podaniem: kontenery, testy i CI pokazują UTC.
@@ -68,7 +69,8 @@ czytasz log, zamiast uruchamiać polecenie drugi raz.
   skalę). Najpierw natywne możliwości technologii i Claude Code; bez własnego schedulera, orkiestratora i frameworka,
   hooki tylko z `.claude/settings.json` (nowy za zgodą właściciela). Klocek techniczny istnieje raz. Bez
   refaktoryzacji kodu niezwiązanego z zadaniem.
-- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Model i effort sesja dobiera i ustawia sama na starcie
+- **Koszt:** domyślnie wariant oszczędny bez utraty jakości. Koszt, czas i tokeny epików czytasz narzędziami serwera MCP
+  `ash-metrics` (`docs/features/ash-mcp/spec.md`). Model i effort sesja dobiera i ustawia sama na starcie
   zadania, także odziedziczone po poprzednim zadaniu albo sesji uruchamiającej: `medium`, a `high` dla trudnego
   zadania (gwarancje, współbieżność, diagnoza bez znanej przyczyny); wybór z jednym zdaniem uzasadnienia podaje w
   pierwszej wiadomości. Sesja, która uruchamia inną sesję albo subagenta, podaje model i effort jawnie.
@@ -147,6 +149,9 @@ bezpieczeństwa i formularzy obowiązuje w pełni. To nie jest zgoda na kasowani
   autora bez prawa zapisu wyłącznie numer, autor i link. Model zagrożeń: `docs/adr/agent-security.md`. Auto-fix
   aplikacji, `/ship` i `/steward` nie są używane: dostarczają komentarze z PR z pominięciem tej bramki.
 - Backlog: GitHub Issues, kolejność na tablicy „Backlog sklepu” (etykiety: `docs/adr/agentic-software-house.md`).
+- Issues z etykietą `autofix` zakłada kolektor (`docs/features/observability-autofix/spec.md`). Sesja naprawcza
+  w chmurze działa wyłącznie według skilla `autofix`: kończy na PR do `develop` albo diagnozie z `needs-info`, nie
+  merguje i nie dotyka serwera (także nocą), a jej PR nie zmienia `.github/`, `.claude/`, `tools/` ani `infra/k8s/`.
 
 ## Gałęzie, CI, merge
 

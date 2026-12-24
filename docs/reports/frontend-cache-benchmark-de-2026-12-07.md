@@ -1,5 +1,8 @@
 # Benchmark wariantów cache HTML sklepu D i E (2026-12-07)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Pomiar wariantów D i E ze specyfikacji `docs/features/frontend-cache/spec.md` („Warianty D i E”, CC1–CC6) w
 formacie i jednostkach raportu [A/B/C](frontend-cache-benchmark-2026-12-07.md), żeby dało się zestawić A–E. Stos
 lokalny z danymi profilu `server` (10 mln produktów). Na worf.pl nic nie wdrażano i nie zmieniano kodu wariantów.
@@ -12,7 +15,7 @@ lokalny z danymi profilu `server` (10 mln produktów). Na worf.pl nic nie wdraż
 | Skrypty k6 | `load/` z `fad9fa70`: nagłówek `Next-Router-State-Tree` z maską `16` zamiast `true`. W D/E stary nagłówek dawał 500 na każdym RSC MISS; w A/B/C trasy były statyczne i Next go nie czytał, więc tamte wyniki są ważne |
 | Ruch | `TRAFFIC=realistic`, ta sama pula 1 mln stron co A/B/C (`LOAD_SEED=1`), `RSC_NAVIGATION_SHARE=0.6`, k6 zawsze na `http://varnish`, `CHECKOUT_URL=http://store:3000`, `API_URL=http://api` |
 | Dane i maszyna | jak w raporcie A/B/C: stos `perf-server`, Intel i9-9880H, VM Dockera 16 CPU / 31 GiB, brak limitów CPU w compose (limit wszystkich replik razem: brak, VM 16 CPU) |
-| Materiał | [`frontend-cache-benchmark-de-2026-12-07/`](frontend-cache-benchmark-de-2026-12-07/): `results/` (podsumowania przebiegów), `diag/` (koszt renderów, profile CPU, test tagów), `scripts/` |
+| Materiał | `frontend-cache-benchmark-de-2026-12-07/`: `results/` (podsumowania przebiegów), `diag/` (koszt renderów, profile CPU, test tagów), `scripts/` |
 
 Wszystkie przebiegi są porównawcze: k6 działał na tej samej maszynie co stos.
 

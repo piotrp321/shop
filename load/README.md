@@ -72,7 +72,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
   (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
   zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane
-  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/features/frontend-cache/plan.md`).
+  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/adr/storefront-framework.md`).
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
@@ -409,7 +409,7 @@ ze skalą 1).
 
 ## Koszt jednostkowy
 
-Program wydajności (`docs/features/performance-program/plan.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
+Program wydajności (`docs/features/performance-program/spec.md`, „Koszt jednostkowy”): ile zasobów stosu kosztuje jedna
 odsłona każdej ścieżki. `unit-cost.sh` uruchamia wiersze po kolei w kolejności tabeli niżej (niezależnie od kolejności `UNIT_ROWS`), każdy w stałym tempie `UNIT_RATE` (10/s) przez
 `UNIT_SECONDS` (90 s), daleko od nasycenia, i przed oraz po wierszu zapisuje liczniki stosu. Wynik to różnica liczników
 podzielona przez liczbę odsłon, po odjęciu tła: wiersz `idle` (ten sam czas bez ruchu) daje tempo każdego licznika na

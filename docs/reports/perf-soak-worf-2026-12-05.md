@@ -1,5 +1,8 @@
 # Przebieg `soak` (W14) na worf.pl po promocji 2026-12-05
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Wdrożona rewizja: `main` 795f9af2 (promocja #1197: Next 16.5.0 i P3–P5 sklepu, podział zapytania listingu frazy #1185,
 nowe metryki #1192, limit pamięci Elasticsearcha 8Gi). Narzędzia pomiaru: rewizja d401c297 (`dirty_tools=0`; `load/`
 i `infra/k8s/scripts` takie jak w 795f9af2). Dane: profil `server` (10 mln produktów, 5 025 861 zamówień). Przebieg

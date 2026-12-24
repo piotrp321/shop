@@ -1,5 +1,8 @@
 # PERF-4 #992: połączenie limiterów z Redisem na phpredis 6.4.0RC1 (2026-11-30)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Obraz `prod` mierzony w §4–§6: `n992-api-prod:b4e4ff01`, zbudowany z gałęzi `claude/992-limiter-redis` przed
 przebazowaniem na `main`. Kod API tej rewizji jest równy commitom `a828497e`–`1e8ef749` gałęzi; późniejsze commity
 PR-a zmieniają tylko treść ostrzeżenia o braku połączenia, testy i dokumentację. Raport dotyczy

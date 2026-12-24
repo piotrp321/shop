@@ -1,5 +1,8 @@
 # Kompleksowy audyt wydajności projektu Shop (2026-11-25)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Niezależny audyt całego systemu na `main` `2b4258c7`: analiza kodu i konfiguracji przez ośmiu niezależnych audytorów
 (subagentów), pomiary na lokalnym stosie `medium`, metryki Grafana Cloud serwera worf.pl (tylko odczyt) i końcowa
 krytyczna weryfikacja wniosków. Bez zmian w kodzie, workflow ASH, epikach i na worf.pl.

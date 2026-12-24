@@ -7,7 +7,7 @@ jest restartowany, a awarię widać w istniejących narzędziach (Grafana Cloud,
 mechanizmy i istniejące komponenty, bez nowych usług, dashboardów i procedur.
 
 **Źródła:** `docs/reports/app-audit-2026-11-18.md` (OPS-GUARDS, APP-OBSERVABILITY, PITR),
-`docs/reports/performance-audit-2026-11-18.md` (R2, R8; w gicie, `b09594351`),
+audyt wydajności z 2026-11-18 (R2, R8; tylko w historii gita, commit `b09594351`),
 `docs/reports/security-audit-2026-11-18.md` (SA-19, SA-39).
 
 **Stan:** zaimplementowane według decyzji właściciela z 2026-12-12 (D1–D19); D18 czeka na nowy serwer (runbook).

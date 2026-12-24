@@ -399,7 +399,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 
 - Pomiar obciążenia k6 na serwerze (cel `measure`, zamówienia z pomiaru, wyniki): etap 2, na CronJobie `load`.
 - Zmiana zasobów i ustawień Postgresa i Elasticsearcha w `prod`: po raportach z serwera.
-- Poprawki wydajności listingu, wyszukiwarki i panelu przy dużym katalogu: epiki z tablicy (#781).
+- Poprawki wydajności listingu, wyszukiwarki i panelu przy dużym katalogu: program wydajności, zakończony 2026-12-23
+  (`docs/features/performance-program/spec.md`, „Wynik programu”).
 - Pomiar `full` na k3d: odłożony (U1).
 - Stały SealedSecret puli zdjęć (U5).
 

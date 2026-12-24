@@ -41,7 +41,7 @@ final class PhotoManifestTest extends TestCase
     public function testTheSameSourceIdWithDifferentVariantsIsAllowed(): void
     {
         $manifest = $this->valid();
-        $manifest['files'][1] = self::changed($manifest['files'][1], ['sourceId' => 'commons:129176897', 'variant' => 'mirror-crop-left']);
+        $manifest['files'][1] = self::changed($manifest['files'][1], ['sourceId' => 'commons:129176897', 'variant' => 'mirror-crop-left', 'alt' => 'Biegacz na asfaltowej drodze']);
 
         $parsed = PhotoManifest::fromYaml(Yaml::dump($manifest), self::GROUPS);
 
@@ -159,6 +159,7 @@ final class PhotoManifestTest extends TestCase
         yield 'a file differing only in case' => [[], [], ['file' => 'RUN-ROAD-001.JPG'], 'files[1].file: duplicate'];
         yield 'a duplicated sum' => [[], [], ['sha256' => str_repeat('a', 64)], 'files[1].sha256: duplicate'];
         yield 'a repeated pair of the source id and the variant' => [[], [], ['sourceId' => 'commons:129176897', 'variant' => 'original'], 'files[1].sourceId: duplicate'];
+        yield 'another alt of the same photo' => [[], [], ['sourceId' => 'commons:129176897', 'variant' => 'mirror'], 'files[1].alt: differs'];
         yield 'a credential variable in a text' => [[], ['alt' => 'DEMO_PHOTOS_SECRET_ACCESS_KEY=abc'], [], 'DEMO_PHOTOS_'];
     }
 

@@ -1,5 +1,8 @@
 # Benchmark wariantów cache HTML sklepu A/B/C (2026-12-07)
 
+> Surowe dane i skrypty pomiaru, których nic poza raportem nie cytuje, usunięto z repozytorium 2026-12-22; są w historii
+> gita (commit `67f69761a`).
+
 Porównanie trzech wariantów cache stron katalogu ze specyfikacji `docs/features/frontend-cache/spec.md`
 (gałąź `perf/frontend-cache-c`). Mierzone na lokalnym stosie z danymi profilu `server` (10 mln produktów).
 Niczego nie wdrażano na worf.pl, w kodzie nie było zmian.
@@ -13,7 +16,7 @@ Niczego nie wdrażano na worf.pl, w kodzie nie było zmian.
 | Adresy k6 | A: `STORE_URL=http://store:3000`; B i C: `STORE_URL=http://varnish`; wszędzie `CHECKOUT_URL=http://store:3000`, `API_URL=http://api` |
 | Dane | stos compose `perf-server`: 10 000 191 produktów, indeks 40 mln dokumentów Lucene, 1 shard; Elasticsearch ze stertą 2 GiB, Postgres z `shared_buffers` 1 GB (nadpisanie lokalne jak w `prod`) |
 | Maszyna | Intel Core i9-9880H, Docker Desktop: VM 16 CPU, 31 GiB; poza pomiarem na Dockerze nic nie działało; brak limitów CPU w compose (te same dla wszystkich wariantów) |
-| Materiał | [`frontend-cache-benchmark-2026-12-07/`](frontend-cache-benchmark-2026-12-07/): `results/` (podsumowanie każdego przebiegu), `scripts/` (skrypty pomiaru) |
+| Materiał | `frontend-cache-benchmark-2026-12-07/`: `results/` (podsumowanie każdego przebiegu), `scripts/` (skrypty pomiaru) |
 
 ## Wnioski
 

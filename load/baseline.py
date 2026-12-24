@@ -40,7 +40,7 @@ the p99 of a row rests on 1000 full samples (1000+) or only on the whole run (wh
 Network estimate: the TCP connect time is one round trip; the time to the first byte minus the TLS end and one round trip
 is the estimated server time. Both are estimates, reported next to the client times, never instead of them.
 
-unit: the table of the unit cost (docs/features/performance-program/plan.md, "Koszt jednostkowy") from the counters that
+unit: the table of the unit cost (docs/features/performance-program/spec.md, "Koszt jednostkowy") from the counters that
 load/unit-cost.sh saved around every row in DIR/<row>/{before,after}/ (pg.txt, es.json, redis.txt, caddy.txt, varnish.txt and
 cpu.txt or cpu.prom) with DIR/<row>/views.json; writes DIR/unit.md and DIR/unit.json. Every figure is the difference of the
 counters divided by the views of the row, less the background of the row idle (the counters of the stack without traffic, per
