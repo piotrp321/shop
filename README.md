@@ -190,6 +190,12 @@ by side, tests and all `make` targets: [`docs/development.md`](docs/development.
 start took 15 s to clone, 47 s for `make up` with images already in the build cache and 21 s to seed
 ([report](docs/reports/final-audit-2026-12-23.md)).
 
+## Copyright
+
+Copyright (c) 2026 Piotr Pluta. **All rights reserved.** The repository is public for viewing; it is not open source and
+no licence to use, copy, modify or distribute it is granted ([`LICENSE`](LICENSE)). Third-party components keep their own
+licences ([admin](apps/admin/THIRD_PARTY_NOTICES.md), [store](apps/store/THIRD_PARTY_NOTICES.md)).
+
 ## Po polsku
 
 Shop („Worf”) to demonstracyjna platforma e-commerce z branży sport i outdoor: API w Symfony (DDD, architektura
@@ -202,3 +208,6 @@ procesu jest wyżej („How AI agents build this project”), decyzja w
 [`docs/ash-case-study.md`](docs/ash-case-study.md). Wydajność opisują uczciwie raporty w `docs/reports/`: na
 serwerze 8 vCPU poziom podstawowy celów nie jest spełniony, a audyt przyczyn wyjaśnia dlaczego. Dokumentacja projektu
 jest po polsku; uruchomienie lokalne: [`docs/development.md`](docs/development.md).
+
+Wszelkie prawa zastrzeżone: repozytorium jest publiczne do wglądu, bez licencji open source ([`LICENSE`](LICENSE)).
+Komponenty zewnętrzne zachowują własne licencje.

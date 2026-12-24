@@ -1,0 +1,20 @@
+Copyright (c) 2026 Piotr Pluta. All rights reserved.
+
+This repository is public for viewing only, as a portfolio project. It is not
+open source: no licence is granted to use, copy, modify, publish, distribute,
+sublicense or sell the source code, documentation, designs or any other part of
+this repository, in whole or in part, without the prior written permission of
+the copyright holder. This does not limit the rights that the GitHub Terms of
+Service give to other GitHub users, such as viewing and forking the repository
+on GitHub.
+
+Third-party components are not covered by this notice. They remain the property
+of their authors and are available under their own licences, among others:
+
+- apps/admin/THIRD_PARTY_NOTICES.md
+- apps/store/THIRD_PARTY_NOTICES.md
+- infra/k8s/schemas/LICENSE-kubernetes-json-schema
+- infra/k8s/schemas/LICENSE-CRDs-catalog
+- apps/api/fixtures/images/CREDITS.md
+- apps/api/fixtures/demo-data/CREDITS.md
+- the licences of the packages and container images that the project depends on
