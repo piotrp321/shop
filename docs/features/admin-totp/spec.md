@@ -58,6 +58,8 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
   konfiguracją `force-login=true` (po nowym haśle Keycloak nie zakłada sesji, tylko prosi o ponowne logowanie, a to
   idzie przepływem `browser-totp`), bez podprzepływu „Reset - Conditional OTP” (jego „Reset OTP” kasuje i zakłada
   TOTP poza wymaganiem globalnym). Plik realmu ma przepływ w tym kształcie; istniejącemu realmowi ustawia go Job (krok 7).
+  Keycloak wysyła najwyżej jeden e-mail przypomnienia na konto na 30 s (`emailResendCooldownSeconds` kroku „Send
+  Reset Email”, wartość domyślna Keycloaka); żądanie w tym czasie dostaje tę samą stronę bez e-maila.
 - Wygląd stron logowania: motyw `worf-panel` (`infra/keycloak/themes/`): domyślny motyw Keycloaka z własnym CSS na
   tokenach panelu i czcionką Hanken Grotesk, bez nadpisanych szablonów, więc identyfikatory i nazwy pól (`username`,
   `password`, `kc-login`, `otp`) zostają tymi, od których zależą E2E, `kc_login.py` i k6. Motywy (wszystkie z katalogu, także

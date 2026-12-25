@@ -11,19 +11,37 @@ async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** The ID of the newest message addressed to `to`, or null when there is none (Mailpit lists the newest first). */
+export async function latestEmailId(to: string): Promise<string | null> {
+  const found = await getJson<{ messages: { ID: string }[] }>(`/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
+  return found.messages[0]?.ID ?? null;
+}
+
 /** Waits (up to 30 s) for a message addressed to `to` and returns its HTML body. */
 export async function waitForEmail(to: string): Promise<{ html: string }> {
-  const deadline = Date.now() + TIMEOUT_MS;
+  const email = await newEmail(to, undefined, TIMEOUT_MS);
+  if (email === null) {
+    throw new Error(`No e-mail to ${to} arrived in Mailpit within ${TIMEOUT_MS / 1000} s`);
+  }
+  return email;
+}
+
+/**
+ * Waits (up to `timeoutMs`) for a message addressed to `to` that is newer than the message `after` (an ID from
+ * `latestEmailId`, null when there was none; undefined: any message) and returns its HTML body, or null when none
+ * arrived. For an address that gets a message more than once, where the newest one in Mailpit may be an earlier one.
+ */
+export async function newEmail(to: string, after: string | null | undefined, timeoutMs: number): Promise<{ html: string } | null> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const found = await getJson<{ messages: { ID: string }[] }>(`/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
-    const first = found.messages[0];
-    if (first) {
-      const message = await getJson<{ HTML: string }>(`/api/v1/message/${first.ID}`);
+    const id = await latestEmailId(to);
+    if (id !== null && (after === undefined || id !== after)) {
+      const message = await getJson<{ HTML: string }>(`/api/v1/message/${id}`);
       return { html: message.HTML };
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
-  throw new Error(`No e-mail to ${to} arrived in Mailpit within ${TIMEOUT_MS / 1000} s`);
+  return null;
 }
 
 /**
