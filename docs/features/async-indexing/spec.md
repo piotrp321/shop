@@ -705,7 +705,7 @@ Niezrealizowane: D8, D9, D10 i D13.
     ofert oraz zmiana pamięci Postgresa w budżecie PERF-1.
   - Właściciel wybiera jeden wariant i tylko on trafia do kodu (PERF-6-4). Bez wyniku spełniającego W19 jest raport
     i decyzja właściciela.
-  - **Niezrealizowane** (czeka na PERF-6-1).
+  - **Niezrealizowane** (pomiaru PERF-6-1 nie było).
 - **D14. Topologia workerów** („Kolejki i workery”):
   - osobny relay outboxa (`worker-relay`);
   - odświeżanie produktów po zmianie ceny i stanu to wsadowe handlery w istniejącym `worker` na `events`, bez

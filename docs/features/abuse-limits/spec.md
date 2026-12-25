@@ -330,7 +330,7 @@ powód w `apps/store/src/checkout/problems.ts`, którego wymaga kompilator).
    zostaje zamówione; istniejące scenariusze kasy mieszczą się w limitach.
 
 **Skutek dla klienta.** Gość zamawia najwyżej 10 różnych produktów po 10 sztuk; komplet jadalni (stół i 8 krzeseł) to
-2 pozycje i 9 sztuk. Większe zamówienie wymaga dwóch zamówień albo (gdy rejestracja będzie włączona) konta.
+2 pozycje i 9 sztuk. Większe zamówienie wymaga dwóch zamówień albo konta.
 
 ## L6. Nieopłacone zamówienia na adres, e-mail i konto (SA-04 p. 1)
 
@@ -556,7 +556,7 @@ przeczy nowemu zachowaniu:
 - Blokady doradcze L6 szeregują złożenia z jednego adresu i jednej tożsamości; złożenia z różnych adresów nie czekają
   na siebie. Wydajność checkoutu nie jest potwierdzona testem obciążeniowym po zmianie.
 - Kolizja skrótu identyfikatora zamówienia w blokadzie L7 może dać 409 dla innego zamówienia; ponowienie przechodzi.
-- Limit wielkości dotyczy tylko gościa; po włączeniu rejestracji konta mają limity L6, ale nie L5.
+- Limit wielkości dotyczy tylko gościa: konta mają limity L6, ale nie L5.
 - Trasa uploadu przyjmuje anonimowo treść do 70 MB (PHP parsuje ją przed firewallem); buforuje ją Traefik.
 - Żądanie ponad 71 MiB dostaje 413 z Caddy albo Traefika bez nagłówków CORS. Panel nie wysyła pliku ponad limit API
   (`GET /api/v1/admin/product-images/limits`), więc pokazuje „Plik jest za duży.”; inny klient przeglądarkowy

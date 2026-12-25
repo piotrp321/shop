@@ -18,7 +18,7 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
 - **Argo CD z app-of-apps** (`infra/k8s/argocd/`): aplikacja `root` (jedyna, którą stosuje bootstrap) tworzy aplikacje
   `prometheus-crds`, `sealed-secrets`, `secrets`, `shop` i `monitoring` w falach −3, −2, −1, 0 i 1. Argo CD śledzi gałąź **`deploy-images`**.
 - **Jedna gałąź wdrożeniowa.** `deploy-images` to kolejne snapshoty: drzewo commita z `main` plus wygenerowany plik
-  `infra/k8s/environments/prod/values-images.yaml` (`image.tag` i cztery digesty obrazów). Snapshot ma rodziców: poprzedni
+  `infra/k8s/environments/prod/values-images.yaml` (`image.tag` i pięć digestów obrazów). Snapshot ma rodziców: poprzedni
   `deploy-images` i commit z `main`, więc gałąź rośnie tylko do przodu, a jego komunikat niesie SHA źródła. Push robi
   workflow deploy keyem po sprawdzeniu renderu `prod` z tym plikiem. Aplikacja `shop` ma jedno źródło: chart z tej gałęzi
   z plikami wartości `prod` i `values-images.yaml`. `main` przyjmuje tylko PR z zielonym pełnym CI, więc wdrożenie

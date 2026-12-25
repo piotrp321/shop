@@ -14,7 +14,8 @@ Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 P
 
 ## Podział na epiki (decyzja właściciela, 2026-12-12)
 
-Wszystkie kroki są zakończone.
+Kroki 0–4 są zakończone. Krok 5 skończył się razem z programem wydajności (2026-12-23) bez ostatecznego baseline'u:
+wymagania W1–W20 nie są spełnione (`docs/features/performance-program/spec.md`, „Stan wymagań”).
 
 | Krok | Epik | Zakres |
 |---|---|---|

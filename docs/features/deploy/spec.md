@@ -140,8 +140,8 @@ Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publiczne
 
 ## Obrazy produkcyjne
 
-Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `admin`, `elasticsearch`), publiczne
-(runbook ustawia widoczność pakietów; k3s pobiera je bez `imagePullSecret`).
+Pięć obrazów `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `admin`, `elasticsearch`, `keycloak`),
+publiczne (runbook ustawia widoczność pakietów; k3s pobiera je bez `imagePullSecret`).
 
 - **api:** etapy: `runtime` (FrankenPHP, rozszerzenia, konfiguracja PHP i Caddy), `base` z niego (Composer, git,
   unzip, entrypoint z `composer install`, jak w compose), `build` z `base` (`composer install --no-dev

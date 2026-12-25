@@ -265,12 +265,12 @@ z przełącznikiem w konfiguracji (D5 w obecnym brzmieniu, R7); D9 to decyzja te
 - phpredis 6.4.0 stable: po wydaniu aktualizacja z RC i powtórzenie P9, odmowy połączenia i P11 metodą raportu
   phpredis (#1023).
 - Restart poda PostgreSQL na k3d (inny adres IP poda, DNS Service): P3 na klastrze.
-- W14 na `server` po implementacji.
+- W14 na `server`: bez pomiaru.
 - Topologia: w pomiarach przygotowania API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl
   wszystkie usługi dzielą 8 vCPU. Zysk przy N=32 częściowo wynika z rywalizacji wątków w trybie klasycznym na tej
   topologii, dlatego P1 mierzy też konfigurację (b) z D7; potwierdzenia na serwerze nie było.
-- Kryterium ×3 nie jest jeszcze jednoznacznie spełnione: zapis koszyka ×2,97 i ×3,20 zmierzono przed #992,
-  z `tcp_tw_reuse` i tylko w konfiguracji (a). Rozstrzyga P1 w PR wariantu A.
+- Kryterium ×3 nie jest jednoznacznie spełnione: zapis koszyka ×2,97 i ×3,20 zmierzono przed #992,
+  z `tcp_tw_reuse` i tylko w konfiguracji (a). Raportu z pomiaru P1 po #992 nie ma w `docs/reports/`.
 - worf.pl: bez pomiaru akceptacyjnego, także trybu worker (przepustowość, W13, W14, pamięć poda); program wydajności
   zakończył się 2026-12-23 (`docs/features/performance-program/spec.md`, „Stan wymagań”).
 - Osierocone procesy PostgreSQL po zerwaniu połączenia tylko po stronie API (E4, odmowa przez `iptables`): PostgreSQL
