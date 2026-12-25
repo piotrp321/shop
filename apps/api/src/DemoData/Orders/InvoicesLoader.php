@@ -90,6 +90,9 @@ final readonly class InvoicesLoader
 
         return $this->connection->transactional(function () use ($parameters): array {
             $this->copy->relaxDurability();
+            // The CTEs of the statements below have no statistics: the planner takes the millions of orders for tens of thousands and
+            // joins them in nested loops, which never ends on the profile server. Hash joins read each set once.
+            $this->connection->executeStatement('SET LOCAL enable_nestloop = off');
             // The orders are fresh from COPY: without their statistics the joins below become nested loops over whole tables.
             foreach (['ordering_order', 'ordering_order_line', 'ordering_order_return', 'invoicing_invoice'] as $table) {
                 $this->connection->executeStatement('ANALYZE '.$table);
