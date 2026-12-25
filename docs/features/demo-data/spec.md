@@ -543,7 +543,9 @@ Dokumenty są takie, jakie wystawia Invoicing dla tego samego zamówienia (`Invo
 `IssueInvoiceForOrder` i `CorrectInvoiceForReturn`, także dla zwrotów częściowych i kolejnych).
 
 Numeracja: seria to rodzaj i miesiąc wystawienia w Warszawie. Krok najpierw robi `ANALYZE` zamówień, linii
-i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach), liczy
+i dokumentów (zamówienia są świeżo po `COPY`; bez statystyk złączenia przechodzą w pętle po całych tabelach) i wyłącza
+w swojej transakcji pętle zagnieżdżone (`SET LOCAL enable_nestloop = off`: wyniki pośrednie `WITH` nie mają statystyk,
+a przy milionach zamówień profilu `server` zapytanie w pętlach się nie kończy), potem liczy
 dokumenty każdej serii, bierze blokady serii (`pg_advisory_xact_lock(0x494E, crc32(seria))` w porządku alfabetycznym,
 jak `PostgresInvoiceLocks`) i numeruje dokumenty serii `row_number()` w kolejności wystawienia, za największym numerem
 serii. Dokument wystawiony w działającym sklepie w trakcie czeka na krok i bierze następny numer, więc w serii nie ma
