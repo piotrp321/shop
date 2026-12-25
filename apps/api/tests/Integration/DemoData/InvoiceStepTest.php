@@ -21,6 +21,7 @@ use App\Invoicing\Domain\Seller;
 use App\Invoicing\Infrastructure\Ksef\FakeKsefGateway;
 use App\Invoicing\Infrastructure\Persistence\Doctrine\PostgresInvoiceLocks;
 use App\Shared\Domain\Nip;
+use App\Tests\Support\StatementCounter;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -57,8 +58,22 @@ final class InvoiceStepTest extends KernelTestCase
     {
         $this->generatedSteps();
         $messages = $this->int($this->connection()->fetchOne('SELECT count(*) FROM messenger_messages'));
+        $counter = self::getContainer()->get(StatementCounter::class);
+        self::assertInstanceOf(StatementCounter::class, $counter);
+        $counter->record();
 
-        $this->orderSteps();
+        try {
+            $this->orderSteps();
+        } finally {
+            $statements = $counter->recorded();
+        }
+
+        // The documents are joined without nested loops (docs/features/demo-data/spec.md, "Dokumenty"): the order of the statements, not a plan, so it holds at any size.
+        $nestedLoopsOff = array_search('SET LOCAL enable_nestloop = off', $statements, true);
+        $inserts = array_keys(array_filter($statements, static fn (string $sql): bool => str_starts_with($sql, 'INSERT INTO invoicing_invoice ')));
+        self::assertIsInt($nestedLoopsOff, 'The step does not turn nested loops off.');
+        self::assertCount(2, $inserts, 'The invoices and the corrections.');
+        self::assertLessThan(min($inserts), $nestedLoopsOff);
 
         $connection = $this->connection();
         $shipped = $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE shipped_at IS NOT NULL'));
