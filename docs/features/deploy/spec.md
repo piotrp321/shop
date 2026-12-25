@@ -1,8 +1,8 @@
 # DEPLOY: środowisko wdrożeniowe na k3s
 
 Pierwsze wdrożenie sklepu i panelu poza komputerem dewelopera: jeden serwer, jeden klaster k3s, jeden pipeline,
-GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z informacją o symulowanych płatnościach,
-`noindex`, panel z logowaniem Keycloaka (Cloudflare Access opcjonalny, domyślnie wyłączony), rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
+GitOps przez Argo CD. Działa jako demonstracja (sklep publiczny z informacją o symulowanych płatnościach,
+`noindex`, panel z logowaniem Keycloaka (Cloudflare Access opcjonalny, domyślnie wyłączony), konta klientów włączone, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
 architektury. Klaster nie robi kopii zapasowych: dane demo odtwarza generator (sekcja „Dane i ich utrata”); logi i metryki
 klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`, `docs/features/deploy-ops/spec.md`,
@@ -40,9 +40,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - Osobne środowiska demo i produkcji, wiele węzłów, autoskalowanie, Rancher, własny Prometheus i Loki.
 - Publiczny panel z kontami demo i nocny reset danych: poza celem (`docs/vision.md`, „Poza zakresem”).
 - Sentry (SDK w api, store i admin) oraz trace'y i Sentry Performance – #180.
-- Włączenie publicznej rejestracji: CUSTOMER-ACCOUNT (#776), po polityce prywatności (#770) i limicie żądań do
-  Keycloaka; środowisko ma przełącznik i działającą weryfikację e-mail. Wysyłka zamówień przez Brevo jest poza celem
-  demo (Mailpit).
+- Publiczna rejestracja klientów: włączył ją CUSTOMER-ACCOUNT (#776), z regułą rate limiting w Cloudflare
+  (`infra/k8s/README.md`, sekcja 4); to środowisko daje przełącznik i działającą weryfikację e-mail. Wysyłka zamówień
+  przez Brevo jest poza celem demo (Mailpit).
 - Testy obciążeniowe.
 - Zakup serwera, domeny, założenie kont zewnętrznych (Cloudflare, Brevo), ruleset,
   środowiska `production` i `sentry` oraz deploy key na GitHubie oraz samo uruchomienie na serwerze – według runbooka (agent prowadzi kroki oznaczone

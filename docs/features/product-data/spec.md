@@ -6,7 +6,7 @@ Issues: #772 (epik; etap 1 go nie zamyka)
 Zakres: `apps/api/src/Catalog`, `apps/api/src/DemoData`, `apps/api/fixtures`, `apps/api/migrations`, `apps/api/tests`,
 `apps/admin`, `apps/store`, `e2e`, dokumentacja funkcji.
 
-## Stan obecny (sprawdzony 2026-11-24)
+## Stan przed epikiem (sprawdzony 2026-11-24)
 
 Przykład: „Namiot turystyczny Hallen Halny 4” (`namiot-turystyczny-hallen-halny-4`), dane z `make seed`.
 

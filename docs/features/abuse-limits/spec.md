@@ -52,7 +52,7 @@ punkcie. Limity nie zatrzymują atakującego z wieloma adresami (botnet, własna
 | Polskie komunikaty błędów frameworka (#413, część SR-2) | Nie dotyczy nadużyć. Epik zamyka tylko część SR-3 (limit rozmiaru JSON) z #413, więc #413 nie jest w linii `Issues:`. |
 | #181 (zbiorcze „przed publicznym startem”) | Obejmuje też politykę prywatności, rejestrację klientów i Brevo. Epik zamyka jego część o blokowaniu stanów i limitach. |
 | Ustalenie dokładnego stanu do 99 sztuk dodaniami do koszyka (R2) | Ujawnia liczbę sztuk, nie blokuje sprzedaży; L2 spowalnia próby. |
-| Limit zmian koszyka klienta | Klient ma konto i jeden koszyk; rejestracja w `prod` jest wyłączona. |
+| Limit zmian koszyka klienta | Klient ma konto i jeden koszyk; próby logowania i rejestracji w realmie `shop` ogranicza w `prod` reguła rate limiting w Cloudflare (`infra/k8s/README.md`, sekcja 4). |
 | Zwolnienie przez pracownika stanu zablokowanego zamówieniem `new` | Status `new` nie ma przejść pracownika (`OrderStatus.php:32`); zamówienie wygasa samo po 35 min. |
 | Sprawdzanie na originie, z której strefy Cloudflare przyszło żądanie (Authenticated Origin Pulls albo tunel, SA-35) | SA-35: Low w audycie, nietestowane. Wymaga własnego certyfikatu klienta w strefie Cloudflare (krok użytkownika) i `clientAuth` w Traefiku: #796. Bez tego jedno założenie limitów na adres jest niepotwierdzone („Adres klienta”). |
 | Generator losowych kodów w panelu i minimalna długość kodu poufnego | Panel przyjmuje kod od 3 znaków. Poufność kodu daje jego losowość („Zgadywanie kodów rabatowych”); zmiana panelu i reguły kodu: #797. |
@@ -191,7 +191,7 @@ komunikaty zostają (D4), a zgadywanie ograniczają liczba prób i losowość ko
 
 ## L1. Blokada licznika limiterów (#421)
 
-**Stan.** `apps/api/config/packages/rate_limiter.yaml:8,21,27,33`: `lock_factory: null`, okno przesuwne czytane
+**Stan przed epikiem.** `apps/api/config/packages/rate_limiter.yaml:8,21,27,33`: `lock_factory: null`, okno przesuwne czytane
 i zapisywane w Redisie bez blokady. #421: przy 24 równoległych strumieniach limit 10 000 przepuścił 10 519 i 10 817
 żądań (8–30% zgubionych przyrostów). HARDENING D1 to akceptował; nowe limity (L2, L3) są małe, więc zgubione przyrosty
 zmieniają ich sens.
@@ -215,7 +215,7 @@ jej usunięcie i sprawdzenie klucza, które `Lock::release()` Symfony robi po us
 
 ## L2. Limity koszyka gościa (#406, SA-15)
 
-**Stan.** `apps/api/src/Cart/UI/Http/GuestCartController.php:43` (`POST /api/v1/guest-carts`) i `:112`, `:142`,
+**Stan przed epikiem.** `apps/api/src/Cart/UI/Http/GuestCartController.php:43` (`POST /api/v1/guest-carts`) i `:112`, `:142`,
 `:174` (zapisy linii) nie mają `RateLimit::ROUTE_DEFAULT`; każdy koszyk żyje 30 dni od ostatniej zmiany
 (`apps/api/src/Cart/Domain/Cart.php:20`), także pusty, i przyjmuje 50 linii (`:18`). Audyt: 300 koszyków w 12 s
 z jednego adresu.
@@ -241,7 +241,7 @@ nowa (był pusty). Wiele osób za jednym adresem (NAT firmy, operator komórkowy
 
 ## L3. Limit podglądu kodu rabatowego (#407, SA-14)
 
-**Stan.** Podgląd kodu to odczyt koszyka z `?discountCode=` (`GuestCartController.php:65`,
+**Stan przed epikiem.** Podgląd kodu to odczyt koszyka z `?discountCode=` (`GuestCartController.php:65`,
 `apps/api/src/Cart/UI/Http/CustomerCartController.php:41`) bez limitu w API i w BFF (`apps/store/app/api/cart/route.ts:9-10`).
 Odpowiedź odróżnia kod nieznany (`invalid`) od istniejącego (`applied` z wartością, `used_up`, `below_minimum` z progiem;
 `apps/api/src/Pricing/Domain/DiscountCode/DiscountCodeRejection.php:53-60`). Audyt: 300 prób w 6,3 s, oba kody seeda
@@ -276,7 +276,7 @@ Osoby za wspólnym adresem dzielą ten limit („Adres klienta”).
 
 ## L4. Sklep: adres klienta, 429 i limit treści w BFF
 
-**Stan.** Route handlery koszyka (`apps/store/app/api/cart/**`) wołają API bez nagłówka adresu klienta; robią to tylko
+**Stan przed epikiem.** Route handlery koszyka (`apps/store/app/api/cart/**`) wołają API bez nagłówka adresu klienta; robią to tylko
 BFF kasy i płatności (`apps/store/src/checkout/bff.ts:49`, `apps/store/src/checkout/payment-bff.ts:96,191`). 429 API
 koszyka BFF zamienia na 503 (`apps/store/src/cart/bff.ts`, `toOutcome`; zakładanie koszyka w `runForGuest` każdy błąd),
 a przeglądarka na „failed” (`apps/store/src/api/client.ts:108-137`). `readJsonObject`
@@ -307,7 +307,7 @@ a przeglądarka na „failed” (`apps/store/src/api/client.ts:108-137`). `readJ
 
 ## L5. Wielkość zamówienia gościa (#332, SA-04 p. 2)
 
-**Stan.** Rezerwacja powstaje przy złożeniu, przed płatnością
+**Stan przed epikiem.** Rezerwacja powstaje przy złożeniu, przed płatnością
 (`apps/api/src/Ordering/Application/Command/PlaceOrderHandler.php:130,134`), na 30 + 5 minut
 (`apps/api/src/Ordering/Domain/Order.php:31-32`). Zamówienie ma do 50 pozycji (`Order.php:30`) po 99 sztuk
 (`apps/api/src/Ordering/Domain/OrderLine.php:15`). Specyfikacja HARDENING (D16, D19) zostawiła to #332 jako bloker
@@ -334,7 +334,7 @@ powód w `apps/store/src/checkout/problems.ts`, którego wymaga kompilator).
 
 ## L6. Nieopłacone zamówienia na adres, e-mail i konto (SA-04 p. 1)
 
-**Stan.** Jedyny limit to `order_placement` 10 złożeń na 15 min na adres albo konto
+**Stan przed epikiem.** Jedyny limit to `order_placement` 10 złożeń na 15 min na adres albo konto
 (`apps/api/config/packages/rate_limiter.yaml:17-21`). Zamówienie żyje 35 min, więc jeden adres trzyma stale ok. 23
 nieopłacone zamówienia; nie ma limitu na e-mail.
 
@@ -379,7 +379,7 @@ zamówień czeka przez to najwyżej 5 minut dłużej.
 
 ## L7. Równoległe rozpoczęcia płatności jednego zamówienia (SA-03)
 
-**Stan.** `apps/api/src/Payment/Application/Command/StartPaymentHandler.php:90-98`: w jednej transakcji blokada
+**Stan przed epikiem.** `apps/api/src/Payment/Application/Command/StartPaymentHandler.php:90-98`: w jednej transakcji blokada
 oczekującej płatności (`:121`), zapis nowej i wywołanie operatora HTTP (5 s). Równoległe rozpoczęcie czeka na
 unikalnym indeksie, trzymając wątek FrankenPHP i połączenie; operator (symulator) działa w tym samym API, więc przy
 żądaniach w liczbie wątków całe API stoi (audyt: 40 żądań, ok. 36 s bez odpowiedzi, także `/health`).
@@ -402,7 +402,7 @@ zamówienie jest w toku. Spróbuj za chwilę.” zamiast czekania.
 
 ## L8. Limit rozmiaru i czasu treści żądania (SA-12, #413 SR-3)
 
-**Stan.** API: `apps/api/docker/frankenphp/Caddyfile:7-11` bez `request_body` i limitów czasu;
+**Stan przed epikiem.** API: `apps/api/docker/frankenphp/Caddyfile:7-11` bez `request_body` i limitów czasu;
 `apps/api/docker/php/conf.d/app.ini:10` (`post_max_size = 70M`) nie dotyczy `application/json`, które PHP czyta
 w całości (audyt: JSON 150 MB wyczerpuje `memory_limit`, 40 wolnych treści blokuje `/health`). `php_server` przydziela
 wątek PHP po nagłówkach, więc wolna treść trzyma wątek. Ingress (`infra/k8s/charts/shop/templates/ingress.yaml`,
@@ -432,7 +432,7 @@ hosta sklepu; każda nowa reguła ma te same middleware co jej host, w tym `ipal
 
 ## L10. Błędny token Bearer bez zdarzenia Sentry (SA-18)
 
-**Stan.** Handler `sentry` (`apps/api/config/packages/monolog.yaml:10-13`) zamienia każdy log `error` kanału `app`
+**Stan przed epikiem.** Handler `sentry` (`apps/api/config/packages/monolog.yaml:10-13`) zamienia każdy log `error` kanału `app`
 w zdarzenie; `OidcTokenHandler` (przez `apps/api/src/Shared/Infrastructure/Security/KeySourceOutageTokenHandler.php:30`)
 loguje `error` przy każdym tokenie, którego nie da się zweryfikować. Kryterium SENTRY „401 nie daje zdarzeń” jest
 prawdziwe tylko bez tokenu. Wysyłka jest synchroniczna (2 s) i zużywa limit zdarzeń planu darmowego; w `prod` ten sam
@@ -452,11 +452,10 @@ wpis uruchamia zrzut bufora `fingers_crossed` (`monolog.yaml:35-44`).
 
 ## L11. Polityka haseł Keycloaka (B6, SA-08)
 
-**Stan.** `infra/keycloak/realms/shop.json` i `backoffice.json` nie mają `passwordPolicy`; Job `keycloak-config`
+**Stan przed epikiem.** `infra/keycloak/realms/shop.json` i `backoffice.json` nie mają `passwordPolicy`; Job `keycloak-config`
 ustawia przy każdym uruchomieniu tylko SMTP i, w `shop`, rejestrację i stałe `verifyEmail`
 (`infra/k8s/charts/shop/templates/_keycloak.tpl:25-31`), a istniejący realm nie przyjmuje zmian z pliku (SA-10). Audyt:
-rejestracja z hasłem `a` przechodzi. W `prod` rejestracja jest wyłączona (`customerAccounts: false`), więc dziś dotyczy
-to kont pracowników (łagodzi TOTP).
+rejestracja z hasłem `a` przechodzi.
 
 **Wymagane.** D11.
 

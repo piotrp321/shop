@@ -37,7 +37,7 @@ właściciela (`CLAUDE.md`, „Merge”, „Serwer, GitHub i bezpieczeństwo age
 ## Wymagane przed startem
 
 - Środowisko `production` bez wymaganego recenzenta (N1). Źródło: użytkownik.
-- Skill `night` w głównym checkoucie (`.claude/skills` czytane są z `main`).
+- Skill `night` w głównym checkoucie, który stoi na `develop` (sesja w worktree czyta z niego `.claude/skills`).
 - Sesja działa w trybie uprawnień, który nie czeka na zgodę.
 
 ## Ryzyka

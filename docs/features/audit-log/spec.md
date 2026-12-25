@@ -10,7 +10,7 @@ id), jak (wartości przed i po) i skąd (adres IP, `correlation_id`), także po 
 z uprawnieniem audytu w jednym ekranie panelu. SA-20 pokazał lukę: promocja 90% → 10% → usunięcie i kod 90% → 5%
 zostawiły ślad tylko w 4 komunikatach logu bez aktora.
 
-## Stan obecny (sprawdzony w kodzie, `develop` 3480392f7)
+## Stan przed epikiem (sprawdzony w kodzie, `develop` 3480392f7)
 
 72 trasy zapisu pod `/api/v1/admin` (44 POST, 17 PUT, 11 DELETE). Nie ma wspólnego mechanizmu: każdy moduł buduje
 własny ślad albo żadnego.

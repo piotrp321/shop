@@ -24,7 +24,7 @@ budżetu połączeń w `infra/k8s/charts/shop/values.yaml`, `apps/api/CLAUDE.md`
 
 | Poza PERF-4 | Epik |
 |---|---|
-| pomiar trybu worker na serwerze (przepustowość, W13, W14) | PERF-9 |
+| pomiar trybu worker na serwerze (przepustowość, W13, W14) | poza epikiem; program wydajności zakończył się bez tego pomiaru (`docs/features/performance-program/spec.md`, „Stan wymagań”) |
 | `max_wait_time`, limity współbieżności Varnisha i Traefika, budżet `V × (S + C) + T_r × I ≤ N − Z` przy N = 16; PERF-4 zmienia czas zajęcia wątku przez żądanie (dane dla S, C, I w raporcie, §5) | PERF-3 |
 | limity czasu bazy (`statement_timeout`, profile tras), `max_connections`, pamięć Postgresa | PERF-1 (PERF-4 ich nie zmienia, zachowuje działanie) |
 | repliki API (każda replika to stałe +32 połączenia) | PERF-5 |
@@ -219,7 +219,7 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
 | P12 | w trybie web klienci kolejnych żądań jednego wątku nie otwierają nowego połączenia z Elasticsearchem, a lista przy N=32 bez awarii daje 0 × 503 `cause=connection` przy przepustowości A bez `tcp_tw_reuse`; konsola i workery bez trwałych połączeń | test integracyjny `ElasticsearchConnectionReuseTest` (licznik `http.total_opened` węzła, obie wartości opcji); `es-time-wait.sh` z raportu wariantu A na obrazie `prod`: gniazda `TIME_WAIT` API do Elasticsearcha i przyczyny 503 |
 | P13 | w trybie worker kolejne żądania jednego jądra nie widzą stanu poprzednich: tożsamości i tokenu, koszyka, odpowiedzi panelu, zamówienia | `RequestIsolationInOneKernelTest` (jedno jądro bez restartu, jak wątek workera: koszyki dwóch klientów, anonim, panel, token klienta w panelu, zamówienie gościa i klienta); E2E na stosie z trybem worker |
 | P14 | w trybie worker połączenie z PostgreSQL przechodzi przez reset sesji (R2) przy każdym żądaniu z bazą, po zerwaniu i restarcie PostgreSQL 0 × 5xx, a transakcja pozostawiona przez żądanie (także po wyjątku spoza jądra) nie przechodzi do następnego | test jednostkowy `CloseConnectionBetweenRequests` (zamknięcie przy `terminate` i na początku głównego żądania, nie w pod-żądaniu, nie poza trybem web); E1–E3 raportu worker |
-| P15 | tryb worker: P3 (b) i kryteria P10 jak tryb klasyczny tej samej rewizji, proces żyje; pamięć i połączenia (PostgreSQL, Redis) stałe w długim przebiegu z restartami skryptu | E4 i E5 raportu worker; na serwerze PERF-9 |
+| P15 | tryb worker: P3 (b) i kryteria P10 jak tryb klasyczny tej samej rewizji, proces żyje; pamięć i połączenia (PostgreSQL, Redis) stałe w długim przebiegu z restartami skryptu | E4 i E5 raportu worker; na serwerze bez pomiaru |
 | P16 | tryb wyłącza się konfiguracją bez zmiany obrazu | `api.phpMode: classic` / `API_PHP_MODE=classic`; test P6 sprawdza, że każdy tryb z konfiguracji ma plik w obrazie |
 
 Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
@@ -260,20 +260,7 @@ z przełącznikiem w konfiguracji (D5 w obecnym brzmieniu, R7); D9 to decyzja te
 | D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server`, po naprawie #992, przy identycznej rewizji (obraz PR wariantu A, w linii bazowej jedyną różnicą jest `persistent: false`) i identycznej konfiguracji zasobów obu trybów, w dwóch konfiguracjach: (a) API na 8 rdzeniach na wyłączność, pozostałe usługi poza nimi (topologia raportu); (b) wspólny budżet 8 vCPU jak na worf.pl: API, PostgreSQL, Redis i Elasticsearch na tych samych 8 rdzeniach (`cpuset` kontenerów), k6 poza nimi. Kryterium ×3 rozstrzyga (a) (P1); (b) mierzy się i ocenia tak samo, a wynik (b) poniżej ×3 przy spełnionym (a) wraca do właściciela. Przewidywanie z danych raportu (§5): łączny CPU API i PostgreSQL na zapis koszyka spada ×3,1 przy N=32 i ×2,3–2,5 przy N=1, więc w (b), gdzie wszystkie usługi dzielą rdzenie, zapis koszyka wypadnie przy ×3 albo poniżej. PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. Kryterium w planie programu odsyła do tej decyzji | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
 | D8 | połączenia HTTP z Elasticsearchem w A (2026-12-02: A nie wchodzi bez tej zmiany, obie w jednym PR i jednym wdrożeniu) | trwała pamięć połączeń cURL z PHP 8.5 przez opcję `symfony/http-client`, tylko w trybie web (R6), bez nowej zależności | `tcp_tw_reuse` albo szerszy zakres portów w podzie (ukrywają przyczynę, R4); własna pula połączeń albo inny klient HTTP (nowy kod albo zależność) |
 
-## Kolejność PR
-
-Trzy PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
-
-1. #992 (D6): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z zachowaniem semantyki, fail open i braku
-   połączeń na trasach bez limitu; odtworzenie awarii z Z11 skryptem z samych zależności (raport phpredis, §3), P9, P10 dla
-   Redisa (odmowa, timeout, powrót) na obrazie z trwałym PDO, P11. Bez zmiany trybu API.
-2. Wariant A (R1–R5): middleware trwałego połączenia i resetu,
-   `PostgresFallbackSlots` na blokadach transakcyjnych, trwałe połączenia HTTP z Elasticsearchem (R6, D8), P1–P8,
-   P10 dla PostgreSQL i Elasticsearcha, P12.
-3. Tryb worker (R7, D5, D9): pliki trybów i przełącznik `API_PHP_MODE` w obrazie, compose i chartcie,
-   `CloseConnectionBetweenRequests`, P13–P16; pomiar na serwerze w PERF-9.
-
-## Założenia do sprawdzenia
+## Założenia bez potwierdzenia
 
 - phpredis 6.4.0 stable: po wydaniu aktualizacja z RC i powtórzenie P9, odmowy połączenia i P11 metodą raportu
   phpredis (#1023).
@@ -281,10 +268,11 @@ Trzy PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
 - W14 na `server` po implementacji.
 - Topologia: w pomiarach przygotowania API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl
   wszystkie usługi dzielą 8 vCPU. Zysk przy N=32 częściowo wynika z rywalizacji wątków w trybie klasycznym na tej
-  topologii, dlatego P1 mierzy też konfigurację (b) z D7; potwierdzenie na serwerze należy do PERF-9.
+  topologii, dlatego P1 mierzy też konfigurację (b) z D7; potwierdzenia na serwerze nie było.
 - Kryterium ×3 nie jest jeszcze jednoznacznie spełnione: zapis koszyka ×2,97 i ×3,20 zmierzono przed #992,
   z `tcp_tw_reuse` i tylko w konfiguracji (a). Rozstrzyga P1 w PR wariantu A.
-- worf.pl: PERF-9, także tryb worker (przepustowość, W13, W14, pamięć poda).
+- worf.pl: bez pomiaru akceptacyjnego, także trybu worker (przepustowość, W13, W14, pamięć poda); program wydajności
+  zakończył się 2026-12-23 (`docs/features/performance-program/spec.md`, „Stan wymagań”).
 - Osierocone procesy PostgreSQL po zerwaniu połączenia tylko po stronie API (E4, odmowa przez `iptables`): PostgreSQL
   ma `tcp_keepalives_idle` 0 (systemowe 2 h), więc proces drugiej strony zostaje do tego czasu; dotyczy połączeń
   trwałych w obu trybach. Należy do PERF-1 (`max_connections`, parametry PostgreSQL).

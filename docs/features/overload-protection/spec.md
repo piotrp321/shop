@@ -352,7 +352,7 @@ płatności demo.
 | D3 | purge | przyjęta 2026-11-30 | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
 | D4 | render katalogu bez listy | przyjęta | wyjątek (500): Varnish podaje stary obiekt albo 503, bez zapisu | 200 z komunikatem |
 | D5 | obserwowalność | przyjęta | zdarzenia w logu, zapytania, alert; 503 wyszukiwarki bez Sentry | każde 503 do Sentry |
-| D6 | weryfikacja | przyjęta | lokalny profil `server` z obrazem produkcyjnym sklepu; pomiar na worf.pl w PERF-9 | – |
+| D6 | weryfikacja | przyjęta | lokalny profil `server` z obrazem produkcyjnym sklepu; bez pomiaru akceptacyjnego na worf.pl | – |
 | D7 | limit czasu w sklepie | przyjęta | tylko odczyty katalogu | także zapisy |
 | D8 | start | przyjęta, spełniona | PERF-1 na `main` | – |
 | D10 | kryterium panelu (K8) | przyjęta 2026-11-30 | K8 z D7 PERF-7 bez zmian, mierzone z R4. Jeśli z R4 nadal niespełnione, raport rozdziela udział wątków, CPU i dysku (przebiegi z 2 i 8 wątkami), a właściciel wybiera między D13 i zmianą kryterium | K8 = W1, W5 i W6 w normie: dziś spełnione bez zmian (E4), więc kryterium niczego nie sprawdza |
@@ -430,7 +430,7 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - **`store-checkout` serwuje paczki JS wszystkich stron.** Koszt dla jego pętli zdarzeń mierzy K2.
 - **Miejsca są w podzie.** Z replikami API liczba równoczesnych wywołań wyszukiwarki rośnie z podami; PERF-5 przelicza
   S i A.
-- **Wartości lokalne trzeba potwierdzić na serwerze (PERF-9).** CPU serwera jest około 3 razy wolniejsze, a sterta
+- **Wartości lokalne nie mają potwierdzenia pomiarem akceptacyjnym na serwerze.** CPU serwera jest około 3 razy wolniejsze, a sterta
   Elasticsearcha 1 GiB obniża próg bezpiecznika pamięci z E1.
 - **Zawieszony PostgreSQL trzyma wątki do `statement_timeout` także na ścieżce koszyka.** Epik tego nie izoluje, bo baza
   jest wspólna dla wszystkich ścieżek.

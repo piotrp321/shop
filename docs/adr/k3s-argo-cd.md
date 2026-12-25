@@ -2,7 +2,7 @@
 
 ## Kontekst
 
-Sklep i panel mają działać poza komputerem dewelopera: jeden serwer (VPS, 8 vCore, 24 GB RAM), koszt rzędu kilkudziesięciu
+Sklep i panel mają działać poza komputerem dewelopera: jeden serwer (VPS, 8 vCore, 32 GB RAM), koszt rzędu kilkudziesięciu
 euro miesięcznie, jeden pipeline i wdrożenie, które da się powtórzyć z pustego serwera. Klaster nie musi być odporny na
 awarię węzła, ale ma wspierać późniejszy podział na kilka węzłów. Repo jest publiczne, więc sekrety nie mogą w nim być
 jawne. Wdrożenie ma być obsługiwalne przez agenta (Claude Code) przez cele Makefile, z jawnymi punktami zgody
