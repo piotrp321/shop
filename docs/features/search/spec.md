@@ -99,7 +99,7 @@ make seed: catalog → pricing → ordering → inventory → catalog:reindex �
 ### Dokument
 
 Pola dokumentu istotne dla obecnych zapytań (`ProductIndexDefinition`, `dynamic: strict`). Wszystkie pola dokumentu
-w wersji 6, także `brand`, `attrs`, `suggest` i `typo` dla #1213, opisuje `docs/features/es-index/spec.md`, „Dokument”.
+w wersji 7, także `brand`, `attrs`, `suggest` i `typo` dla #1213, opisuje `docs/features/es-index/spec.md`, „Dokument”.
 Z `_source` są wykluczone pola, których odczyt dokumentu nie używa: klucze sortu, tokeny i ceny do filtra (indeks
 przebudowuje się zawsze z bazy):
 

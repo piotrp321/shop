@@ -105,8 +105,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   synchronizacja reguł do Grafana Cloud już działa.
 - **Issue epiku:** #768 (etykieta `epic`), w linii `Issues:`.
 - **Eksperymenty na wersjach epiku** (`symfony/messenger` v8.1.11 z `apps/api/composer.lock`, PHP 8.5.12, k3s
-  v1.36.6 z `infra/k8s/scripts/tools.sh`), wykonane 2026-11-20 przez orkiestratora epiku na stosie compose i na
-  tymczasowym klastrze k3d. Każde założenie potwierdza też test zadania, które na nim stoi.
+  v1.36.6 z `infra/k8s/scripts/tools.sh`), wykonane 2026-11-20 na stosie compose i na tymczasowym klastrze k3d.
+  Każde założenie potwierdza też test zadania, które na nim stoi.
   - E1, odbiór bez brokera (D2, W1, zadanie 1). Potwierdzone: `messenger:consume payment_simulator scheduled promotions
     jobs --limit=1 --time-limit=10` z `RABBITMQ_HOST=127.0.0.1` (port zamknięty) kończy się kodem 0, w logu nie ma próby
     połączenia AMQP. `messenger:consume outbox events` z tym samym adresem kończy się kodem 1 („Could not connect to the
@@ -152,7 +152,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   uruchamia się ręcznie, a wygaszanie robi opóźniona wiadomość.
 - Uruchomienie na serwerze: wdrożenie epiku i reakcja na pierwsze alerty to kroki runbooka po merge'u.
 
-## Stan obecny
+## Stan przed epikiem
 
 - **Jeden worker, transporty po kolei.** `infra/docker-compose.yml:350` i `infra/k8s/charts/shop/templates/api.yaml:136`:
   `messenger:consume outbox events scheduled payment_simulator promotions jobs`, jedna replika, bez `--time-limit`

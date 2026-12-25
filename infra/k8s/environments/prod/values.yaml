@@ -9,7 +9,7 @@
 #   - limit of the memory = the ceiling of one service, with room above its peak. Their sum may exceed the node (overcommit): what that costs
 #     is watched in the metrics of the monitoring (the restarts and the OOM kills of the containers, container_memory_rss and container_memory_cache, the memory
 #     PSI of the node), not computed. No limit of CPU on the path of a request (no throttling).
-# The values are a start: the tuning on worf.pl under the k6 traffic and PERF-9 correct them.
+# The values are a start, corrected by the tuning on worf.pl under the k6 traffic (docs/adr/runtime-resources.md).
 
 global:
   domain: worf.pl

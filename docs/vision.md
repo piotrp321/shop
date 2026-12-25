@@ -15,8 +15,8 @@ sklepem do prowadzenia rzeczywistej sprzedaży. Projekt ma dwa cele:
    zasady projektu, niezależne review i CI. Zasady pracy z agentami (`CLAUDE.md`, `.claude/`) są równie ważnym
    rezultatem jak sam kod.
 
-Zakres MVP (sekcja niżej) jest zrealizowany. Kolejny cel to kompletność istniejących procesów klienta i obsługi
-sklepu, wyszukiwarki i katalogu na publicznym demo worf.pl (sekcja „Zakres po MVP”).
+Zakres MVP i zakres po MVP (sekcje niżej) są zrealizowane i działają na publicznym demo `store.worf.pl`. Od wydania
+1.0 (`v1.0.0`) zakres funkcjonalny jest zamrożony.
 
 ## Aplikacje
 
@@ -179,8 +179,7 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
   warstwę wizualną i odbudowujemy ją na shadcn/ui (Tailwind CSS 4, motyw na zmiennych CSS), bez plików szablonu
   w repo. Panel analogicznie: szablon Paces, skórka Minimal.
 - Struktura dużego katalogu: mega menu dla wielu działów, filtry, breadcrumby.
-- Własna marka (Worf), bez logotypów i nazw innych sklepów. Nazwę sklepu przed publicznym demo sprawdzamy w bazach
-  znaków towarowych (UPRP, EUIPO).
+- Własna marka (Worf), bez logotypów i nazw innych sklepów.
 - Tokeny (paleta i warstwa semantyczna) są w jednym miejscu, a kolory „na sztywno” blokuje ESLint.
 - Część komponentów i układów pochodzi z github.com/vercel/shop (MIT, z informacją o licencji); dane wyłącznie z naszego
   API przez wygenerowanego klienta.
@@ -204,8 +203,10 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 | Invoicing | Faktury do zamówień, korekty i wysyłka do KSeF (`docs/features/invoicing/spec.md`) |
 | Backoffice | Zaplecze panelu: role i uprawnienia pracowników, konta pracowników, dziennik zmian, eksport i import CSV, powiadomienia i profil pracownika, pulpit |
 
-Poza contextami są dwa płaskie moduły techniczne: `DemoData` (generator danych w skali) i `PaymentSimulator` (symulator
-dostawcy płatności, wołany przez adaptery dostawców w Payment).
+Poza contextami są trzy płaskie moduły techniczne: `DemoData` (generator danych w skali), `DemoTraffic` (symulator
+ruchu sklepu demo: składa i opłaca zamówienia, a w imieniu pracowników je obsługuje,
+`docs/features/demo-traffic/spec.md`) i `PaymentSimulator` (symulator dostawcy płatności, wołany przez adaptery
+dostawców w Payment).
 
 Contexty nie importują nawzajem swojego kodu domenowego. Komunikują się przez zdarzenia domenowe
 (asynchronicznie, RabbitMQ) albo przez jawne porty w warstwie aplikacji. To samo słowo może znaczyć
@@ -377,8 +378,8 @@ Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po
 
 Cel: kompletne procesy klienta i obsługi sklepu, które odwiedzający demo może przejść albo zobaczyć. Funkcja ma
 wartość, gdy domyka istniejący proces, jest widoczna na demo albo pokazuje skalę i jakość wykonania. Najpierw
-wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. Epiki i ich kolejność są na tablicy
-„Backlog sklepu”; tu jest tylko zakres, a uzasadnienie w `docs/reports/functional-completeness-audit-2026-12-05.md`.
+wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. Zakres jest zrealizowany; uzasadnienie
+jest w `docs/reports/functional-completeness-audit-2026-12-05.md`.
 
 1. Procesy zamówienia: anulowanie nieopłaconego zamówienia przez pracownika, przyjęcie zwracanego towaru na stan
    według faktycznie przyjętych sztuk (zwrot pieniędzy nie przywraca towaru na stan), płatności do zwrotu w panelu.
@@ -410,8 +411,8 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    - promocje kwotowe i na kategorie, automatyczne promocje koszyka z zasadami łączenia;
    - przesunięcia międzymagazynowe (`docs/features/stock-transfers/spec.md`).
 
-   Po jego realizacji zakres funkcjonalny jest zamrożony: dalej tylko poprawki, UX, wydajność i operacje. Poza nim
-   zostają newsletter i powiadomienia o dostępności.
+   Zakres końcowy jest zrealizowany (`docs/reports/final-audit-2026-12-23.md`), a zakres funkcjonalny zamrożony:
+   dalej tylko poprawki, UX, wydajność i operacje. Poza nim zostają newsletter i powiadomienia o dostępności.
 
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem. Program wydajności
 zakończył się 2026-12-23 i ich nie spełnił. Serwer demo utrzymuje stabilnie 30% poziomu podstawowego (40% na cichym
@@ -422,11 +423,11 @@ hoście). Stan wymagań i ograniczenia infrastruktury opisuje `docs/features/per
 
 Pierwsze wdrożenie poza komputerem dewelopera: jeden serwer, jeden klaster, jeden pipeline. Działa jako publiczne
 demo (sklep z paskiem o symulowanych płatnościach, `noindex`, panel dla osób, którym właściciel założył konto
-w realmie `backoffice`, rejestracja klientów wyłączona, potwierdzenia zamówień trafiają do Mailpit w klastrze,
+w realmie `backoffice`, konta klientów włączone (rejestracja, logowanie, historia zamówień), potwierdzenia zamówień
+trafiają do Mailpit w klastrze,
 a e-maile Keycloaka, w tym weryfikacja adresu klienta, wychodzą przez Brevo). Cloudflare Access przed panelem jest
 opcjonalną warstwą, domyślnie wyłączoną polityką Bypass; uwierzytelnianie i autoryzacja panelu od niej nie zależą. Te ustawienia są
-wartościami konfiguracji (`infra/k8s/environments/prod/values.yaml`); włączenie kont klientów to zmiana wartości po
-spełnieniu warunków z CUSTOMER-ACCOUNT (#776).
+wartościami konfiguracji (`infra/k8s/environments/prod/values.yaml`).
 Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra/k8s/README.md`.
 
 - **Serwer**: jeden VPS (8 vCore, 32 GB RAM, BelgiumVM) z Ubuntu 26.04 LTS, przygotowany po SSH przez `make -C infra/k8s bootstrap`.
@@ -435,10 +436,10 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
   platformy (Argo CD, Sealed Secrets, `k8s-monitoring` z Grafana Alloy, `prometheus-operator-crds`).
 - **GitOps**: Argo CD (app-of-apps w `infra/k8s/argocd/`) śledzi gałąź `deploy-images`. Zmiana w repo → Argo
   synchronizuje klaster, bez ręcznego `kubectl apply`.
-- **CI**: GitHub Actions na żądanie użytkownika albo trybu nocnego (`workflow_dispatch` na `main`, nie po każdym pushu) buduje cztery
-  obrazy produkcyjne (api, store, admin, elasticsearch) z bieżącego commita `main`, wypycha je do GitHub Container Registry, uruchamia smoke test na k3d na tych obrazach i dopiero
-  po zielonym jednym atomowym pushem przesuwa `deploy` (fast-forward na commit z `main`) i dodaje do `deploy-images`
-  snapshot: ten commit plus plik z tagiem i digestami obrazów. Obrazy są wdrażane po digeście.
+- **CI i wdrożenie**: do `main` wchodzi tylko PR z zielonym pełnym CI (w tym smoke test obrazów produkcyjnych na k3d),
+  a każdy push do `main` wdraża: GitHub Actions (`deploy.yml`) buduje pięć obrazów produkcyjnych (api, store, admin,
+  elasticsearch, keycloak) z commita `main`, wypycha je do GitHub Container Registry i dodaje do `deploy-images`
+  snapshot: ten commit plus plik z rewizją i digestami obrazów. Obrazy są wdrażane po digeście.
 - **Sekrety**: nigdy w repo w postaci jawnej; Sealed Secrets (certyfikat kontrolera w repo, klucz prywatny w kopii
   u właściciela).
 - **Migracje i indeks**: osobny Job przed wdrożeniem nowej wersji, nigdy przy starcie kontenera aplikacji; dane demo
@@ -470,11 +471,11 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 
 ## Decyzje architektoniczne (docs/adr/)
 
-Każda obowiązująca decyzja ma plik w `docs/adr/` z uzasadnieniem. Pliki opisują stan obecny:
-zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
+Decyzje przekrojowe mają plik w `docs/adr/` z uzasadnieniem. Pliki opisują stan obecny: zmiana decyzji to edycja,
+porzucenie to usunięcie. Pozostałe decyzje architektoniczne nie mają osobnego pliku: zapisuje je ta wizja
+i specyfikacje funkcji. Najważniejsze z nich:
 
-
-- Dlaczego DDD + hexagonal w tym systemie (i gdzie to przesada).
+- DDD i architektura heksagonalna w API.
 - REST zamiast GraphQL/gRPC dla tych klientów.
 - OpenAPI jako kontrakt i generowany klient TS zamiast ręcznie pisanych typów.
 - Keycloak zamiast własnego serwera OAuth.
