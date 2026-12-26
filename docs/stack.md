@@ -87,7 +87,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Metryki procesu Node w produkcji (opóźnienie i wykorzystanie pętli zdarzeń, czas GC, sterta, pamięć) | wbudowane API Node (`src/observability/process-metrics.ts`) na porcie 9464 każdej repliki `store` i `store-checkout`, Alloy w Grafana Cloud (`job` `shop/store`) | ✅ |
 | Czasy renderu tras | brak metryki na trasę; tylko trace'y Sentry na żądanie | ❌ |
 | Trace'y renderu i żądań do API | Sentry (`@sentry/nextjs`), wyłączone jak w API, włączane tym samym `traces RATE=` i `perf-local` | ⚠️ |
-| Web Vitals od prawdziwych użytkowników (RUM) | nie zbieramy; zgłoszenie [#1191](https://github.com/piotrp321/shop/issues/1191) | ❌ |
+| Web Vitals od prawdziwych użytkowników (RUM) | nie zbieramy: nieproporcjonalne do celu demo (zgłoszenie [#1191](https://github.com/piotrp321/shop/issues/1191) zamknięte bez realizacji) | ❌ |
 | Rozmiar bundla JS na trasę | analizator bundla Next (wbudowany albo `@next/bundle-analyzer`): nieużywany | ❌ |
 | Render komponentów React | React DevTools Profiler: narzędzie przeglądarki, bez konfiguracji w repo | ⚠️ |
 
@@ -120,16 +120,18 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Ślad rozproszony jednego żądania przez sklep → Varnish → API → PG/ES/Redis | Sentry łączy sklep z API, gdy trace'y są włączone; bez spanów Varnisha i bez stałego próbkowania | ⚠️ |
 | Korelacja logów jednego żądania | `correlation_id` w logach i w zdarzeniach Sentry | ✅ |
 
-## Braki według wartości dla programu wydajności
+## Braki według wartości dla pomiarów wydajności
 
-Kolejność według tego, ile pytań pomiaru PERF zostaje dziś bez odpowiedzi; każdy punkt to osobna decyzja (nowa zależność
-albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właściciela).
+Program wydajności zakończył się 2026-12-23 bez uzupełnienia tych braków (`docs/features/performance-program/spec.md`,
+„Wynik programu”). Kolejność według tego, ile pytań pomiaru wydajności zostaje bez odpowiedzi; każdy punkt to osobna
+decyzja (nowa zależność albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właściciela).
 
 1. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
    długość kolejki.
 2. **Stała stawka trace'ów w produkcji.** Okno diagnostyczne ma przełącznik `make -C infra/k8s traces RATE=`, ale stałej
    niskiej stawki nie ma do pomiaru zużycia limitu spanów (`docs/features/performance-program/spec.md`, „Sentry”).
 3. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
-4. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
-   Mniej pilne: Lighthouse pokrywa laboratorium, a ruch demo jest mały.
+4. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu.** Mniej pilne: Lighthouse pokrywa laboratorium, a ruch
+   demo jest mały; zgłoszenie [#1191](https://github.com/piotrp321/shop/issues/1191) zamknięto jako nieproporcjonalne
+   do celu demo.
 5. **Metryki imgproxy, Keycloaka i Garage.** Na końcu: nie leżą na gorącej ścieżce katalogu, a każda dodaje serie.

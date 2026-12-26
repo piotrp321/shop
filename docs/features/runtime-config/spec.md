@@ -242,7 +242,7 @@ dostarcza Elasticsearch). Żaden transport nie dostaje 0. Pomiar czasu najdłuż
 | Ustawienie | Dziś | Proponowane | Kiedy |
 |---|---|---|---|
 | sterta | 3 GiB (`-Xms3g -Xmx3g`), cache zapytań 20% sterty | 3 GiB (D3, PERF P4): cache zapytań przy 10% z 2 GiB przelewał się na 40 mln dokumentów Lucene (5% trafień) | teraz; do potwierdzenia pomiarem na worf.pl |
-| limit pamięci | 12 GiB | 12 GiB, request 5 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 w PERF-9 |
+| limit pamięci | 12 GiB | 12 GiB, request 5 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; potwierdzone strojeniem na worf.pl, W8 bez pomiaru akceptacyjnego |
 | request CPU | 1 | 1,5 (Z2: typowe zużycie; szczyt 2,2 rdzenia pod obciążeniem PERF-2B) | teraz |
 | `node.processors`, pule wątków | domyślne | bez zmiany (brak limitu CPU; pule to PERF-3) | – |
 | `bootstrap.memory_lock` | – | bez zmiany (węzeł bez swapu) | – |
@@ -260,7 +260,7 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
 - Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2; przy 32 wątkach
   szacunek ok. 1 GiB, niezmierzony, a budżet węzła nie mieści większego requestu podczas wdrożenia), limit 2 GiB poniżej
   32 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
-  i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.
+  i długiego obciążenia osobno nie mierzymy: należą do W14, które nie ma pomiaru akceptacyjnego.
 - Klienci HTTP API (`config/packages/framework.yaml`): wspólny `http_client` ma 2 s bezczynności i 5 s łącznie, bez
   ponowień; używa go discovery i JWKS OIDC (pakiet security bierze zawsze `http_client`) i krótkie wywołania w żądaniu
   (Keycloak admin, RabbitMQ, sondy). Garage (`app.s3_client`) ma własny klient `garage.client`: 30 s bezczynności,
@@ -363,7 +363,7 @@ vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 |---|---|---|
 | OOM węzła | usługi naraz ponad swoimi requestami (overcommit limitów), pamięć jądra i system > pamięć węzła | Z1: requesty z systemem i rezerwą ≤ pamięć węzła (test), limit poda ≤ pamięć dla podów; restarty, OOM i PSI pamięci w metrykach; strojenie na worf.pl pod ruchem k6 |
 | OOM kontenera | sterta JVM, `work_mem` × połączenia, 16 × `memory_limit`, imgproxy 16 × 50 MP, fork RDB | requesty i limity z pomiaru szczytu, `maxmemory` z zapasem na copy-on-write, `IMGPROXY_WORKERS` |
-| eksmisja przez kubelet | udokumentowane: `working_set` z aktywnym cache liczy się jako zajęty; pod najbardziej ponad requestem idzie pierwszy | requesty ze zmierzonych szczytów, więc usługa bez cache plików w swoim zwykłym zużyciu nie jest ponad requestem; Postgres i Elasticsearch z aktywnym cache są ponad nim i są pierwszymi kandydatami; obserwacja eksmisji i PSI przy strojeniu; W14 w PERF-9 |
+| eksmisja przez kubelet | udokumentowane: `working_set` z aktywnym cache liczy się jako zajęty; pod najbardziej ponad requestem idzie pierwszy | requesty ze zmierzonych szczytów, więc usługa bez cache plików w swoim zwykłym zużyciu nie jest ponad requestem; Postgres i Elasticsearch z aktywnym cache są ponad nim i są pierwszymi kandydatami; obserwacja eksmisji i PSI przy strojeniu; W14 bez pomiaru akceptacyjnego |
 | W15 a cache plików | `working_set` obejmuje aktywny cache, więc pełny cache (cel Z1) wygląda jak przekroczenie | **D4** |
 | Redis pełny | odrzucone zapisy: limity API otwarte, logowania 503 | `maxmemory` z zapasem, `noeviction`, ostrzeżenia limiterów w logach |
 | dane osobowe w logach | DETAIL, CONTEXT i STATEMENT Postgresa, wartość w głównym komunikacie błędu danych | `terse`, `log_min_error_statement = panic`, maskowanie Alloy |
@@ -395,7 +395,9 @@ vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
   w każdej usłudze, bez OOM, restartów, wyłączników i GC starej generacji, więc wartości z repo zostają (D2, D3).
   Wzrost p95 mieszanki odczytu od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła ma nieustaloną
   przyczynę i należy do programu PERF (`docs/features/performance-program/spec.md`).
-- Pełny pomiar akceptacyjny (W1–W20, W14) jest w PERF-9. Wynik lokalny nie zamyka kryteriów bezpieczeństwa zasobów `server`.
+- Pełnego pomiaru akceptacyjnego (W1–W20, W14) ten epik nie robi; stan wymagań po zakończeniu programu wydajności:
+  `docs/features/performance-program/spec.md`, „Stan wymagań”. Wynik lokalny nie zamyka kryteriów bezpieczeństwa zasobów
+  `server`.
 
 ## Decyzje właściciela
 
@@ -406,7 +408,7 @@ vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29, zmieniona 2026-12-20 (PERF P4, `docs/reports/perf-stage3c-diagnosis-2026-12-20.md`, 9): sterta 3 GiB, limit 12 GiB, request 5 GiB, `indices.queries.cache.size` 20% (przy 10% cache zapytań przelewał się: 5% trafień, 328 tys. wstawień); do potwierdzenia pomiarem na worf.pl | – |
 | D4 | Pamięć w W15 mierzona osobno: pamięć nieodzyskiwalna kontenera ≤ request; cache plików bez progu. Kontrole zostają: 0 OOM, eksmisji i restartów, minimum dostępnej pamięci węzła ≥ rezerwa, PSI pamięci `full` nie wyżej niż w linii bazowej, iowait ≤ 5% | przyjęta 2026-11-26; zmienia się tylko miara pamięci w W15, wymagania wydajnościowe W1–W14 zostają; gdy nie da się ich spełnić w budżecie, decyzja właściciela (program, zasada 7) | zmiana definicji wymagania (program, zasada 10) |
 | D5 | Redis: `noeviction` z `maxmemory`, RDB z limitem poda ≥ 2 × `maxmemory` + narzut | przyjęta 2026-11-26; `maxmemory` 512 MB z rozmiaru kluczy i 60 tys. aktywnych użytkowników (sekcja „Redis”); alternatywa bez RDB usuwa ryzyko copy-on-write, ale restart wylogowuje wszystkich i zeruje limity | – |
-| D6 | Dysk, jeśli zmierzony szczyt reindeksu `server` (z `pg_wal` ponad `max_wal_size`) przekroczy 80%: mniejszy `max_wal_size`, reindeks bez równoległego generatora, albo usunięcie starego indeksu tuż po zamianie aliasu (PERF-6) | otwarta: według szczytu zmierzonego w PERF-9 | [server] |
+| D6 | Dysk, jeśli zmierzony szczyt reindeksu `server` (z `pg_wal` ponad `max_wal_size`) przekroczy 80%: mniejszy `max_wal_size`, reindeks bez równoległego generatora, albo usunięcie starego indeksu tuż po zamianie aliasu (PERF-6) | otwarta: program wydajności zakończył się bez pomiaru akceptacyjnego tego szczytu | [server] |
 | D7 | Metryki Postgresa i Elasticsearcha na serwerze komponentami Alloy, jeśli nie dodał ich PERF-0 | przyjęta 2026-11-26 | – |
 
 ## Kryteria akceptacji
@@ -428,6 +430,7 @@ vCPU, najwyżej 7,73 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
    przez Alloy; seria eksporterów nie ma etykiety z tekstem zapytania (test).
 6. Po wdrożeniu za zgodą właściciela: strojenie na worf.pl pod istniejącym ruchem k6 na profilu `server` (sekcja „Pomiar”)
    kończy się wartościami zapisanymi w repo, bez OOM i restartów w krótkim powtórzeniu ruchu. W15 w definicji z D4, szczyt
-   dysku, W8, W14 oraz W3, W5, W6 po zmianie na `server` zamyka PERF-9; wynik lokalny ich nie zamyka.
+   dysku, W8, W14 oraz W3, W5, W6 po zmianie na `server` wynik lokalny nie zamyka; ich stan po zakończeniu programu
+   wydajności: `docs/features/performance-program/spec.md`, „Stan wymagań”.
 7. ADR `docs/adr/runtime-resources.md` z budżetem requestów pamięci i CPU, połączeń i dysku oraz uzasadnieniem każdego
    ustawienia innego niż domyślne, z wartościami po strojeniu.

@@ -207,7 +207,7 @@ Poziomu ambitnego, trzy razy cięższego od podstawowego, nie mierzono.
 | W1, W3, W5, W6 | progi przebiegu spełnione przy 0,3 i przy 0,4 na cichym hoście; przy obciążeniu nominalnym (0,5 poziomu podstawowego) bez przebiegu, a przy 0,6 przekroczone | raport, 9.2 i 10.2 |
 | W16 | p95 7,1–7,6 s przy 15 i 20 zmianach na sekundę (próg 10 s); przy wymaganych 50 zmianach na sekundę razem z resztą ruchu bez wyniku, bo węzeł się nasyca | raport, 9.5 |
 | W15 | bez przebiegu przy obciążeniu nominalnym; przy 0,4 węzeł zajęty w 55–62%, przy 0,6 w 77–91% (próg 70%) | raport, 9.2 i 10.2 |
-| W13 | niespełnione: w `failed` jest 227 wiadomości (36 `SubmitToKsef`, #1566; 191 zmian cen z 22.12) i 64 zamówienia generatora z niezgodną dostawą (#1567); indeks wyszukiwarki przebudowany z bazy 2026-12-23 | raport, 9.7 i 10.1 |
+| W13 | na wydaniu programu niespełnione: w `failed` było 227 wiadomości (36 `SubmitToKsef`, #1566; 191 zmian cen z 22.12) i 64 zamówienia generatora z niezgodną dostawą (#1567); indeks wyszukiwarki przebudowany z bazy 2026-12-23. Po odtworzeniu danych 2026-12-25 (`generate PROFILE=server`, wydanie `0b8882828`) kontrola danych W13 (`demo-data:verify`) przeszła bez naruszeń i z pustą `failed` | raport, 9.7 i 10.1; #1566, #1567 |
 | W19 | 47 min (2026-12-23) i 54 min (2026-12-22): 4 shardy, 24 workery na czas przebudowy (limit 60 min); wcześniej 60–86 min zależnie od `steal` | raport, 9.1 i 10.5 |
 | W18 | 21,3 min przy 4 replikach `worker-indexing` (limit 30 min); pomiar wydania sprzed 4 shardów | [`indexing-replicas-2026-12-20.md`](../../reports/indexing-replicas-2026-12-20.md) |
 | W2, W4, W7, W8, W12, W14, W17, W20 | bez pomiaru akceptacyjnego na tym wydaniu; W12 i W14 wymagają najpierw spełnionej przepustowości | – |

@@ -7,8 +7,8 @@ ustawienia Postgresa, Redisa i imgproxy, a także limity bez zasady, nie chroni�
 (63 GB, ok. 9,5 GB gorących indeksów) pracuje na buforach z domyślnych 128 MB. Specyfikacja i decyzje D1–D7:
 `docs/features/runtime-config/spec.md`. Liczby i źródła: [raport pomiaru](../reports/runtime-config-baseline-2026-11-27.md)
 (dalej „raport”): `medium` na stosie lokalnym z zasobami `prod` i dane `server` z Grafany. Strojenie na worf.pl pod
-ruchem k6: [raport strojenia](../reports/runtime-config-tuning-worf-2026-11-29.md); to, co zamyka pomiar akceptacyjny
-PERF-9, jest oznaczone jako otwarte.
+ruchem k6: [raport strojenia](../reports/runtime-config-tuning-worf-2026-11-29.md); to, czego nie zamknął pomiar
+akceptacyjny, jest oznaczone jako otwarte.
 
 ## Decyzja
 
@@ -126,7 +126,7 @@ bez limitu (`warning` w logu), a sklep odpowiada 503 na nowe logowanie.
 - Zmiana zasobów usługi, liczby replik, wątków albo puli połączeń zmienia ten ADR i przechodzi test `budget.py` w tym samym PR.
 - Zmiana `postgresql.conf` restartuje Postgresa; wdrożenie za zgodą właściciela.
 - Przy overcommicie pod ponad swoim requestem może dostać OOM albo eksmisję, gdy węzłowi zabraknie pamięci; widać to
-  w restartach, OOM i PSI pamięci. Korektę wartości daje pomiar akceptacyjny PERF-9 albo pomiar epiku, który zmienia
-  obciążenie.
-- Otwarte do PERF-9 na `server`: W8, W15 w definicji D4, szczyt dysku (D6), W14 i W3, W5, W6 po zmianie. Strony
-  głębokie i frazy (W1) nie zależą lokalnie od pamięci: należą do optymalizacji wyszukiwarki.
+  w restartach, OOM i PSI pamięci. Korektę wartości daje pomiar epiku, który zmienia obciążenie.
+- Otwarte na `server`: W8, W15 w definicji D4, szczyt dysku (D6), W14 i W3, W5, W6 po zmianie; program wydajności
+  zakończył się 2026-12-23 bez ich pomiaru akceptacyjnego (`docs/features/performance-program/spec.md`, „Stan
+  wymagań”). Strony głębokie i frazy (W1) nie zależą lokalnie od pamięci: należą do optymalizacji wyszukiwarki.

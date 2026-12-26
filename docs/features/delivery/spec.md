@@ -76,7 +76,6 @@ Decyzje właściciela:
 | P9 | Numer przesyłki wpisuje pracownik przy „Wyślij”, opcjonalnie. Przewoźnik to nazwa metody (bez osobnego pola przewoźnika). Link śledzenia jest w e-mailu „wysłane” i na stronie zamówienia klienta. |
 | P10 | „Dostarczone” i brak wysyłek częściowych bez zmian. |
 | P11 | Bez integracji z przewoźnikiem i bez nowych zależności; porównanie integracji z budową: sekcja „Integracja czy własna budowa”. |
-| P12 | Implementacja zaczyna się po scaleniu epiku ASYNC-RELIABILITY do `main` (gałąź `feat/async-reliability`); przed startem `paths` planu są sprawdzane na `main`. |
 | P13 | Anulowanie przez pracownika i zwrot wszystkich sztuk oddają pełną kwotę zamówienia z dostawą; zwrot części sztuk oddaje ich wartość bez dostawy (`docs/features/invoicing/spec.md`, D7). |
 | P14 | Statystyki sprzedaży (podsumowania sprzedaży na pulpicie) liczą towary po rabatach, BEZ dostawy. „Suma zamówień” klienta w panelu liczy pełne kwoty zamówień Z dostawą. Anulowanie i zwrot nie zmieniają żadnego z tych podsumowań, jak dziś (W7). |
 | P15 | Wdrożenie: `deliveryMethodId` jest wymagany od pierwszego wydania, bez warstwy zgodności. Żądanie bez klucza dostaje 422 przy polu `deliveryMethodId` z komunikatem „Kasa została zaktualizowana. Odśwież stronę i wybierz sposób dostawy.”. Stara karta kasy pokazuje go bez zmian po swojej stronie, a klient sam odświeża stronę. Nowa kasa sprawdza wybór przed wysłaniem („Wybierz sposób dostawy.”). Stara karta panelu: wysyłka bez klucza `trackingNumber` dostaje 422 do przeładowania karty (zaakceptowane). |
@@ -102,16 +101,12 @@ Założenia architektoniczne:
 ## Wymagane przed startem
 
 - **Reguła VAT (P4).** Przyjęta przez właściciela na podstawie źródeł z P4; DELIVERY-2 nie czeka na konsultację.
-- **ASYNC-RELIABILITY na `main` (P12).** Gałąź epiku powstaje od `origin/main` po scaleniu `feat/async-reliability`.
-  Orkiestrator sprawdza przed startem, czy pliki i wiersze, na które powołuje się ta specyfikacja, i `paths` planu
-  zgadzają się z `main` (ASYNC-RELIABILITY zmienia m.in. `Ordering/Application`, `messenger.yaml` i dodaje test
-  kształtu zdarzeń); rozbieżność to poprawka planu przed startem zadań.
 - **Zasoby spoza repo: brak.** Uprawnienia metod dostawy to klucze `PermissionCatalog` w bazie sklepu
   (`docs/features/staff-rbac/spec.md`), więc bez zmian w Keycloaku i w chartcie.
 - **użytkownik, po zakończeniu rolloutu na serwerze:** dodanie aktywnych metod dostawy w panelu „Metody dostawy” (sekcja „Wdrożenie i zgodność wersji”);
   do tego czasu kasa na serwerze nie przyjmuje zamówień.
 
-## Stan obecny
+## Stan przed epikiem
 
 - **Suma zamówienia = suma pozycji.** `OrderTotals::of($lines)` sumuje tylko linie (`Ordering/Domain/OrderTotals.php:25-39`),
   wołane w `Order.php:99,136` i w kontroli sumy złożenia (`PlaceOrderHandler.php:139`). Suma brutto zasila płatność
@@ -329,7 +324,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `syst
   wartość i zmiana liczą się więc z towarów po rabatach, bez dostawy.
 - Suma klienta (`ordering_customer.paid_gross`): bez zmian, `totals()->gross()` z dostawą (`:67`) i
   `SUM(total_gross)` w przebudowie (`DbalCustomerSummaries.php:154`).
-- Symetria: anulowanie i zwrot dziś niczego z obu podsumowań nie odejmują („Stan obecny”) i tak zostaje; dodanie przy
+- Symetria: anulowanie i zwrot dziś niczego z obu podsumowań nie odejmują („Stan przed epikiem”) i tak zostaje; dodanie przy
   płatności i przebudowa używają tej samej wartości, więc przebudowa daje te same liczby co przyrosty. Zamówienia
   sprzed epiku mają `delivery_gross` = 0, więc istniejące wiersze podsumowań się nie zmieniają i nie wymagają
   przebudowy.
@@ -483,7 +478,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, uprawnienie `syst
 - `api`, `worker`, workery komend, `admin` i `store` są w tej samej fali Argo; w trakcie wymiany podów:
   - stara strona kasy (także karta otwarta przed wdrożeniem i użyta długo po nim) albo stary BFF sklepu (lista pól
     bez `deliveryMethodId`) z nowym API: 422 z komunikatem P15 nad formularzem; klient odświeża stronę (stara karta nie dostaje przycisku odświeżenia). Odświeżenie gubi wpisane
-    dane i kod rabatowy („Stan obecny”); po wymianie podów `store` strona ma wybór metody;
+    dane i kod rabatowy („Stan przed epikiem”); po wymianie podów `store` strona ma wybór metody;
   - nowa strona kasy ze starym API: odczyt koszyka bez `delivery` daje stan „brak metod” do odświeżenia po wymianie
     podów `api`; żądanie złożenia z `deliveryMethodId` stare API ignoruje (nieznany klucz), a suma z dostawą różna od
     sumy towarów daje 409 `OrderTotalChanged`, więc nie powstaje zamówienie z kwotą inną niż widziana. Przy

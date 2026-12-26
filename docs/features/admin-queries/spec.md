@@ -14,7 +14,7 @@ Materiał dowodowy (rewizja `2b4258c7`, profil `medium`: 1 mln produktów, 1 mln
 zapytań #9–#34), plany `EXPLAIN (ANALYZE, BUFFERS)` w `results/admin/` i `results/pg/` tego katalogu. Spec nie
 powtarza tych pomiarów, tylko je wskazuje. Liczby oznaczone [SZACUNEK] to ekstrapolacja z `medium`, nie wynik.
 
-## Stan obecny
+## Stan przed epikiem
 
 | Obszar | Wynik audytu na `medium` | Przy 10 mln | Przyczyna |
 |---|---|---|---|
@@ -94,7 +94,7 @@ a spełnienie wymagań rozstrzyga pomiar na `server`, nie klasa.
 Stan wymagań (pomiar końcowy `docs/reports/admin-queries-final-2026-11-29.md` na lokalnym `server`, przyjęty przez
 właściciela 2026-11-30): P1, P2 i P4 nominalne spełnione; P4 przeciążeniowe niespełnione, razem z przypisaniem odczytów
 PostgreSQL należy do PERF-3 (`docs/features/overload-protection/spec.md`, K8, K9); P3 niezmierzone na `server`
-(PERF-3, K9); P8 niezmierzone (PERF-8); worf.pl niezmierzony (PERF-9).
+(PERF-3, K9); P8 niezmierzone (PERF-8); worf.pl niezmierzony.
 
 **Akceptacja tylko na `server`.** P1, P2 i P4 uznajemy za spełnione wyłącznie na podstawie pomiaru na
 skali `server` (10 mln produktów, 1 mln klientów, 5 mln zamówień): na worf.pl za osobną zgodą właściciela albo
