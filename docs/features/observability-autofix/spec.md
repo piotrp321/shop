@@ -5,7 +5,11 @@ a błąd API potwierdzony w logach dostaje sesję Claude Code w chmurze, która 
 `develop`. Merge zostaje u właściciela. Po wydaniu poprawki błąd jest zamykany w Sentry, a jego powrót otwiera
 zgłoszenie ponownie.
 
-**Stan:** zaimplementowane; wdrażanie według sekcji „Wdrażanie” (najpierw `AUTOFIX_MODE=issues`).
+**Stan:** zaimplementowane i wydane na `main`, w demo wyłączone: zmienna `AUTOFIX_MODE` nie jest ustawiona, więc job
+kolektora jest pomijany, a środowiska `autofix` z tokenami i etykiety `autofix` nie założono
+(`infra/k8s/README.md`, sekcja 10, krok 8). Logikę kolektora sprawdzają testy z atrapami
+(`tools/autofix/test_collector.py`); kryterium 12 i pierwszy przebieg z prawdziwymi źródłami nie były wykonane.
+Włączenie: sekcja „Wdrażanie” od kroku 2.
 
 ## Decyzje właściciela (2026-12-19)
 
