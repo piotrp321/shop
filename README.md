@@ -17,7 +17,15 @@ shop: payments, shipping and order e-mails are simulated. It exists to show two 
 | Storefront | Admin panel |
 |---|---|
 | ![Storefront home page](docs/assets/store-home.jpg) | ![Admin panel: product list](docs/assets/admin-products.jpg) |
-| ![Category listing with facets over 2 million products](docs/assets/store-category.jpg) | Storefront screenshots come from the live demo, the admin panel from a local stack with seed data. |
+| ![Category listing with facets over 2 million products](docs/assets/store-category.jpg) | Storefront screenshots come from the live demo, the admin panel from a local stack with demo data. |
+
+The admin panel is not public, so here are its main screens (a local stack with the generated demo data, profile
+`small`: 2,000 products, 5,000 orders):
+
+| | | |
+|---|---|---|
+| [![Admin panel: dashboard](docs/assets/admin-dashboard.jpg)](docs/assets/admin-dashboard.jpg) Dashboard | [![Admin panel: order list](docs/assets/admin-orders.jpg)](docs/assets/admin-orders.jpg) Orders | [![Admin panel: order details](docs/assets/admin-order.jpg)](docs/assets/admin-order.jpg) Order details |
+| [![Admin panel: stock levels](docs/assets/admin-inventory.jpg)](docs/assets/admin-inventory.jpg) Stock across warehouses | [![Admin panel: sales report](docs/assets/admin-sales-report.jpg)](docs/assets/admin-sales-report.jpg) Sales report | [![Admin panel: roles and permissions](docs/assets/admin-roles.jpg)](docs/assets/admin-roles.jpg) Staff roles and permissions |
 
 ## What is inside
 
