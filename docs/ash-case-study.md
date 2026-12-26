@@ -24,7 +24,7 @@ data").
 | Issues | 438, of which 276 were filed by agents (label `agent`, triaged by the owner), 83 labelled `bug`, 25 `flaky`; 6 open on 2026-12-23 | `github_trust.py issues` |
 | Tests in the repo | 842 PHPUnit files, 332 Vitest files, 47 Playwright specs | `git ls-files` |
 | Tests run by one full CI run | 15,269 PHPUnit, 6,676 Vitest (store 2,681, admin 3,995), 153 Playwright; green | log of `ci.yml` run [51312039488](https://github.com/piotrp321/shop/actions/runs/51312039488) on `develop`, 2026-12-23 |
-| Process versions | ASH 1.0 (2026-11-19) to ASH 2.6 (2026-12-25), ten tagged versions | `git tag 'ash-v*'` |
+| Process versions | ASH 1.0 (2026-11-19) to ASH 2.6 (2026-12-26), ten tagged versions | `git tag 'ash-v*'` |
 | Clean start from the README | clone 15 s, `make up` 47 s with a warm image cache, seed 21 s; the five demo paths pass | final audit [`final-audit-2026-12-23`](reports/final-audit-2026-12-23.md) |
 
 ## Cost and time
