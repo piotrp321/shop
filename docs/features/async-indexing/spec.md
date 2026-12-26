@@ -12,8 +12,9 @@ PERF-6-1. D1–D5 zaakceptowane pod warunkami: rozwiązanie jest możliwie prost
 dzielą logikę indeksowania, a logika domenowa Catalog nie trafia do `Shared`. Wszystko do sekcji „PERF-6” opisuje stan
 obecny. Sekcja „PERF-6” jest **częściowo zrealizowana**: działają wsadowe odświeżanie produktów po zmianie ceny i stanu,
 wachlarz reindeksu kategorii na `indexing` oraz osobne workery relaya outboxa, zdarzeń i e-maili (#1149, #1150).
-Pozostałe decyzje i podsekcje są projektem bez implementacji, oznaczonym w miejscu „Niezrealizowane”. Kierunek i D6,
-D7, D9, D11–D14 zaakceptowane (2026-11-29); D8 i D10 nie mają ostatecznej akceptacji.
+Pozostałe decyzje i podsekcje są projektem bez implementacji, oznaczonym w miejscu „Niezrealizowane”: program
+wydajności zakończył się 2026-12-23 bez ich realizacji (`docs/features/performance-program/spec.md`, „Wynik
+programu”). Kierunek i D6, D7, D9, D11–D14 zaakceptowane (2026-11-29); D8 i D10 nie mają ostatecznej akceptacji.
 
 Zakres: `apps/api` (Catalog, cienka warstwa w Shared), `infra/docker-compose.yml`, `infra/k8s`, `apps/api/bin/generate-demo`,
 `docs/features/search/spec.md`, `docs/features/demo-scale/spec.md`, `apps/api/CLAUDE.md`.
@@ -566,17 +567,6 @@ kategorii na `indexing` („Reindeks kategorii”) oraz kolejka `notifications` 
 relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, `--fetch-size` relaya
 i pomiary PERF-6-1, PERF-6-5 i PERF-6-10.
 
-### Kolejność pozostałych zadań (decyzja właściciela 2026-11-28)
-
-- Pierwszy krok to pomiar istniejącej przebudowy asynchronicznej po PERF-1 (PERF-6-1): 1, 2 i 4 repliki
-  `worker-indexing`, w istniejącym budżecie zasobów, na lokalnym pełnym profilu `server`. O optymalizacjach odczytu
-  z Postgresa decyduje właściciel po tym pomiarze (D13). Dwóch wariantów produkcyjnych nie wdrażamy z góry.
-- Termin Joba `reindex` (12 h, `reindex.activeDeadlineSeconds` chartu) to osobna poprawka operacyjna, która pozwala
-  przebudowie 10 mln dojść do końca. Nie rozwiązuje problemu wydajności i nie zmienia W19.
-- Usunięcie odmowy tworzenia produktu w trakcie przebudowy to wymaganie funkcjonalne (F1), niezależne od W19.
-  Jego zadanie (PERF-6-2) nie czeka na pomiar wydajności. Rusza po PERF-6-1 tylko po to, żeby pomiar objął
-  dzisiejszy kod.
-
 ### Cel i kryteria
 
 Kryterium epiku (program, PERF-6): na profilu `server` spełnione W16–W19, po każdym scenariuszu z zapisami W13, W19a
@@ -593,8 +583,8 @@ replikach) zostaje kryterium części zrealizowanej i raportuje je PERF-6-1. Nie
 | W19a | zmiana zapisana w trakcie przebudowy jest w nowym indeksie po zamianie aliasu | dla zmian: alias przebudowy w każdym zapisie pojedynczym i wsadowym; tworzenie odrzucane 409 |
 | F1 | utworzenie produktu w trakcie przebudowy (synchronicznej i asynchronicznej) się udaje, a przebudowa kończy się powodzeniem i zawiera produkt | niespełnione: 409 `search-rebuild-running` (D8 niezrealizowane) |
 
-Specyfikacja nie twierdzi, że wymagania są spełnione. Rozstrzyga pomiar („Pomiar i akceptacja PERF-6”). Jeśli wymaganie
-okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wariantami i decyzją właściciela.
+Specyfikacja nie twierdzi, że wymagania są spełnione. Stan W13 i W16–W19 na worf.pl po zakończeniu programu
+wydajności: `docs/features/performance-program/spec.md`, „Stan wymagań”.
 
 ### Stan obecny PERF-6
 
@@ -715,7 +705,7 @@ Niezrealizowane: D8, D9, D10 i D13.
     ofert oraz zmiana pamięci Postgresa w budżecie PERF-1.
   - Właściciel wybiera jeden wariant i tylko on trafia do kodu (PERF-6-4). Bez wyniku spełniającego W19 jest raport
     i decyzja właściciela.
-  - **Niezrealizowane** (czeka na PERF-6-1).
+  - **Niezrealizowane** (pomiaru PERF-6-1 nie było).
 - **D14. Topologia workerów** („Kolejki i workery”):
   - osobny relay outboxa (`worker-relay`);
   - odświeżanie produktów po zmianie ceny i stanu to wsadowe handlery w istniejącym `worker` na `events`, bez
@@ -1031,7 +1021,7 @@ zostaje szeregowy: krok czyta produkty z bazy (`ParameterProductIds`) i zapisuje
 ### Pomiar i akceptacja PERF-6
 
 - Wszystkie pomiary biegną na istniejącym lokalnym pełnym profilu `server`, bez ponownego generowania danych, w oknach
-  uzgodnionych z sesjami PERF. Jeden pomiar akceptacyjny na worf.pl wykonuje PERF-9. Pełny reindeks na worf.pl
+  uzgodnionych z sesjami PERF. Pomiaru akceptacyjnego PERF-6 na worf.pl nie było. Pełny reindeks na worf.pl
   odbywa się tylko przy zmianie definicji indeksu.
 - **PERF-6-1:** przebudowa `--async --wait` po PERF-1 przy 1, 2 i 4 replikach `worker-indexing`, B = 500, w istniejącym
   budżecie zasobów. Raport podaje:
@@ -1142,7 +1132,7 @@ Kryteria 1, 2 i 3 dotyczą niezrealizowanych D8 i D10.
    się od razu, wyścig ostatniego kroku z rozliczeniami paczek kończy przebieg raz (`CategoryReindexConcurrencyTest`).
 9. `make check` i testy wszystkich dotkniętych aplikacji przechodzą.
 10. **Wydajność:** raporty PERF-6-1 i PERF-6-10 na lokalnym `server` podają W13, W16–W19, W19a i F1 z wartościami
-    i spełnieniem wprost. Akceptację na worf.pl daje PERF-9.
+    i spełnieniem wprost. Akceptacji na worf.pl nie było.
 
 ### Dokumentacja PERF-6 (zadania razem z kodem)
 

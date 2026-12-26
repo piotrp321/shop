@@ -1,7 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import * as OTPAuth from "otpauth";
 import { demoStaff, resetAccount } from "../support/accounts";
-import { waitForEmail } from "../support/mailpit";
+import { latestEmailId, newEmail } from "../support/mailpit";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -9,18 +9,38 @@ import { urls } from "../support/urls";
 // next login goes through the TOTP step, and a TOTP set up before the reset still works after it. The reset needs no current
 // password, so the test is repeatable: every run sets new ones. The account's TOTP is dropped through the panel API before the
 // test and after it.
+//
+// Keycloak sends one reminder e-mail per account per cooldown (`emailResendCooldownSeconds` of the step "Send Reset Email",
+// 30 s by default) and answers a request inside the cooldown with the same page and no e-mail. The test asks twice, and a run
+// may follow another one, so a request that brings no new e-mail is repeated once, after the cooldown.
+
+const RESET_EMAIL_COOLDOWN_MS = 30_000;
+// Keycloak sends the e-mail before it answers the form, so a new message is in Mailpit at once or not at all.
+const NEW_EMAIL_TIMEOUT_MS = 3_000;
+test.setTimeout(150_000);
 
 const OUT_OF_KEYCLOAK = /^http:\/\/localhost:\d+\/(?!realms\/)/;
 
-/** Asks for the reminder on the login page, follows the link of the e-mail and sets `password`; ends on the page of the info. */
-async function resetPassword(page: Page, password: string): Promise<void> {
+/** Asks for the reminder on the login page; ends on the page Keycloak answers with (the same with and without an e-mail). */
+async function askForReminder(page: Page): Promise<void> {
   await page.goto(urls.admin);
   await page.getByRole("link", { name: /zapomnia|nie pamiętasz/i }).click();
   await page.locator("#username").fill(resetAccount.username);
   await page.getByRole("button", { name: "Zatwierdź" }).click();
+}
 
-  const { html } = await waitForEmail(resetAccount.email);
-  const link = /href="([^"]*action-token[^"]*)"/.exec(html)?.[1]?.replace(/&amp;/g, "&");
+/** Asks for the reminder, follows the link of its e-mail (never of an earlier one) and sets `password`; ends on the page of the info. */
+async function resetPassword(page: Page, password: string): Promise<void> {
+  const earlier = await latestEmailId(resetAccount.email);
+  await askForReminder(page);
+  let email = await newEmail(resetAccount.email, earlier, NEW_EMAIL_TIMEOUT_MS);
+  if (email === null) {
+    await page.waitForTimeout(RESET_EMAIL_COOLDOWN_MS);
+    await askForReminder(page);
+    email = await newEmail(resetAccount.email, earlier, NEW_EMAIL_TIMEOUT_MS);
+  }
+  expect(email, "the reminder sends an e-mail, at the latest after the cooldown of the previous one").not.toBeNull();
+  const link = /href="([^"]*action-token[^"]*)"/.exec(email!.html)?.[1]?.replace(/&amp;/g, "&");
   expect(link, "the e-mail has the link of the reset").toBeDefined();
   // The link is built for the public address of Keycloak, the same one the browser uses.
   await page.goto(link!);

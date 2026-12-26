@@ -7,7 +7,7 @@ i jakość techniczną, bez realnej sprzedaży i otoczki operacyjnej prawdziwego
 (własny orkiestrator, role agentów, obowiązkowe etapy, wielokrotne przeglądy, TDD i testy na każdym poziomie)
 kosztowały więcej czasu i tokenów, niż dawały jakości; historia jest w gicie. Audyt z 2026-12-09 zakończył się
 decyzjami właściciela D1–D13, a audyty z 2026-12-13 i 2026-12-17 zmianami zatwierdzonymi przez właściciela; ta
-decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.5; wersje oznaczają tagi `ash-v<wersja>`.
+decyzja zapisuje ich obowiązujący stan. Obowiązuje ASH 2.6; wersje oznaczają tagi `ash-v<wersja>`.
 
 ## Decyzja
 

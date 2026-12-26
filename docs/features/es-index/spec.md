@@ -4,26 +4,29 @@ Jeden docelowy indeks produktów w Elasticsearchu dla wszystkich znanych epików
 wydajności w każdym epiku osobno. Mapping jest `dynamic: strict`, więc każda zmiana pola to nowa wersja dokumentu, pełna
 przebudowa i ponowny pomiar.
 
-Dokument w wersji 6 z tego pliku to mapping `ProductIndexDefinition` (ES-INDEX), zamrożony wstępnie: zmiana w krokach 2–3
-tylko według zasad planu. Program wydajności (#781) zakończył się 2026-12-23 bez zmiany mappingu, z indeksem na
-4 shardach (`docs/features/performance-program/spec.md`, „Wynik programu”). Tabela pól jest opisem dokumentu; działanie dzisiejszych
-zapytań opisuje `docs/features/search/spec.md`, a zapytania Z5–Z9 epiku #1213 `docs/features/search-completeness/spec.md`.
+Dokument w wersji 7 z tego pliku to mapping `ProductIndexDefinition`. Program wydajności (#781) zakończył się
+2026-12-23 bez zmiany mappingu, z indeksem na 4 shardach (`docs/features/performance-program/spec.md`, „Wynik
+programu”). Tabela pól jest opisem dokumentu; działanie dzisiejszych zapytań opisuje `docs/features/search/spec.md`,
+a zapytania Z5–Z9 epiku #1213 `docs/features/search-completeness/spec.md`.
 
 Issues: #1388 ES-INDEX (epik tego kontraktu), #1213 SEARCH-COMPLETENESS, #1363 PROMOTIONS-2, #781 PERFORMANCE,
 #773 CLUSTER-ISOLATION.
 
-## Plan (decyzja właściciela, 2026-12-12)
+## Podział na epiki (decyzja właściciela, 2026-12-12)
+
+Kroki 0–4 są zakończone. Krok 5 skończył się razem z programem wydajności (2026-12-23) bez ostatecznego baseline'u:
+wymagania W1–W20 nie są spełnione (`docs/features/performance-program/spec.md`, „Stan wymagań”).
 
 | Krok | Epik | Zakres |
 |---|---|---|
-| 0 | – | ten kontrakt, zakresy epików, kolejność na tablicy, decyzje projektowe |
+| 0 | – | ten kontrakt, zakresy epików, decyzje projektowe |
 | 1 | ES-INDEX | wdrożenie wspólnego mappingu; pola przyszłych epików wypełnia generator danych demo; warianty struktury wstępnie na małej próbie, zwycięzca potwierdzony lokalnie na 10 mln na limitach ES z chartu (sterta 1 GB, limit 2 GiB); wstępny baseline w `docs/reports/`; mapping zamrożony wstępnie |
 | 2 | #1213 z SEARCH-FACETS | tylko warstwa zapytań, API i interfejs na gotowym indeksie; na koniec ten sam profil pomiarowy |
 | 3 | #1363 | na gotowym indeksie; pomiar świeżości indeksu przy masowej zmianie cen i wydajności równoczesnego wyszukiwania |
-| 4 | #773 | na nowym serwerze, niezależnie od indeksu |
-| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max, na nowym serwerze przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
+| 4 | #773 | niezależnie od indeksu |
+| 5 | #781 | końcowe strojenie ustawień indeksu i konfiguracji ES na pełnych 10 mln; baseline wymagań lokalnie na M4 Max, na serwerze demo przebieg kontrolny i dobór konfiguracji ES; ostateczny baseline i zamrożenie |
 
-Zasady planu:
+Zasady podziału:
 
 - Zmiana mappingu w krokach 2–3 jest dopuszczalna z uzasadnieniem: jedna przebudowa i powtórka tego samego profilu.
 - Pomiary wyłącznie istniejącymi narzędziami: `load/` (k6, `baseline.py`), `SearchFacetsPerformanceTest`
@@ -215,7 +218,7 @@ w tym samym raporcie.
 | L | literówki między polami (D4) | L2 pole `typo` | L2 znajduje frazy z literówką rozłożone między marką, kategorią i nazwą, dla których L1 daje 0 trafień, a przy literówce w jednym polu zwraca te same trafienia w 7–14 ms zamiast 13–24 ms. Koszt: indeks +4,7% (0,56 GB) |
 | N | sort listy panelu po nazwie (B18) | N2 `index: true` | pierwsza strona bez filtra 108 → 68 ms (mediana), indeks +1,6% |
 | S | pola pochodne w `_source` | S2 | indeks −18,8% (11,7 → 9,5 GB), czasy listingów w rozrzucie powtórzeń |
-| C | zapis ceny przy masowej zmianie (D1) | nie mierzone w ES-INDEX | nie ma tu wariantu mappingu do wyboru, a wynik zależy od liczby workerów i rozmiaru paczki (#781) oraz od masowej zmiany cen, którą wnosi #1363; mierzy go krok 3 planu („pomiar świeżości indeksu przy masowej zmianie cen”) |
+| C | zapis ceny przy masowej zmianie (D1) | nie mierzone w ES-INDEX | nie ma tu wariantu mappingu do wyboru, a wynik zależy od liczby workerów i rozmiaru paczki (#781) oraz od masowej zmiany cen, którą wnosi #1363; mierzy go krok 3 podziału na epiki („pomiar świeżości indeksu przy masowej zmianie cen”) |
 
 Warianty rozstrzygnięte wcześniejszym pomiarem (nie wracają): marka i parametry jako dodatkowe tokeny pola `facets`
 (pomiar na 10 mln produktów, stos `perf-server`, request cache wyczyszczony: każdy listing 2,2–3,5 raza droższy, bo
