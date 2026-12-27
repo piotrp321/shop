@@ -63,14 +63,20 @@ final class RunDemoTrafficCommand extends Command
             $tally = new Tally();
             $expected = null === $anchor ? 0.0 : $this->market->expectedOrders($now, $window, $anchor);
             $orders = null === $forced ? min(self::poisson($expected), $maxOrders) : $forced;
-            $bought = [];
+            // The samples come from the generated history: between its end and the first order of the simulator there may be
+            // weeks without orders, and every random moment of them would lead to the same order after the gap.
+            $history = null === $anchor ? $now : min($anchor, $now);
+            $wanted = [];
             for ($i = 0; $i < $orders; ++$i) {
-                $this->attempts->run($tally, 'order', function () use ($now, &$bought): void {
-                    array_push($bought, ...$this->shopper->placeOrder($now));
+                $this->attempts->run($tally, 'order', function () use ($now, $history, &$wanted): void {
+                    $variants = $this->shopper->chooseVariants($history);
+                    // Also when the order is refused: a variant sold out would otherwise never get a delivery.
+                    array_push($wanted, ...array_keys($variants));
+                    $this->shopper->placeOrder($variants, $now, $history);
                 });
             }
-            $this->desk->restock($bought, $now, $tally);
-            $this->desk->run($now, $maxSteps, $tally);
+            $this->desk->restock($wanted, $now, $tally);
+            $this->desk->run($now, $history, $maxSteps, $tally);
         } finally {
             $this->connection->fetchOne('SELECT pg_advisory_unlock(?)', [self::LOCK], [ParameterType::INTEGER]);
         }
@@ -80,6 +86,9 @@ final class RunDemoTrafficCommand extends Command
             : \sprintf('Expected %.2f orders in %d s, drew %d.', $expected, $window, $orders));
         foreach ($tally->counts() as $kind => $count) {
             $output->writeln(\sprintf('%-15s done %d, refused %d, failed %d', $kind, $count['done'], $count['refused'], $count['failed']));
+            foreach ($tally->refusals($kind) as $reason => $times) {
+                $output->writeln(\sprintf('  refused %d: %s', $times, $reason));
+            }
         }
 
         // Each failure is in the log already (Attempts); the exit code fails the Job, so the alert CronJobFailed fires.
