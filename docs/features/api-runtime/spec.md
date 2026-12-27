@@ -188,6 +188,9 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   FrankenPHP dodaje do workera jeden wątek klasyczny (`num_threads 1`) dla skryptów spoza workera; API ich nie ma.
 - Stan żądania czyści reset usług Symfony (`kernel.reset`, Z14). Usługa, która trzyma stan żądania, implementuje
   `ResetInterface` albo ma tag `kernel.reset` (`apps/api/CLAUDE.md`).
+- Encje: reset obejmuje tylko usługi już utworzone w jądrze wątku, a `EntityManager` czyści rejestr Doctrine (usługa
+  `doctrine`). `CloseConnectionBetweenRequests` bierze połączenie z `ManagerRegistry`, więc rejestr istnieje od
+  pierwszego żądania wątku, także zakończonego w routerze, i każde następne żądanie zaczyna z pustym `EntityManagerem`.
 - Połączenie z PostgreSQL: `CloseConnectionBetweenRequests` zamyka połączenie DBAL ostatnim słuchaczem
   `kernel.terminate` i pierwszym słuchaczem każdego głównego żądania. Następne użycie bazy wywołuje `connect()`, więc
   trwałe PDO wraca z puli wątku z resetem sesji i jednym ponownym połączeniem z R2 jak w trybie klasycznym (Z15, Z16).
@@ -221,6 +224,7 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
 | P14 | w trybie worker połączenie z PostgreSQL przechodzi przez reset sesji (R2) przy każdym żądaniu z bazą, po zerwaniu i restarcie PostgreSQL 0 × 5xx, a transakcja pozostawiona przez żądanie (także po wyjątku spoza jądra) nie przechodzi do następnego | test jednostkowy `CloseConnectionBetweenRequests` (zamknięcie przy `terminate` i na początku głównego żądania, nie w pod-żądaniu, nie poza trybem web); E1–E3 raportu worker |
 | P15 | tryb worker: P3 (b) i kryteria P10 jak tryb klasyczny tej samej rewizji, proces żyje; pamięć i połączenia (PostgreSQL, Redis) stałe w długim przebiegu z restartami skryptu | E4 i E5 raportu worker; na serwerze bez pomiaru |
 | P16 | tryb wyłącza się konfiguracją bez zmiany obrazu | `api.phpMode: classic` / `API_PHP_MODE=classic`; test P6 sprawdza, że każdy tryb z konfiguracji ma plik w obrazie |
+| P17 | w trybie worker encja odczytana w jednym żądaniu nie przechodzi do następnego, bez względu na to, jakich usług użyło pierwsze | `EntityManagerClearedBetweenRequestsTest` (jedno jądro bez debug, żądania zakończone w routerze) |
 
 Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
 timeout trwa tyle, ile limit czasu, więc liczy się czas trwania i zajęcie wątków; powrót sprawdza stan po awarii.

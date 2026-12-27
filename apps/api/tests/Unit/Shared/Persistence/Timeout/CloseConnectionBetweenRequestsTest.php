@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Persistence\Timeout;
 
 use App\Shared\Infrastructure\Persistence\Timeout\CloseConnectionBetweenRequests;
 use Doctrine\DBAL\Connection;
+use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
@@ -60,8 +61,10 @@ final class CloseConnectionBetweenRequestsTest extends TestCase
 
     private function dispatcher(Connection $connection, bool $web): EventDispatcher
     {
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getConnection')->willReturn($connection);
         $dispatcher = new EventDispatcher();
-        $dispatcher->addSubscriber(new CloseConnectionBetweenRequests($connection, $web));
+        $dispatcher->addSubscriber(new CloseConnectionBetweenRequests($registry, $web));
 
         return $dispatcher;
     }
