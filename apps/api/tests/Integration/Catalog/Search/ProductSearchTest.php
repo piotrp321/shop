@@ -27,7 +27,7 @@ final class ProductSearchTest extends TestCase
     protected function setUp(): void
     {
         $this->maintenance()->setup();
-        $indexer = new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias());
+        $indexer = new ElasticsearchProductIndexer(self::esClient(), $this->alias());
         $indexer->index(self::document('0198a1f0-0000-7000-8000-000000000001', 'Żel', self::L, [self::X], [self::R, self::C, self::L, self::X]));
         $indexer->index(self::document('0198a1f0-0000-7000-8000-000000000002', 'buty', self::C, [], [self::R, self::C]));
         $indexer->index(self::document('0198a1f0-0000-7000-8000-000000000003', 'Ajax', self::X, [], [self::X]));

@@ -6,11 +6,9 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Backoffice\Application\Access\DefaultStaffRoles;
 use App\Catalog\Application\Port\ProductIndexStatus;
-use App\Catalog\Application\Search\ProductIndexing;
-use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchUnavailable;
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Search\ProductIndexOfTests;
 use App\Tests\Support\Security\GrantsStaffAccess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -205,30 +203,12 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
     private function index(string $id): void
     {
         $this->writeWithoutRefresh($id);
-        $this->clients()->create(5.0)->indices()->refresh(['index' => $this->alias()]);
+        ProductIndexOfTests::refresh(self::getContainer());
     }
 
     private function writeWithoutRefresh(string $id): void
     {
-        $indexing = self::getContainer()->get(ProductIndexing::class);
-        \assert($indexing instanceof ProductIndexing);
-        self::assertSame(ReindexOutcome::Indexed, $indexing->reindex($id));
-    }
-
-    private function clients(): ElasticsearchClientFactory
-    {
-        $clients = self::getContainer()->get('test.'.ElasticsearchClientFactory::class);
-        \assert($clients instanceof ElasticsearchClientFactory);
-
-        return $clients;
-    }
-
-    private function alias(): string
-    {
-        $alias = self::getContainer()->getParameter('app.search.alias');
-        \assert(\is_string($alias));
-
-        return $alias;
+        ProductIndexOfTests::write(self::getContainer(), $id);
     }
 
     private static function int(mixed $value): int

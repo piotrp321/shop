@@ -32,6 +32,12 @@ trait RunsDemoDataSteps
         // The tests take the photos from fixtures/images: they have no access to the photo pool.
         $local = \in_array($name, ['demo-data:products', 'demo-data:photos'], true) ? ['--local-photos' => true] : [];
         $tester->execute($options ? $input + $local + ['--demo-profile' => 'small', '--anchor' => self::ANCHOR] : $input);
+        if ('demo-data:invoices' === $name && Command::SUCCESS === $tester->getStatusCode()) {
+            // The step turns nested loops off until the end of its transaction (InvoicesLoader). bin/generate-demo runs every
+            // step in a process of its own; here that transaction is a savepoint of the transaction of the test, so without
+            // the reset the planner would go without nested loops in every later query of the test.
+            $this->connection()->executeStatement('RESET enable_nestloop');
+        }
 
         return $tester;
     }

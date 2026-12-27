@@ -34,6 +34,12 @@ final class RateLimitLockTest extends WebTestCase
     private const float WAIT = 0.3;
     private const float LOCK_TTL = 5.0;
 
+    /**
+     * How many times a request is timed at most, until one is within its upper limit: a loaded host only ever adds time,
+     * while a request that waits longer for the lock does so every time (#1530).
+     */
+    private const int TIMED_REQUESTS = 3;
+
     private const string TOO_MANY = 'Zbyt wiele prób. Spróbuj ponownie za kilka minut.';
 
     private ?Connection $control = null;
@@ -101,20 +107,27 @@ final class RateLimitLockTest extends WebTestCase
         $store->save($held); // another request holds the lock of the key (a stopped process)
 
         try {
-            $started = hrtime(true);
-            $status = self::placeFrom($client, $address);
-            $waited = (hrtime(true) - $started) / 1e9;
+            $seconds = \INF;
+            for ($request = 1; $request <= self::TIMED_REQUESTS && $seconds >= self::WAIT; ++$request) {
+                $started = Monotonic::seconds();
+                self::assertSame(422, self::placeFrom($client, self::randomAddress()));
+                $seconds = Monotonic::seconds() - $started;
+            }
+            self::assertLessThan(self::WAIT, $seconds, 'another key does not wait');
 
-            self::assertSame(429, $status, 'a held lock never opens the limit');
+            $waited = \INF;
+            for ($request = 1; $request <= self::TIMED_REQUESTS && $waited >= self::WAIT + 0.3; ++$request) {
+                $started = Monotonic::seconds();
+                $status = self::placeFrom($client, $address);
+                $waited = Monotonic::seconds() - $started;
+                self::assertSame(429, $status, 'a held lock never opens the limit');
+            }
+
             self::assertSame(['type' => 'about:blank', 'title' => 'Too Many Requests', 'status' => 429, 'detail' => self::TOO_MANY], json_decode((string) $client->getResponse()->getContent(), true));
             self::assertSame('1', $client->getResponse()->headers->get('Retry-After'));
             self::assertStringContainsString('no-store', (string) $client->getResponse()->headers->get('Cache-Control'));
             self::assertGreaterThanOrEqual(self::WAIT, $waited, 'the request waited for the lock');
             self::assertLessThan(self::WAIT + 0.3, $waited, 'at most about 300 ms');
-
-            $started = hrtime(true);
-            self::assertSame(422, self::placeFrom($client, self::randomAddress()));
-            self::assertLessThan(self::WAIT, (hrtime(true) - $started) / 1e9, 'another key does not wait');
         } finally {
             $store->delete($held);
         }
@@ -145,10 +158,15 @@ final class RateLimitLockTest extends WebTestCase
         self::assertSame(422, self::placeFrom($client, $address), 'after 5 s the key is free');
     }
 
+    /**
+     * A client whose kernel has served a request: the first one of a process loads thousands of classes, about a second
+     * and on a loaded host tens of seconds, longer than the locks of these tests live.
+     */
     private function client(): KernelBrowser
     {
         $client = static::createClient();
         $client->disableReboot();
+        self::placeFrom($client, self::randomAddress());
 
         return $client;
     }
