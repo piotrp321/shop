@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared\RateLimit;
 
+use App\Tests\Support\Monotonic;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -27,6 +28,13 @@ final class RedisRateLimitTest extends WebTestCase
 
     /** Something above the work of the request itself, in seconds. */
     private const float MARGIN = 0.5;
+
+    /**
+     * How many times a request without Redis is timed; the limit applies to the shortest. The first request of a process
+     * loads thousands of classes, about a second also with a healthy Redis, and a loaded host only ever adds time, while
+     * a request that waits longer for Redis does so every time (#1530).
+     */
+    private const int TIMED_REQUESTS = 3;
 
     private const string LOCK_FAILED = 'Failed to take the lock of the rate limit';
     private const string CONNECTION_FAILED = 'No connection to the Redis of the rate limiters';
@@ -70,7 +78,7 @@ final class RedisRateLimitTest extends WebTestCase
         $client = $this->client();
 
         self::assertSame(429, $this->placeFrom($client, $address), 'a new kernel (a new process) sees the counter');
-        self::assertSame(422, $this->placeFrom($client, '10.0.0.0'));
+        self::assertSame(422, $this->placeFrom($client, self::randomAddress()), 'another address has a counter of its own');
     }
 
     public function testWithoutRedisTheRequestPassesWithoutALimitWithoutCallingTheCounterAndTheCacheChannelWarns(): void
@@ -79,12 +87,14 @@ final class RedisRateLimitTest extends WebTestCase
         $client = $this->client();
         $logs = $this->cacheLogs();
 
+        $seconds = [];
         for ($attempt = 1; $attempt <= self::ORDER_LIMIT + 1; ++$attempt) {
-            $started = hrtime(true);
+            $started = Monotonic::seconds();
             self::assertSame(422, $this->placeFrom($client, '198.51.100.1'), 'the request reaches the controller');
-            self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, (hrtime(true) - $started) / 1e9);
+            $seconds[] = Monotonic::seconds() - $started;
         }
 
+        self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, min($seconds));
         self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'after a failed lock the counter is not read');
         self::assertFalse($logs->hasWarningThatContains('Failed to save key'), 'nor written');
@@ -105,12 +115,15 @@ final class RedisRateLimitTest extends WebTestCase
         $client = $this->client();
         $logs = $this->cacheLogs();
 
-        $started = hrtime(true);
-        self::assertSame(422, $this->placeFrom($client, '198.51.100.1'));
-        $seconds = (hrtime(true) - $started) / 1e9;
+        $seconds = [];
+        for ($request = 1; $request <= self::TIMED_REQUESTS; ++$request) {
+            $started = Monotonic::seconds();
+            self::assertSame(422, $this->placeFrom($client, '198.51.100.1'));
+            $seconds[] = Monotonic::seconds() - $started;
+        }
 
-        self::assertGreaterThanOrEqual(self::DSN_TIMEOUT, $seconds, 'the read timeout was waited for');
-        self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, $seconds, 'at most the connect and the read timeout of the DSN, once');
+        self::assertGreaterThanOrEqual(self::DSN_TIMEOUT, min($seconds), 'the read timeout was waited for');
+        self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, min($seconds), 'at most the connect and the read timeout of the DSN, once');
         self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'the counter is not called');
         self::assertTrue($logs->hasRecordThatPasses(static fn ($record): bool => Level::Warning === $record->level && 'cache' === $record->channel, Level::Warning));
@@ -118,25 +131,12 @@ final class RedisRateLimitTest extends WebTestCase
 
     public function testARedisThatGoesDownWhileTheLockIsHeldLetsTheRequestPassAndWarns(): void
     {
-        $redis = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
-        self::assertIsString($redis);
-        // Before the kernel opens any connection: the forwarder inherits the memory of the test.
-        $this->forwarder = $forwarder = RedisForwarder::start('127.0.0.1:6379', $redis.':6379');
-        $this->redisAt('127.0.0.1');
-        $client = $this->client();
-        $logs = $this->cacheLogs();
-        InterruptibleStorage::$beforeFetch = static function () use ($forwarder): void {
-            $forwarder->stop(); // after the lock is taken, before the counter is read
-        };
+        $seconds = [];
+        for ($request = 1; $request <= self::TIMED_REQUESTS; ++$request) {
+            $seconds[] = $this->secondsWithoutTheRedisThatHeldTheLock();
+        }
 
-        $started = hrtime(true);
-        self::assertSame(422, $this->placeFrom($client, self::randomAddress()), 'the request passes, not 500');
-
-        self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
-        self::assertNull(InterruptibleStorage::$beforeFetch, 'the counter was read after the lock');
-        self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, (hrtime(true) - $started) / 1e9);
-        self::assertTrue($logs->hasWarningThatContains('Failed to fetch key'), 'the counter fails open');
-        self::assertTrue($logs->hasWarningThatContains(self::RELEASE_FAILED), 'the release warns');
+        self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, min($seconds));
     }
 
     public function testTheLockAndTheCounterOfARequestShareOneConnection(): void
@@ -207,6 +207,35 @@ final class RedisRateLimitTest extends WebTestCase
         fclose($connection);
     }
 
+    /**
+     * Places an order through a Redis that goes down between the lock and the counter, on a kernel of its own; returns
+     * how long the request took from then on.
+     */
+    private function secondsWithoutTheRedisThatHeldTheLock(): float
+    {
+        self::ensureKernelShutdown();
+        // Before the kernel opens any connection: the forwarder inherits the memory of the test.
+        $this->forwarder = $forwarder = RedisForwarder::start('127.0.0.1:6379', $this->realRedisHost().':6379');
+        $this->redisAt('127.0.0.1');
+        $client = $this->client();
+        $logs = $this->cacheLogs();
+        $down = null;
+        InterruptibleStorage::$beforeFetch = static function () use ($forwarder, &$down): void {
+            $forwarder->stop(); // after the lock is taken, before the counter is read
+            $down = Monotonic::seconds();
+        };
+
+        self::assertSame(422, $this->placeFrom($client, self::randomAddress()), 'the request passes, not 500');
+        $finished = Monotonic::seconds();
+
+        self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
+        self::assertNotNull($down, 'the counter was read after the lock');
+        self::assertTrue($logs->hasWarningThatContains('Failed to fetch key'), 'the counter fails open');
+        self::assertTrue($logs->hasWarningThatContains(self::RELEASE_FAILED), 'the release warns');
+
+        return $finished - $down;
+    }
+
     private function client(): KernelBrowser
     {
         $client = static::createClient();
@@ -230,10 +259,18 @@ final class RedisRateLimitTest extends WebTestCase
         return \sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254));
     }
 
+    /** The Redis of the stack, also after redisAt(). */
+    private function realRedisHost(): string
+    {
+        $host = $this->redisHost ?? $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
+        self::assertIsString($host);
+
+        return $host;
+    }
+
     private function redisAt(string $host): void
     {
-        $current = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
-        $this->redisHost = \is_string($current) ? $current : '';
+        $this->redisHost ??= $this->realRedisHost();
         $_SERVER['REDIS_HOST'] = $_ENV['REDIS_HOST'] = $host;
         putenv('REDIS_HOST='.$host);
     }
