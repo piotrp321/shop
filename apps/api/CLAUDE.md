@@ -203,7 +203,8 @@ Klasy dziur bezpieczeństwa: skill `security`; wczytaj przed zmianą uprawnień,
   nigdy własny DSN trwały z innymi timeoutami. Po zmianie konfiguracji usuń `var/cache/test*` (`APP_DEBUG=0`).
 - Tryb worker FrankenPHP (`API_PHP_MODE`, `classic` wyłącza): usługa ze stanem żądania implementuje `ResetInterface`
   albo ma tag `kernel.reset`; pole statyczne i stała tylko z wartością niezależną od żądania; nie trzymaj w usłudze
-  obiektu z połączenia dłużej niż żądanie (`RequestIsolationInOneKernelTest`).
+  obiektu z połączenia dłużej niż żądanie (`RequestIsolationInOneKernelTest`). `CloseConnectionBetweenRequests`
+  dostaje `ManagerRegistry`, nie `Connection`: bez rejestru reset nie czyści `EntityManagera`.
 - Połączenie PostgreSQL wątku FrankenPHP jest trwałe: ścieżka HTTP nie zostawia stanu sesji i bierze blokady
   transakcji (`pg_*_xact_lock`), nie sesji.
 - Pliki: Flysystem na Garage (prywatny bucket), nigdy lokalny dysk kontenera; oryginałów nic nie usuwa.
