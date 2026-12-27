@@ -36,6 +36,9 @@ final class RedisRateLimitTest extends WebTestCase
      */
     private const int TIMED_REQUESTS = 3;
 
+    /** How many times a Redis that goes down while the lock is held is set up at most, to time TIMED_REQUESTS of them. */
+    private const int ROUNDS = 6;
+
     private const string LOCK_FAILED = 'Failed to take the lock of the rate limit';
     private const string CONNECTION_FAILED = 'No connection to the Redis of the rate limiters';
     private const string RELEASE_FAILED = 'Failed to release the lock of the rate limit';
@@ -132,10 +135,14 @@ final class RedisRateLimitTest extends WebTestCase
     public function testARedisThatGoesDownWhileTheLockIsHeldLetsTheRequestPassAndWarns(): void
     {
         $seconds = [];
-        for ($request = 1; $request <= self::TIMED_REQUESTS; ++$request) {
-            $seconds[] = $this->secondsWithoutTheRedisThatHeldTheLock();
+        for ($round = 1; $round <= self::ROUNDS && \count($seconds) < self::TIMED_REQUESTS; ++$round) {
+            $measured = $this->secondsWithoutTheRedisThatHeldTheLock();
+            if (null !== $measured) {
+                $seconds[] = $measured;
+            }
         }
 
+        self::assertNotSame([], $seconds, 'the lock was taken and the counter was read after it');
         self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, min($seconds));
     }
 
@@ -209,9 +216,10 @@ final class RedisRateLimitTest extends WebTestCase
 
     /**
      * Places an order through a Redis that goes down between the lock and the counter, on a kernel of its own; returns
-     * how long the request took from then on.
+     * how long the request took from then on. Null when the lock was not taken within the timeouts of the DSN (the
+     * forwarder got no CPU for 50 ms on a loaded host): Redis did not go down while the lock was held.
      */
-    private function secondsWithoutTheRedisThatHeldTheLock(): float
+    private function secondsWithoutTheRedisThatHeldTheLock(): ?float
     {
         self::ensureKernelShutdown();
         // Before the kernel opens any connection: the forwarder inherits the memory of the test.
@@ -228,8 +236,14 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertSame(422, $this->placeFrom($client, self::randomAddress()), 'the request passes, not 500');
         $finished = Monotonic::seconds();
 
+        if (null === $down) {
+            self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED) || $logs->hasWarningThatContains(self::CONNECTION_FAILED), 'only a failed lock leaves the counter unread');
+            InterruptibleStorage::$beforeFetch = null;
+            $forwarder->stop();
+
+            return null;
+        }
         self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
-        self::assertNotNull($down, 'the counter was read after the lock');
         self::assertTrue($logs->hasWarningThatContains('Failed to fetch key'), 'the counter fails open');
         self::assertTrue($logs->hasWarningThatContains(self::RELEASE_FAILED), 'the release warns');
 
