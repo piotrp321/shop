@@ -44,16 +44,15 @@ final readonly class Shopper
     }
 
     /**
-     * Places one order and returns the variants it bought.
+     * Places one order of the variants by a buyer of the history that ends at the moment.
      *
-     * @return list<string>
+     * @param array<string, int> $variants quantities by variant
      */
-    public function placeOrder(\DateTimeImmutable $now): array
+    public function placeOrder(array $variants, \DateTimeImmutable $now, \DateTimeImmutable $history): void
     {
-        $buyer = $this->market->returningBuyer(self::chance(self::CUSTOMER_SHARE), $now)
+        $buyer = $this->market->returningBuyer(self::chance(self::CUSTOMER_SHARE), $history)
             ?? throw new Skipped('No buyer in the demo data.');
         $customerId = $buyer['customer_id'];
-        $variants = $this->variants($now);
 
         // The cart, the order and its flag commit together: a refused order leaves nothing in the cart of a customer,
         // and a run stopped after the order never leaves it without the flag.
@@ -117,19 +116,19 @@ final readonly class Shopper
             self::PROVIDERS[random_int(0, 1)],
             Uuid::v4()->toRfc4122(),
         ));
-
-        return array_keys($variants);
     }
 
     /**
+     * What a buyer wants: the bestsellers of the end of the history and some of the long tail, in stock or not.
+     *
      * @return array<string, int> quantities by variant
      */
-    private function variants(\DateTimeImmutable $now): array
+    public function chooseVariants(\DateTimeImmutable $history): array
     {
         $variants = [];
         $lines = self::weighted(self::LINE_WEIGHTS);
         for ($attempt = 0; \count($variants) < $lines && $attempt < 3 * $lines; ++$attempt) {
-            $variantId = self::chance(self::LONG_TAIL_SHARE) ? $this->market->anyVariant() : $this->market->popularVariant($now);
+            $variantId = self::chance(self::LONG_TAIL_SHARE) ? $this->market->anyVariant() : $this->market->popularVariant($history);
             if (null !== $variantId) {
                 $variants[$variantId] = self::weighted(self::QUANTITY_WEIGHTS);
             }
