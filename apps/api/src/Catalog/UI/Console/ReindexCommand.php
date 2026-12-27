@@ -105,7 +105,8 @@ final readonly class ReindexCommand
 
                 return Command::FAILURE;
             case ActivationResult::Unknown:
-                $io->error((string) $report->failure);
+                // The switch may still be applied after this command, which then has not purged the cache (F11).
+                $io->error($report->failure.' Run catalog:search-index:setup: it names the index the alias does not point to. If that is the previous one, run storefront:cache:purge-all.');
 
                 return self::UNKNOWN;
         }

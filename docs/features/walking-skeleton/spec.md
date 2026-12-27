@@ -503,7 +503,8 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
    stary indeks zostaje na liście osieroconych w `setup`.
 9. Po nieudanej przebudowie, czyli błąd w krokach 3–5 albo przepięcie, które się nie udało, usuwa nowy indeks
    (razem z aliasem przebudowy) i kończy się kodem 1. Alias zostaje przy starym indeksie.
-10. Przy stanie nieznanym niczego nie usuwa i kończy się kodem 2 z nazwami obu indeksów.
+10. Przy stanie nieznanym niczego nie usuwa i kończy się kodem 2 z nazwami obu indeksów i wskazówką, jak sprawdzić
+    alias i kiedy wyczyścić cache sklepu.
 
 Usunięcie indeksu zawsze najpierw sprawdza, że alias na niego nie wskazuje, i odmawia w przeciwnym razie.
 

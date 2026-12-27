@@ -220,6 +220,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         self::assertTrue($this->indexExists($previous), 'An index the alias might point to was deleted.');
         self::assertStringContainsString($previous, $tester->getDisplay());
         self::assertStringContainsString($current, $tester->getDisplay());
+        self::assertStringContainsString('storefront:cache:purge-all', $tester->getDisplay());
         // The lock is free again: the next rebuild runs.
         self::assertSame(Command::SUCCESS, $this->reindexCommand()->execute([]));
     }

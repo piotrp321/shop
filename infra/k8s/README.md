@@ -328,7 +328,9 @@ Wszystko **użytkownik**.
   podów nowej rewizji). Restart Elasticsearcha może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing
   changed”): aktywny Job w przestrzeni nazw (poczekaj; Joby CronJobów `order-expiry` i `sitemap-generate` nie są powodem
   odmowy) albo nieczytelny indeks. Porażka (kod 1, „FAILED”): komunikat mówi, na którym indeksie jest alias, log Joba jest
-  w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie. Kod 2: stan aliasu nieznany. Przebieg
+  w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie. Kod 2: stan aliasu nieznany,
+  oba indeksy zostają; `catalog:search-index:setup` podaje indeks, na który alias nie wskazuje, a gdy to poprzedni,
+  wyczyść cache (`storefront:cache:purge-all`). Przebieg
   w etapie finalizacji, bo jego wiadomość zginęła: `kubectl -n shop exec deploy/worker-indexing -- php bin/console
   catalog:reindex:resume`. Przebudowa pod normalnym ruchem jest dozwolona (`docs/features/search/spec.md`, „Zapisy w trakcie
   przebudowy”); dodawanie produktów w panelu jest w jej trakcie wstrzymane (409 `search-rebuild-running`).
