@@ -56,7 +56,7 @@ final class ResponseDroppingHttpClient implements ClientInterface
         throw self::networkError($request);
     }
 
-    private static function networkError(RequestInterface $request): NetworkExceptionInterface
+    public static function networkError(RequestInterface $request): NetworkExceptionInterface
     {
         return new class($request) extends \RuntimeException implements NetworkExceptionInterface {
             public function __construct(private readonly RequestInterface $request)

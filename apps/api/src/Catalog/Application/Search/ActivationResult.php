@@ -11,8 +11,11 @@ enum ActivationResult
 {
     /** The alias points exactly to the new index. */
     case Activated;
-    /** The alias still points to the previous index (or the switch was never sent). */
+    /** The alias stays where it was: the switch was refused or never sent. */
     case NotActivated;
-    /** The alias state could not be read or is neither of the two; nothing may be deleted. */
+    /**
+     * The alias could not be read, points elsewhere, or still points to the previous index although nothing refused the
+     * switch, so it may move yet; nothing may be deleted.
+     */
     case Unknown;
 }
