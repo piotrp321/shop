@@ -22,8 +22,10 @@ final class ReopeningRedis extends \Redis
             return;
         }
         try {
-            $this->reconnect();
-        } catch (\RedisException) {
+            // Silenced: a host name that does not resolve is also a PHP warning, which the error handler of the debug mode
+            // throws, here outside the error handling of the kernel.
+            @$this->reconnect();
+        } catch (\Exception) {
             // Redis is still down: the next command fails at once and its caller logs it (fail open); the next reset tries again.
         }
     }

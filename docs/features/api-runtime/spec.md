@@ -122,9 +122,10 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   sam skrypt nie pada. Limitery mają jedno połączenie bez `lazy`, trwałe, wspólne dla blokady i licznika
   (`rate_limiter.redis_connection`, `config/packages/lock.yaml` i `rate_limiter.yaml`), jedno na wątek FrankenPHP:
   w trybie klasycznym obiekt połączenia ginie z końcem żądania, a połączenie przeżywa w puli trwałych połączeń
-  phpredis. phpredis 6.3.0 w buildzie ZTS wyłącza połączenia trwałe, więc obraz API ma phpredis 6.4.0RC1 przypięte
-  wersją i skrótem archiwum PECL (`apps/api/Dockerfile`; RC zaakceptowane przez właściciela, aktualizacja do 6.4.0:
-  #1023). Połączenie z puli zachowuje limity czasu DSN, który je otworzył, więc limitery mają jeden DSN.
+  phpredis. phpredis 6.3.0 w buildzie ZTS wyłącza połączenia trwałe, więc obraz API ma phpredis 6.4.0 przypięte
+  wersją i skrótem archiwum PECL (`apps/api/Dockerfile`; P9, odmowa połączenia i P11 na tej wersji:
+  [raport](../../reports/phpredis-6-4-0-2026-12-27.md)). Połączenie wzięte z puli dostaje limit odczytu DSN, który je
+  bierze; limitery mają jeden DSN, żeby wątek miał jedno połączenie z Redisem.
   Przyczyna awarii w phpredis 6.3.0 nie jest potwierdzona w kodzie, więc warunek P10 obejmuje każdą nieudaną próbę
   połączenia pod ruchem: także PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch.
 - Zmiana połączenia limitera (D6) zachowuje to, co dziś gwarantują `config/packages/rate_limiter.yaml`, `lock.yaml`
@@ -136,7 +137,14 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
     zestawiane od razu rzuca błąd przy tworzeniu usługi z lokatora limiterów (`RateLimitRedis`), więc
     `RateLimitGate` pobiera limiter w tym samym `try` co blokadę i obsługuje go tak samo;
   - brak połączenia z Redisem na trasach bez limitu: połączenie powstaje dopiero przy pierwszym użyciu limitera
-    w żądaniu (lokator usług `RateLimitGate`), nie przy budowie jądra ani w innym subskrybencie.
+    w żądaniu (lokator usług `RateLimitGate`), nie przy budowie jądra ani w innym subskrybencie. Wyjątek:
+    wznowienie połączenia, które padło w tym wątku (`ReopeningRedis`, niżej).
+- Limity wracają razem z Redisem. phpredis 6.4.0 nie wznawia połączenia, którego polecenie się nie powiodło: każde
+  następne polecenie tego obiektu kończy się od razu błędem, a w trybie worker i w workerach Messengera obiekt żyje
+  dłużej niż jedno żądanie albo wiadomość. Dlatego połączenie to `ReopeningRedis`, a reset usług (tag `kernel.reset`,
+  przed następnym żądaniem i po wiadomości) łączy je ponownie; działające połączenie zostaje bez zmian. W czasie
+  awarii wątek, który miał połączenie, próbuje je wznowić także przed żądaniem trasy bez limitu, najwyżej przez limity
+  czasu DSN (50 ms na połączenie i 50 ms na odczyt).
 - Połączenie trwałe z Redisem przenosi stan między żądaniami wątku tak jak PDO: żądanie przerwane błędem
   krytycznym między wysłaniem polecenia a odczytem odpowiedzi nie może zostawić następnemu żądaniu nieodczytanej
   odpowiedzi (P11).
@@ -218,7 +226,7 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
 | P8 | W13 po pomiarach z zapisami, W14 (2 h przy 70% przepustowości) | skrypty programu na `server` |
 | P9 | 0 nowych połączeń z Redisem na żądanie w stanie ustalonym i 0 błędów połączenia z Redisem przy przepustowości zapisu koszyka z P1, bez `tcp_tw_reuse` | licznik `total_connections_received` Redisa i log API w pomiarze |
 | P10 | awaria zależności ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL, Elasticsearch przy liście) w trzech rodzajach: **odmowa połączenia**, **timeout sieciowy** (pakiety bez odpowiedzi) i **powrót zależności**; we wszystkich: 0 × `zend_mm_heap` i `SIGSEGV`, kontener API nie kończy się ani nie restartuje, odpowiedzi jak w trybie klasycznym tej samej rewizji (Redis: fail open, P11) | kryteria w tabeli P10 niżej; każdy przebieg ma odniesienie classic w tym samym scenariuszu |
-| P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest`: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; pomiar na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
+| P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu, poza wznowieniem połączenia, które padło (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest`: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; pomiar na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
 | P12 | w trybie web klienci kolejnych żądań jednego wątku nie otwierają nowego połączenia z Elasticsearchem, a lista przy N=32 bez awarii daje 0 × 503 `cause=connection` przy przepustowości A bez `tcp_tw_reuse`; konsola i workery bez trwałych połączeń | test integracyjny `ElasticsearchConnectionReuseTest` (licznik `http.total_opened` węzła, obie wartości opcji); `es-time-wait.sh` z raportu wariantu A na obrazie `prod`: gniazda `TIME_WAIT` API do Elasticsearcha i przyczyny 503 |
 | P13 | w trybie worker kolejne żądania jednego jądra nie widzą stanu poprzednich: tożsamości i tokenu, koszyka, odpowiedzi panelu, zamówienia | `RequestIsolationInOneKernelTest` (jedno jądro bez restartu, jak wątek workera: koszyki dwóch klientów, anonim, panel, token klienta w panelu, zamówienie gościa i klienta); E2E na stosie z trybem worker |
 | P14 | w trybie worker połączenie z PostgreSQL przechodzi przez reset sesji (R2) przy każdym żądaniu z bazą, po zerwaniu i restarcie PostgreSQL 0 × 5xx, a transakcja pozostawiona przez żądanie (także po wyjątku spoza jądra) nie przechodzi do następnego | test jednostkowy `CloseConnectionBetweenRequests` (zamknięcie przy `terminate` i na początku głównego żądania, nie w pod-żądaniu, nie poza trybem web); E1–E3 raportu worker |
@@ -266,8 +274,6 @@ z przełącznikiem w konfiguracji (D5 w obecnym brzmieniu, R7); D9 to decyzja te
 
 ## Założenia bez potwierdzenia
 
-- phpredis 6.4.0 stable: po wydaniu aktualizacja z RC i powtórzenie P9, odmowy połączenia i P11 metodą raportu
-  phpredis (#1023).
 - Restart poda PostgreSQL na k3d (inny adres IP poda, DNS Service): P3 na klastrze.
 - W14 na `server`: bez pomiaru.
 - Topologia: w pomiarach przygotowania API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl
