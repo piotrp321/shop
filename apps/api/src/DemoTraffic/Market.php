@@ -59,14 +59,14 @@ final readonly class Market
     }
 
     /**
-     * An earlier demo order of a customer or a guest, from the last two years: the buyer comes back with its contact
-     * data, address, delivery method and invoice details. Only an order with an address of the reserved example domains
+     * An earlier demo order of a customer or a guest, from the last two years of the history (it ends at the anchor):
+     * the buyer comes back with its contact data, address, delivery method and invoice details. Only an order with an address of the reserved example domains
      * and never edited in the panel: data someone typed into a demo order may be real, and it is neither copied nor
      * mailed to.
      *
      * @return array{id: string, owner_type: string, customer_id: ?string, email: string, full_name: string, phone: string, street: ?string, postal_code: ?string, city: ?string, delivery_method_id: ?string, billing_details: ?string}|null
      */
-    public function returningBuyer(bool $customer, \DateTimeImmutable $now): ?array
+    public function returningBuyer(bool $customer, \DateTimeImmutable $history): ?array
     {
         $row = $this->connection->fetchAssociative(
             'SELECT id, owner_type, customer_id, email, full_name, phone, street, postal_code, city, delivery_method_id, billing_details
@@ -75,7 +75,7 @@ final readonly class Market
               AND '.Schedule::untouched('ordering_order').'
             ORDER BY placed_at, id
             LIMIT 1',
-            [self::randomMoment($now, 730), $customer ? 'customer' : 'guest'],
+            [self::randomMoment($history, 730), $customer ? 'customer' : 'guest'],
         );
 
         /** @var array{id: string, owner_type: string, customer_id: ?string, email: string, full_name: string, phone: string, street: ?string, postal_code: ?string, city: ?string, delivery_method_id: ?string, billing_details: ?string}|null */
@@ -83,15 +83,15 @@ final readonly class Market
     }
 
     /**
-     * A variant bought in the last 30 days, so the bestsellers sell more.
+     * A variant bought in the last 30 days of the history, so the bestsellers sell more.
      */
-    public function popularVariant(\DateTimeImmutable $now): ?string
+    public function popularVariant(\DateTimeImmutable $history): ?string
     {
         $id = $this->connection->fetchOne(
             'SELECT l.variant_id FROM ordering_order_line l
             WHERE l.order_id = (SELECT o.id FROM ordering_order o WHERE o.placed_at >= ? ORDER BY o.placed_at, o.id LIMIT 1)
             ORDER BY random() LIMIT 1',
-            [self::randomMoment($now, 30)],
+            [self::randomMoment($history, 30)],
         );
 
         return \is_string($id) && '' !== $id ? $id : null;
@@ -164,13 +164,13 @@ final readonly class Market
      * The text of an earlier demo request of the reason; without one, a fixed text for a complaint, which needs a
      * description, and none for a withdrawal.
      */
-    public function requestDescription(string $reason, \DateTimeImmutable $now): ?string
+    public function requestDescription(string $reason, \DateTimeImmutable $history): ?string
     {
         return $this->sample(
             'SELECT description FROM ordering_return_request
             WHERE submitted_at >= ? AND demo AND reason = ? AND description IS NOT NULL
             ORDER BY submitted_at, id LIMIT 1',
-            $now, $reason,
+            $history, $reason,
         ) ?? self::COMPLAINT_DESCRIPTIONS[$reason] ?? null;
     }
 
@@ -178,26 +178,26 @@ final readonly class Market
      * The reason the staff gave for an earlier rejected demo request of the kind, or a fixed one: a rejection needs a
      * reason, and the demo data may have none of the kind.
      */
-    public function rejectionReason(string $kind, \DateTimeImmutable $now): string
+    public function rejectionReason(string $kind, \DateTimeImmutable $history): string
     {
         return $this->sample(
             'SELECT rejection_reason FROM ordering_return_request
             WHERE submitted_at >= ? AND demo AND kind = ? AND status = \'rejected\' AND rejection_reason IS NOT NULL
             ORDER BY submitted_at, id LIMIT 1',
-            $now, $kind,
+            $history, $kind,
         ) ?? self::REJECTION_REASONS[$kind] ?? self::REJECTION_REASONS['withdrawal'];
     }
 
     /**
      * The body of an earlier review with the rating, or null.
      */
-    public function reviewBody(int $rating, \DateTimeImmutable $now): ?string
+    public function reviewBody(int $rating, \DateTimeImmutable $history): ?string
     {
         return $this->sample(
             'SELECT body FROM review_product_review
             WHERE submitted_at >= ? AND rating = ? AND body IS NOT NULL AND substr(customer_id, 15, 1) = \'5\'
             ORDER BY submitted_at, id LIMIT 1',
-            $now, $rating,
+            $history, $rating,
         );
     }
 
@@ -223,20 +223,20 @@ final readonly class Market
     }
 
     /**
-     * The first text after a random moment of the last year, or, when the moment fell after the last one, the first of
-     * the year: so a sparse sample (few rejections, few reviews of a rating) still yields a text when there is one.
+     * The first text after a random moment of the last year of the history, or, when the moment fell after the last one,
+     * the first of the year: so a sparse sample (few rejections, few reviews of a rating) still yields a text when there is one.
      */
-    private function sample(string $sql, \DateTimeImmutable $now, int|string $key): ?string
+    private function sample(string $sql, \DateTimeImmutable $history, int|string $key): ?string
     {
-        $text = $this->connection->fetchOne($sql, [self::randomMoment($now, 365), $key])
-            ?: $this->connection->fetchOne($sql, [$now->modify('-365 days')->format(\DATE_ATOM), $key]);
+        $text = $this->connection->fetchOne($sql, [self::randomMoment($history, 365), $key])
+            ?: $this->connection->fetchOne($sql, [$history->modify('-365 days')->format(\DATE_ATOM), $key]);
 
         return \is_string($text) && '' !== $text ? $text : null;
     }
 
-    private static function randomMoment(\DateTimeImmutable $now, int $days): string
+    private static function randomMoment(\DateTimeImmutable $history, int $days): string
     {
-        return $now->modify('-'.random_int(0, $days * 86400).' seconds')->format(\DATE_ATOM);
+        return $history->modify('-'.random_int(0, $days * 86400).' seconds')->format(\DATE_ATOM);
     }
 
     private static function randomUuid(): string

@@ -46,12 +46,15 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   (bez stanu w bazie). Limit `--max-orders` (200) i `--max-steps` (500 każdego rodzaju) chroni przed seryjnym
   nadrabianiem; `--orders=N` wymusza liczbę zamówień przy sprawdzeniu ręcznym.
 - **W2. Zamówienie.** Około 60% składa klient, 40% gość; kupujący to powracający klient albo gość wcześniejszego
-  zamówienia demo z ostatnich 2 lat (losowa chwila, pierwsze zamówienie po niej): jego kontakt, adres, metoda dostawy
+  zamówienia demo z ostatnich 2 lat historii (losowa chwila, pierwsze zamówienie po niej): jego kontakt, adres, metoda dostawy
   i dane do faktury. Tylko zamówienie z adresem e-mail domen zastrzeżonych (D4) i niezmienione w panelu (bez wpisu
   w `ordering_order_details_change`): dane wpisane przez kogoś do zamówienia demo mogą być prawdziwe, więc ich nie
   kopiuje ani na nie nie pisze. Klient tylko wygenerowany (UUID v5) i tylko z pustym koszykiem: koszyka, w którym ktoś coś zostawił,
   symulator nie przejmuje. 1–4 linie (udziały 60/25/10/5) po 1–3 sztuki (80/15/5); 80% wariantów z linii zamówień
-  ostatnich 30 dni (popularne sprzedają się częściej), 20% z całego katalogu. Około 10% z kodem rabatowym ważnym teraz;
+  ostatnich 30 dni historii (popularne sprzedają się częściej), 20% z całego katalogu. Historia kończy się w chwili
+  odniesienia (bez `--anchor`: teraz), także przy wyborze tekstów (W4, W6): między nią a pierwszym zamówieniem symulatora
+  mogą być tygodnie bez zamówień i każda wylosowana w nich chwila wskazywałaby to samo zamówienie.
+  Około 10% z kodem rabatowym ważnym teraz;
   kod, którego koszyk nie przyjmuje, kupujący pomija. Metoda dostawy z wcześniejszego zamówienia, gdy koszyk ją
   oferuje, inaczej losowa z dostępnych (kurier tylko z adresem); punkt odbioru losowy, a zamówienie do punktu bez danych
   do faktury dostaje dane osoby prywatnej z adresu kupującego. Ścieżka: koszyk (`CreateGuestCart`, `AddCartItem`),
@@ -86,7 +89,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   - zwrot po anulowaniu przez pracownika i płatność do zwrotu rozliczone od godziny do 10 dni później.
   Te same reguły dokańczają zamówienia wygenerowane z ostatnich tygodni (opłacone, wysłane, otwarte zgłoszenia,
   nierozliczone zwroty), więc w pierwszym przebiegu po generowaniu zaległe kroki wykonują się naraz.
-- **W5. Magazyn.** Wariant kupiony w przebiegu, którego stan do sprzedaży spadł do 2 sztuk, dostaje dostawę 20–60 sztuk
+- **W5. Magazyn.** Wariant, który kupujący wybrał w przebiegu (także gdy zamówienie zostało odrzucone), ze stanem do
+  sprzedaży najwyżej 2 sztuk, także zerowym, dostaje dostawę 20–60 sztuk
   do pierwszego magazynu (`ReceiveStock` pracownika, klucz przyjęcia `demo-traffic:<wariant>:<godzina>`, więc
   najwyżej jedna na godzinę), żeby popularne produkty nie znikały ze sklepu.
 - **W6. Opinie.** Około 20% par klient–produkt z dostarczonych zamówień wygenerowanych klientów dostaje opinię 1–21 dni
@@ -95,7 +99,8 @@ generator (`DiscountCodePlan`, `OrderGenerator`), `docs/features/demo-data/spec.
   wygenerowanych klientów.
 - **W7. Bezpieczeństwo działania.** Jeden przebieg naraz (`concurrencyPolicy: Forbid` i blokada doradcza sesji;
   drugi przebieg kończy się bez działania). Każda czynność osobno: odmowa reguły sklepu (konflikt wersji, brak stanu,
-  zmieniona suma, zajęty koszyk) to wynik `refused`, inny błąd `failed` z logiem błędu (Sentry); żadna nie przerywa
+  zmieniona suma, zajęty koszyk) to wynik `refused` (podsumowanie przebiegu
+  podaje liczbę odmów według powodu), inny błąd `failed` z logiem błędu (Sentry); żadna nie przerywa
   pozostałych, a menedżer encji jest czyszczony po każdej (zamknięty przez błąd bazy jest wymieniany). Ponowienie
   przebiegu nie dubluje czynności: odczyt terminu sprawdza status, a zgłoszenie ma klucz idempotencji z identyfikatora
   zamówienia; flagę dostaje tylko zgłoszenie złożone przez symulator, nigdy inne zgłoszenie tego zamówienia. Symulator

@@ -13,14 +13,15 @@ use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Application\Search\SetupResult;
 use App\Catalog\Domain\Product\ProductStatus;
 use Elastic\Elasticsearch\Client;
+use Elastic\Elasticsearch\Exception\ClientResponseException;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
  * Physical indexes named <alias>_<UTC yyyymmddhhmmssmmm>_<6 hex> behind one alias.
- * $client carries the short timeout (alias operations, reads, deletions), $longRequestClient the long one
- * (index creation, bulk writes, refresh).
+ * $client carries the short timeout (reads, small alias corrections), $longRequestClient the long one (index creation and
+ * deletion, bulk writes, refresh, the switch of the alias).
  *
  * A bulk write retries what failed transiently (items rejected with 429 or es_rejected_execution_exception, whole
  * requests answered with 429, 502, 503 or 504 or lost to a timeout) up to {@see WRITE_ATTEMPTS} times in all, waiting
@@ -41,8 +42,9 @@ use Psr\Log\NullLogger;
  */
 final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexMaintenance
 {
-    private const string ALIAS_SWITCH_MASTER_TIMEOUT = '1s';
-    private const string ALIAS_SWITCH_ACK_TIMEOUT = '1s';
+    /** The wait in the queue of the master and the wait for the new state on the nodes; together below the long timeout of the client. */
+    private const string ALIAS_SWITCH_MASTER_TIMEOUT = '10s';
+    private const string ALIAS_SWITCH_ACK_TIMEOUT = '10s';
     private const int WRITE_ATTEMPTS = 5;
     private const string REBUILD_ALIAS_SUFFIX = '-rebuild';
     private const string PUBLISHED_ALIAS_SUFFIX = '-published';
@@ -277,11 +279,12 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
             return ActivationResult::NotActivated;
         }
 
+        // Only an answer of Elasticsearch that refuses the request (4xx) proves that the switch will not happen. After a
+        // timeout, a lost connection, a 5xx or `acknowledged: false` the master may still be applying it: master_timeout
+        // bounds the wait in its queue, not the write of the new cluster state, which takes seconds on a slow disk.
+        $refused = false;
         try {
-            // Both limits stay below the client's response timeout (app.search.request_timeout, 2 s): a switch still
-            // queued on the master when the client gives up is dropped by Elasticsearch instead of being applied
-            // after the read-back below, when the rebuild may already have deleted the new index.
-            $this->request('switch alias', fn () => $this->client->indices()->updateAliases([
+            $this->request('switch alias', fn () => $this->longRequestClient->indices()->updateAliases([
                 'master_timeout' => self::ALIAS_SWITCH_MASTER_TIMEOUT,
                 'timeout' => self::ALIAS_SWITCH_ACK_TIMEOUT,
                 'body' => ['actions' => [
@@ -295,9 +298,8 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
                     ['remove' => ['index' => $index, 'alias' => self::rebuildAliasOf($this->alias)]],
                 ]],
             ]));
-        } catch (SearchUnavailable|SearchIndexError) {
-            // A timeout or a dropped connection leaves the outcome open; a rejection leaves the alias as it was.
-            // Either way the alias state read below decides.
+        } catch (SearchUnavailable|SearchIndexError $e) {
+            $refused = $e->getPrevious() instanceof ClientResponseException;
         }
 
         try {
@@ -306,9 +308,11 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
             return ActivationResult::Unknown;
         }
 
-        return match ($targets) {
-            [$index] => ActivationResult::Activated,
-            [$expectedCurrent] => ActivationResult::NotActivated,
+        // The previous index read back after an unresolved switch is not a failed switch: the caller would delete the new
+        // index, and a deletion queued behind the switch deletes the index that has just become the active one.
+        return match (true) {
+            [$index] === $targets => ActivationResult::Activated,
+            $refused && [$expectedCurrent] === $targets => ActivationResult::NotActivated,
             default => ActivationResult::Unknown,
         };
     }

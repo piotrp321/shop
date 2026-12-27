@@ -33,12 +33,12 @@ final readonly class Attempts
             $tally->add($kind, 'done');
 
             return true;
-        } catch (Skipped) {
-            $tally->add($kind, 'refused');
+        } catch (Skipped $skipped) {
+            $tally->refuse($kind, $skipped->getMessage());
 
             return false;
         } catch (ProblemException $refused) {
-            $tally->add($kind, 'refused');
+            $tally->refuse($kind, new \ReflectionClass($refused)->getShortName());
             $this->logger->info('Demo traffic: {kind} refused: {reason}', ['kind' => $kind, 'reason' => $refused::class]);
 
             return false;

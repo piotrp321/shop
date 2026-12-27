@@ -93,7 +93,8 @@ interface SearchIndexMaintenance
     /**
      * Switches the alias from $expectedCurrent to $index and takes the rebuild alias off $index, in one request, then
      * reads back where the alias points.
-     * Never throws for search failures: an ambiguous result is {@see ActivationResult::Unknown}.
+     * Never throws for search failures: an ambiguous result is {@see ActivationResult::Unknown}, also when the alias is
+     * read back on $expectedCurrent after a switch without an answer, which Elasticsearch may still apply.
      */
     public function activate(string $index, string $expectedCurrent): ActivationResult;
 

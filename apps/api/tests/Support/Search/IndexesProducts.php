@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Search;
 
-use App\Catalog\Application\Search\ProductIndexing;
-use App\Catalog\Application\Search\ReindexOutcome;
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
-use PHPUnit\Framework\Assert;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -24,15 +20,9 @@ trait IndexesProducts
     private function indexProducts(array $productIds): void
     {
         $container = self::getContainer();
-        $indexing = $container->get(ProductIndexing::class);
-        \assert($indexing instanceof ProductIndexing);
         foreach ($productIds as $id) {
-            Assert::assertSame(ReindexOutcome::Indexed, $indexing->reindex($id));
+            ProductIndexOfTests::write($container, $id);
         }
-        $clients = $container->get('test.'.ElasticsearchClientFactory::class);
-        \assert($clients instanceof ElasticsearchClientFactory);
-        $alias = $container->getParameter('app.search.alias');
-        \assert(\is_string($alias));
-        $clients->create(5.0)->indices()->refresh(['index' => $alias]);
+        ProductIndexOfTests::refresh($container);
     }
 }

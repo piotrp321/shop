@@ -685,7 +685,7 @@ final class ProductSearchQueryTest extends TestCase
 
     private function index(ProductDocument ...$documents): void
     {
-        $indexer = new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias());
+        $indexer = new ElasticsearchProductIndexer(self::esClient(), $this->alias());
         foreach ($documents as $document) {
             $indexer->index($document);
         }

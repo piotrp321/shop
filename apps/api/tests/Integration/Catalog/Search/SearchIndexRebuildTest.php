@@ -210,8 +210,8 @@ final class SearchIndexRebuildTest extends KernelTestCase
         $previous = $this->maintenance->activeIndex();
         $factory = $this->clientFactory();
         // The alias switch is executed, its response is lost and the cluster stays unreachable afterwards.
-        $http = ResponseDroppingHttpClient::aliasSwitches($factory->httpClient(2.0), dropEverythingAfter: true);
-        $tester = $this->reindexCommandOver(new ElasticsearchSearchIndexMaintenance($factory->createWith($http), $factory->create(30.0), new ProductIndexDefinition(0), $this->alias));
+        $client = $factory->createWith(ResponseDroppingHttpClient::aliasSwitches($factory->httpClient(30.0), dropEverythingAfter: true));
+        $tester = $this->reindexCommandOver(new ElasticsearchSearchIndexMaintenance($client, $client, new ProductIndexDefinition(0), $this->alias));
 
         self::assertSame(2, $tester->execute([]));
 
@@ -220,6 +220,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         self::assertTrue($this->indexExists($previous), 'An index the alias might point to was deleted.');
         self::assertStringContainsString($previous, $tester->getDisplay());
         self::assertStringContainsString($current, $tester->getDisplay());
+        self::assertStringContainsString('storefront:cache:purge-all', $tester->getDisplay());
         // The lock is free again: the next rebuild runs.
         self::assertSame(Command::SUCCESS, $this->reindexCommand()->execute([]));
     }

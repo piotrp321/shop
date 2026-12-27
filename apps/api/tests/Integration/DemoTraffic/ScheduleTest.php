@@ -95,7 +95,7 @@ final class ScheduleTest extends KernelTestCase
         $desk = self::getContainer()->get(Desk::class);
         self::assertInstanceOf(Desk::class, $desk);
 
-        $desk->run($now, 1000, $tally = new Tally());
+        $desk->run($now, $now, 1000, $tally = new Tally());
 
         self::assertSame(['done' => 1, 'refused' => 0, 'failed' => 0], $tally->counts()['cancel'] ?? null);
         self::assertSame('cancelled', $this->connection->fetchOne('SELECT status FROM ordering_order WHERE id = ?', [$order]));
