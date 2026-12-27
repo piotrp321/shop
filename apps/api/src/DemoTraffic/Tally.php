@@ -13,13 +13,34 @@ final class Tally
     /** @var array<string, array{done: int, refused: int, failed: int}> */
     private array $counts = [];
 
+    /** @var array<string, array<string, int>> */
+    private array $refusals = [];
+
     /**
-     * @param 'done'|'refused'|'failed' $outcome
+     * @param 'done'|'failed' $outcome
      */
     public function add(string $kind, string $outcome): void
     {
-        $this->counts[$kind] ??= ['done' => 0, 'refused' => 0, 'failed' => 0];
-        ++$this->counts[$kind][$outcome];
+        $this->count($kind, $outcome);
+    }
+
+    public function refuse(string $kind, string $reason): void
+    {
+        $this->count($kind, 'refused');
+        $this->refusals[$kind][$reason] = ($this->refusals[$kind][$reason] ?? 0) + 1;
+    }
+
+    /**
+     * The refusals of the kind by reason, the most frequent first.
+     *
+     * @return array<string, int>
+     */
+    public function refusals(string $kind): array
+    {
+        $reasons = $this->refusals[$kind] ?? [];
+        arsort($reasons);
+
+        return $reasons;
     }
 
     /**
@@ -35,5 +56,14 @@ final class Tally
     public function failed(): int
     {
         return array_sum(array_column($this->counts, 'failed'));
+    }
+
+    /**
+     * @param 'done'|'refused'|'failed' $outcome
+     */
+    private function count(string $kind, string $outcome): void
+    {
+        $this->counts[$kind] ??= ['done' => 0, 'refused' => 0, 'failed' => 0];
+        ++$this->counts[$kind][$outcome];
     }
 }

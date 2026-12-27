@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Persistence\Timeout;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -21,10 +22,15 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * would otherwise take the statements of the next request and roll them back with it. Not `kernel.reset`: a Messenger
  * worker resets the services after every message, and its connection is not persistent. Not in the environments of
  * the tests (`$web` false there), where the connection holds the transaction of DAMA.
+ *
+ * It takes the connection from the registry (`doctrine`), never the connection itself: the services resetter resets only
+ * the services that exist, and it is the registry that clears the entity manager. As a dependency of the first listener
+ * of every request the registry always exists, so no request reads the entities that an earlier one left in memory
+ * (EntityManagerClearedBetweenRequestsTest).
  */
 final readonly class CloseConnectionBetweenRequests implements EventSubscriberInterface
 {
-    public function __construct(private Connection $connection, private bool $web)
+    public function __construct(private ManagerRegistry $registry, private bool $web)
     {
     }
 
@@ -45,8 +51,12 @@ final readonly class CloseConnectionBetweenRequests implements EventSubscriberIn
 
     public function close(): void
     {
-        if ($this->web) {
-            $this->connection->close();
+        if (!$this->web) {
+            return;
         }
+
+        $connection = $this->registry->getConnection();
+        \assert($connection instanceof Connection);
+        $connection->close();
     }
 }

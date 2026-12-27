@@ -58,7 +58,7 @@ final readonly class Desk
     ) {
     }
 
-    public function run(\DateTimeImmutable $now, int $limit, Tally $tally): void
+    public function run(\DateTimeImmutable $now, \DateTimeImmutable $history, int $limit, Tally $tally): void
     {
         foreach ($this->schedule->payments($now, $limit) as $payment) {
             $this->attempts->run($tally, 'pay', fn () => $this->buses->command(
@@ -95,13 +95,13 @@ final readonly class Desk
         }
 
         foreach ($this->schedule->returnRequests($now, $limit) as $order) {
-            $this->attempts->run($tally, 'request', fn () => $this->submitRequest($order, $now));
+            $this->attempts->run($tally, 'request', fn () => $this->submitRequest($order, $history));
         }
 
         foreach ($this->schedule->requestDecisions($now, $limit) as $request) {
             $by = $member();
             $this->attempts->run($tally, $request['reject'] ? 'reject' : 'accept', fn () => $this->buses->command($request['reject']
-                ? new RejectReturnRequest($request['id'], (int) $request['version'], $this->market->rejectionReason($request['kind'], $now), $by['staff_id'], $by['staff_username'])
+                ? new RejectReturnRequest($request['id'], (int) $request['version'], $this->market->rejectionReason($request['kind'], $history), $by['staff_id'], $by['staff_username'])
                 : new AcceptReturnRequest($request['id'], (int) $request['version'], 'Zwrot przyjęty.', null, $by['staff_id'], $by['staff_username'])));
         }
 
@@ -141,7 +141,7 @@ final readonly class Desk
         foreach ($this->schedule->reviews($now, $limit) as $pair) {
             $rating = self::rating((float) $pair['pick']);
             $this->attempts->run($tally, 'review', fn () => $this->buses->command(new WriteReview(
-                $pair['product_id'], $pair['customer_id'], self::authorName($pair['full_name']), $rating, $this->market->reviewBody($rating, $now),
+                $pair['product_id'], $pair['customer_id'], self::authorName($pair['full_name']), $rating, $this->market->reviewBody($rating, $history),
             )));
         }
 
@@ -154,8 +154,8 @@ final readonly class Desk
     }
 
     /**
-     * Goods for the variants the buyers took down to the threshold (W5): a delivery of 20 to 60 pieces into the first
-     * warehouse, once an hour at most for a variant (the receipt key).
+     * Goods for the variants the buyers wanted, bought or refused, whose stock is at most the threshold (W5): a delivery
+     * of 20 to 60 pieces into the first warehouse, once an hour at most for a variant (the receipt key).
      *
      * @param list<string> $variantIds
      */
@@ -177,7 +177,7 @@ final readonly class Desk
     /**
      * @param array{id: string, owner_type: string, customer_id: ?string, access_token: ?string, complaint: bool, partial: bool, pick: float} $order
      */
-    private function submitRequest(array $order, \DateTimeImmutable $now): void
+    private function submitRequest(array $order, \DateTimeImmutable $history): void
     {
         $reasons = $order['complaint'] ? self::COMPLAINT_REASONS : self::WITHDRAWAL_REASONS;
         $reason = $reasons[(int) floor((float) $order['pick'] * \count($reasons))];
@@ -189,7 +189,7 @@ final readonly class Desk
         $returned = $order['partial'] ? [new ReturnLine($lines[0]['variant_id'], 1)] : array_map(static fn (array $line): ReturnLine => new ReturnLine($line['variant_id'], (int) $line['quantity']), $lines);
 
         // The request and its flag commit together: a run stopped between them would leave a request no step reads.
-        $this->connection->transactional(function () use ($order, $reason, $returned, $now): void {
+        $this->connection->transactional(function () use ($order, $reason, $returned, $history): void {
             /** @var SubmittedReturnRequest $submitted */
             $submitted = $this->buses->command(new SubmitReturnRequest(
                 $order['id'],
@@ -197,7 +197,7 @@ final readonly class Desk
                 'demo-traffic:'.$order['id'],
                 $order['complaint'] ? 'complaint' : 'withdrawal',
                 $reason,
-                $this->market->requestDescription($reason, $now),
+                $this->market->requestDescription($reason, $history),
                 $returned,
             ));
             $this->demoFlag->markReturnRequest($submitted->request->id);

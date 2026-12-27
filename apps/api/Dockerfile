@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # The pinned phpredis (stage phpredis below); a global argument, so the runtime stage checks the version it loads.
-ARG PHPREDIS_VERSION=6.4.0RC1
+ARG PHPREDIS_VERSION=6.4.0
 
 # Stages: php (FrankenPHP and the PECL extensions) -> phpredis (the pinned phpredis, built) -> runtime (php + phpredis and
 # the PHP configuration) -> base (+ Composer and the dependency-installing entrypoint) ->
@@ -26,18 +26,17 @@ RUN apt-get update \
 # so that the image guarantees it).
 RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp mbstring
 
-# phpredis, pinned to the release candidate 6.4.0RC1: the first release with persistent connections in a ZTS build
-# (FrankenPHP), which the one connection per thread of the rate limiters needs; the heap corruption reproduced on 6.3.0
-# after a failed lazy connection does not occur on it (docs/features/api-runtime/spec.md, R4 and D6; report
-# docs/reports/perf-4-phpredis-6-4-2026-11-30.md). Update to 6.4.0 when it is released (#1023). Built
-# from the PECL archive checked by its SHA-256, with the options of the build of install-php-extensions it replaces
-# (serializers php and json; compression lzf, zstd and lz4 on the libraries of the image): install-php-extensions
-# 2.13.2 answers yes to the phpser serializer that 6.4 added, and its build fails without the phpser library. The
-# extension links liblz4, libzstd and libxxhash, which the FrankenPHP image has.
+# phpredis, pinned to 6.4.0: the first version with persistent connections in a ZTS build (FrankenPHP), which the one
+# connection per thread of the rate limiters needs; the heap corruption reproduced on 6.3.0 after a failed lazy
+# connection does not occur on it (docs/features/api-runtime/spec.md, R4 and D6). Built from the PECL archive checked by
+# its SHA-256, with the options of the build of install-php-extensions it replaces (serializers php and json; compression
+# lzf, zstd and lz4 on the libraries of the image): install-php-extensions 2.13.2 answers yes to the phpser serializer
+# that 6.4 added, and its build fails without the phpser library. The extension links liblz4, libzstd and libxxhash,
+# which the FrankenPHP image has.
 FROM php AS phpredis
 
 ARG PHPREDIS_VERSION
-ARG PHPREDIS_SHA256=876434dff29603c83e33cb69bbcfdcff1f7846d968a396436b6c026cc15fc492
+ARG PHPREDIS_SHA256=d57629a0f312a0b5e6ff7c8b68c57774c743904682ee0e7ac13a2f050cd1a97a
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential autoconf liblz4-dev libzstd-dev curl ca-certificates \

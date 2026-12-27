@@ -70,9 +70,9 @@ parameters:
     app.search.rebuild_poll_seconds: 5.0
     # The client never retries; timeouts are in seconds.
     app.search.connect_timeout: 1.0
-    # Search, count, single writes and alias operations.
+    # Search, count, single writes and alias operations other than the switch of a rebuild.
     app.search.request_timeout: 2.0
-    # Bulk writes, index creation and refresh.
+    # Bulk writes, index creation and deletion, refresh and the switch of the alias at the end of a rebuild.
     app.search.long_request_timeout: 30.0
     # The sitemap (spec: docs/features/seo/spec.md): products per chunk file (drafts count), and the bucket of Garage that
     # holds the files and that the web endpoint of Garage serves to Varnish.

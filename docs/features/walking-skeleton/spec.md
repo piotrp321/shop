@@ -452,7 +452,8 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
 - `SearchIndexError`: błąd trwały, czyli pozostałe 4xx, odrzucony mapping, brak aliasu albo stan indeksów
   niezgodny z oczekiwanym. To błąd programisty albo konfiguracji: 500 w API, bez ponowień w workerze.
 - Klient nie ponawia żądań. Limit połączenia 1 s. Limit odpowiedzi z parametrów: 2 s dla wyszukiwania,
-  liczenia, pojedynczych zapisów i operacji na aliasach; 30 s dla bulka, tworzenia indeksu i odświeżania.
+  liczenia, pojedynczych zapisów i pozostałych operacji na aliasach; 30 s dla bulka, tworzenia i usuwania indeksu,
+  odświeżania i przepięcia aliasu na końcu przebudowy (w tym do 10 s w kolejce mastera i do 10 s na potwierdzenie).
 
 **`catalog:search-index:setup`**
 - Gdy nie ma aliasu ani indeksu o jego nazwie: tworzy indeks fizyczny i alias. Wywołany drugi raz nie tworzy
@@ -491,15 +492,19 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
    Elasticsearch nie ma porównania i zamiany aliasu, więc poprawność zapewniają razem: blokada przebudowy,
    sprawdzenie dokładnego celu przed żądaniem, atomowość akcji w jednym żądaniu (`remove` nie przejdzie, gdy
    alias nie wskazuje już starego celu) i sprawdzenie po żądaniu, że alias wskazuje dokładnie nowy indeks.
-7. Przy niejednoznacznym wyniku (przekroczony czas, zerwane połączenie) czyta rzeczywisty cel aliasu:
+7. O wyniku decyduje rzeczywisty cel aliasu, odczytany po żądaniu:
    - dokładnie nowy indeks: przepięcie się udało;
-   - dokładnie stary: przepięcie się nie udało;
+   - dokładnie stary, a Elasticsearch odrzucił żądanie (4xx): przepięcie się nie udało;
+   - dokładnie stary bez odrzucenia (przekroczony czas, zerwane połączenie, 5xx, `acknowledged: false`): stan nieznany,
+     bo Elasticsearch może jeszcze kończyć przepięcie, a usunięcie nowego indeksu, wykonane po nim, skasowałoby
+     indeks aktywny;
    - inny stan albo brak odpowiedzi: stan nieznany.
 8. Po udanym przepięciu usuwa stary indeks. Nieudane usunięcie to ostrzeżenie, a nie porażka przebudowy:
    stary indeks zostaje na liście osieroconych w `setup`.
 9. Po nieudanej przebudowie, czyli błąd w krokach 3–5 albo przepięcie, które się nie udało, usuwa nowy indeks
    (razem z aliasem przebudowy) i kończy się kodem 1. Alias zostaje przy starym indeksie.
-10. Przy stanie nieznanym niczego nie usuwa i kończy się kodem 2 z nazwami obu indeksów.
+10. Przy stanie nieznanym niczego nie usuwa i kończy się kodem 2 z nazwami obu indeksów i wskazówką, jak sprawdzić
+    alias i kiedy wyczyścić cache sklepu.
 
 Usunięcie indeksu zawsze najpierw sprawdza, że alias na niego nie wskazuje, i odmawia w przeciwnym razie.
 
@@ -977,7 +982,7 @@ Wymagane przypadki:
   złączenia), stała liczba zapytań na paczkę, szczyt pamięci przy kilku tysiącach produktów w ustalonym limicie.
 - **Indeks:** starsza wersja i powtórzenie nie nadpisują dokumentu; częściowy błąd bulka jest wykryty;
   zerwana odpowiedź po wykonanym przepięciu aliasu (prawdziwy ES, dekorator klienta HTTP) kończy się
-  sprawdzeniem stanu i nie usuwa nowego indeksu; nieudana weryfikacja nie zmienia aliasu; druga przebudowa przy
+  sprawdzeniem stanu i nie usuwa nowego indeksu, także gdy przepięcie wykona się dopiero po tym sprawdzeniu; nieudana weryfikacja nie zmienia aliasu; druga przebudowa przy
   zajętej blokadzie odmawia; zwykły indeks o nazwie aliasu jest wykryty przez `setup` i odrzucony przy zapisie.
 - **Endpointy:** każdy ma test funkcjonalny. Endpointy chronione: brak tokena, token z drugiego realmu, zła
   audience, wygasły token, poprawny token. Uwierzytelnianie: zły podpis, `alg: none`, HS256 z kluczem publicznym,

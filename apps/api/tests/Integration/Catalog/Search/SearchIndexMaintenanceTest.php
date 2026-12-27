@@ -7,8 +7,10 @@ namespace App\Tests\Integration\Catalog\Search;
 use App\Catalog\Application\Search\ActivationResult;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\SearchIndexError;
+use App\Catalog\Application\Search\SearchIndexSwitch;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Tests\Support\Search\LateAliasSwitchHttpClient;
 use App\Tests\Support\Search\ResponseDroppingHttpClient;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
@@ -54,9 +56,9 @@ final class SearchIndexMaintenanceTest extends TestCase
     public function testActivateSwitchesTheAliasAndThePublishedAliasInOneRequest(): void
     {
         $new = $this->maintenance()->createIndex();
-        $http = new RecordingHttpClient(self::clientFactory()->httpClient(2.0));
+        $http = new RecordingHttpClient(self::clientFactory()->httpClient(30.0));
 
-        self::assertSame(ActivationResult::Activated, $this->maintenance($http)->activate($new, $this->current));
+        self::assertSame(ActivationResult::Activated, $this->maintenance(longHttpClient: $http)->activate($new, $this->current));
 
         // One request, so one cluster state: no reader sees the alias on the new index and the published alias on the old one.
         $switches = $http->aliasRequests();
@@ -101,21 +103,49 @@ final class SearchIndexMaintenanceTest extends TestCase
         self::assertSame([$this->current], $this->aliasTargets());
     }
 
-    public function testAliasSwitchIsBoundedByAMasterTimeoutBelowTheClientTimeout(): void
+    public function testTheWaitsOfTheAliasSwitchEndBeforeTheClientGivesUp(): void
     {
-        // A switch still queued on the master when the 2 s client gives up could be applied after the read-back
-        // saw the old target, and after the rebuild deleted the new index. master_timeout below the client timeout
-        // makes Elasticsearch drop an unexecuted switch before the client stops waiting.
+        // The switch goes through the client of the long requests (30 s): the wait in the queue of the master and the wait
+        // for the acknowledgement leave it a third of that time to write the cluster state on a slow disk.
         $new = $this->maintenance()->createIndex();
-        $http = new RecordingHttpClient(self::clientFactory()->httpClient(2.0));
+        $http = new RecordingHttpClient(self::clientFactory()->httpClient(30.0));
 
-        self::assertSame(ActivationResult::Activated, $this->maintenance($http)->activate($new, $this->current));
+        self::assertSame(ActivationResult::Activated, $this->maintenance(longHttpClient: $http)->activate($new, $this->current));
 
         $switches = $http->aliasSwitches();
         self::assertCount(1, $switches);
         parse_str($switches[0]->getUri()->getQuery(), $query);
-        self::assertSame('1s', $query['master_timeout'] ?? null);
-        self::assertSame('1s', $query['timeout'] ?? null);
+        self::assertSame('10s', $query['master_timeout'] ?? null);
+        self::assertSame('10s', $query['timeout'] ?? null);
+    }
+
+    /**
+     * The client gives up while the master still applies the switch: the alias read back is on the previous index and moves
+     * to the new one later. Deleting the new index then would delete the active one and leave the alias on no index.
+     */
+    public function testASwitchAppliedAfterTheReadBackIsUnknownAndTheNewIndexIsNotDeleted(): void
+    {
+        $new = $this->maintenance()->createIndex();
+        $http = new LateAliasSwitchHttpClient(self::clientFactory()->httpClient(30.0));
+
+        $report = new SearchIndexSwitch($this->maintenance($http, longHttpClient: $http))->activate($new, $this->current, 0);
+        $http->applySwitch();
+
+        self::assertSame(ActivationResult::Unknown, $report->outcome);
+        self::assertSame([$new], $this->aliasTargets());
+        self::assertSame([$new], $this->publishedAliasTargets());
+        self::assertTrue($this->indexExists($this->current));
+    }
+
+    public function testASwitchThatElasticsearchRefusesIsNotActivated(): void
+    {
+        // A 4xx answer (here: the new index does not exist) proves that the alias stays, unlike a timeout.
+        $missing = $this->alias().'_missing';
+
+        self::assertSame(ActivationResult::NotActivated, $this->maintenance()->activate($missing, $this->current));
+
+        self::assertSame([$this->current], $this->aliasTargets());
+        self::assertSame([$this->current], $this->publishedAliasTargets());
     }
 
     public function testCreateIndexGivesTheNewIndexTheRebuildAliasAndTakesItOffEveryOtherIndex(): void
@@ -134,9 +164,9 @@ final class SearchIndexMaintenanceTest extends TestCase
     public function testActivateTakesTheRebuildAliasOffInTheRequestThatSwitchesTheAlias(): void
     {
         $new = $this->maintenance()->createIndex();
-        $http = new RecordingHttpClient(self::clientFactory()->httpClient(2.0));
+        $http = new RecordingHttpClient(self::clientFactory()->httpClient(30.0));
 
-        self::assertSame(ActivationResult::Activated, $this->maintenance($http)->activate($new, $this->current));
+        self::assertSame(ActivationResult::Activated, $this->maintenance(longHttpClient: $http)->activate($new, $this->current));
 
         self::assertSame([$new], $this->aliasTargets());
         self::assertSame([], $this->rebuildAliasTargets());
@@ -179,9 +209,9 @@ final class SearchIndexMaintenanceTest extends TestCase
     public function testDroppedResponseOfAnExecutedSwitchIsActivatedAfterReadingTheState(): void
     {
         $new = $this->maintenance()->createIndex();
-        $http = ResponseDroppingHttpClient::aliasSwitches(self::clientFactory()->httpClient(2.0));
+        $http = ResponseDroppingHttpClient::aliasSwitches(self::clientFactory()->httpClient(30.0));
 
-        self::assertSame(ActivationResult::Activated, $this->maintenance($http)->activate($new, $this->current));
+        self::assertSame(ActivationResult::Activated, $this->maintenance(longHttpClient: $http)->activate($new, $this->current));
 
         self::assertSame(1, $http->dropped);
         self::assertSame([$new], $this->aliasTargets());
@@ -191,9 +221,9 @@ final class SearchIndexMaintenanceTest extends TestCase
     public function testUnreadableStateAfterADroppedResponseIsUnknown(): void
     {
         $new = $this->maintenance()->createIndex();
-        $http = ResponseDroppingHttpClient::aliasSwitches(self::clientFactory()->httpClient(2.0), dropEverythingAfter: true);
+        $http = ResponseDroppingHttpClient::aliasSwitches(self::clientFactory()->httpClient(30.0), dropEverythingAfter: true);
 
-        self::assertSame(ActivationResult::Unknown, $this->maintenance($http)->activate($new, $this->current));
+        self::assertSame(ActivationResult::Unknown, $this->maintenance($http, longHttpClient: $http)->activate($new, $this->current));
 
         self::assertTrue($this->indexExists($new));
         self::assertTrue($this->indexExists($this->current));
