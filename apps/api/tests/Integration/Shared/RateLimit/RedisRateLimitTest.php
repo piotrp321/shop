@@ -146,6 +146,29 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, min($seconds));
     }
 
+    public function testTheLimitIsBackWithTheFirstRequestAfterRedisReturnsOnTheSameKernel(): void
+    {
+        // Before the kernel opens any connection: the forwarder inherits the memory of the test.
+        $this->forwarder = $forwarder = RedisForwarder::start('127.0.0.1:6379', $this->realRedisHost().':6379');
+        $this->redisAt('127.0.0.1');
+        $client = $this->client();
+        $logs = $this->cacheLogs();
+        $address = self::randomAddress();
+        self::assertSame(422, $this->placeFrom($client, $address));
+        self::assertFalse($logs->hasWarningRecords(), 'the first request has a limit');
+
+        $forwarder->stop();
+        self::assertSame(422, $this->placeFrom($client, $address), 'without Redis the request passes');
+        self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED));
+
+        $this->forwarder = RedisForwarder::start('127.0.0.1:6379', $this->realRedisHost().':6379');
+        $statuses = [];
+        for ($attempt = 1; $attempt <= 2 * self::ORDER_LIMIT; ++$attempt) {
+            $statuses[] = $this->placeFrom($client, $address);
+        }
+        self::assertContains(429, $statuses, 'the kernel of the outage counts again');
+    }
+
     public function testTheLockAndTheCounterOfARequestShareOneConnection(): void
     {
         $host = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');

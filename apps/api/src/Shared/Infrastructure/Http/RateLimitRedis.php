@@ -20,6 +20,8 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
  * RateLimitLockUnavailable, which RateLimitGate answers by letting the request through without a limit (fail
  * open, D7 of HARDENING), as a failed lock.
  *
+ * A connection that fails later is opened again by the reset of the services (ReopeningRedis).
+ *
  * The API is the user `api` of the ACL of Redis, which reaches only the keys under KEY_PREFIX (the sessions of the store
  * are another user's): the connection adds the prefix to every key, so no caller writes it.
  */
@@ -34,11 +36,11 @@ final class RateLimitRedis
     /**
      * @throws RateLimitLockUnavailable no connection within the timeouts of the DSN (logged)
      */
-    public static function connect(string $dsn, LoggerInterface $warnings): \Redis
+    public static function connect(string $dsn, LoggerInterface $warnings): ReopeningRedis
     {
         try {
-            $redis = RedisAdapter::createConnection($dsn, ['lazy' => false]);
-            \assert($redis instanceof \Redis);
+            $redis = RedisAdapter::createConnection($dsn, ['lazy' => false, 'class' => ReopeningRedis::class]);
+            \assert($redis instanceof ReopeningRedis);
             $redis->setOption(\Redis::OPT_PREFIX, self::KEY_PREFIX);
         } catch (\Exception $failure) {
             $warnings->warning('No connection to the Redis of the rate limiters.', ['exception' => $failure]);
