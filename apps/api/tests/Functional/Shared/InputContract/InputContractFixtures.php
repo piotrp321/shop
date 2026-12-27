@@ -8,14 +8,11 @@ use App\Backoffice\Application\Access\AccessActor;
 use App\Backoffice\Application\Access\AddRoleMember;
 use App\Backoffice\Application\Access\CreateRole;
 use App\Backoffice\Application\Staff\StaffAccount;
-use App\Catalog\Application\Search\ProductIndexing;
-use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
-use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Customer\Application\Command\AddAddress;
 use App\Customer\Application\Command\AddressFields;
@@ -51,6 +48,7 @@ use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\OriginalImages;
 use App\Tests\Support\PickingPlans;
+use App\Tests\Support\Search\ProductIndexOfTests;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -206,16 +204,8 @@ final readonly class InputContractFixtures
         new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
 
         $container = $this->container();
-        $indexing = $container->get(ProductIndexing::class);
-        \assert($indexing instanceof ProductIndexing);
-        if (ReindexOutcome::Indexed !== $indexing->reindex(self::INDEXED_PRODUCT)) {
-            throw new \LogicException('The product of the fixture indexedProduct is not in the index.');
-        }
-        $clients = $container->get('test.'.ElasticsearchClientFactory::class);
-        \assert($clients instanceof ElasticsearchClientFactory);
-        $alias = $container->getParameter('app.search.alias');
-        \assert(\is_string($alias));
-        $clients->create(5.0)->indices()->refresh(['index' => $alias]);
+        ProductIndexOfTests::write($container, self::INDEXED_PRODUCT);
+        ProductIndexOfTests::refresh($container);
 
         return ['productId' => self::INDEXED_PRODUCT, 'productName' => $name, 'categoryId' => $category->id()->toString()];
     }
