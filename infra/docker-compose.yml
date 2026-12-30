@@ -228,7 +228,7 @@ services:
     entrypoint: ["/bin/sh", "/init.sh"]
 
   imgproxy:
-    image: darthsim/imgproxy:v4.0.27
+    image: darthsim/imgproxy:v4.0.28
     depends_on:
       garage-init:
         condition: service_completed_successfully
